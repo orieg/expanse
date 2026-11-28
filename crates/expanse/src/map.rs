@@ -68,7 +68,11 @@ enum Root {
 const ROOT_EMPTY: u64 = 0;
 const ROOT_LEAF: u64 = 1;
 const ROOT_TREE: u64 = 2;
-const ROOT_TOP1: u64 = 3;
+// Far from the other three on purpose: with four adjacent tags the compiler
+// lowers every `match` on a root to a jump table, which costs an ordinary
+// tree an indirect jump. With this value it keeps two compares per path, as
+// the three-tag root had.
+const ROOT_TOP1: u64 = 0x100;
 
 impl Root {
     /// The root for a tree whose top edge is `top`: [`Root::Top1`] when the
@@ -2134,9 +2138,25 @@ impl MapCore {
                     }
                     // The key's top byte is not the child's digit, or the top
                     // node changed: an ordinary tree from here on.
+                    // Entered here, not by a call back into this function: a
+                    // function that calls itself is not inlined into its callers.
                     let top = *top;
                     self.root = Root::Tree { top };
-                    return self.ins_slot_plain(alloc, key, path);
+                    let Root::Tree { top } = &mut self.root else {
+                        unreachable!()
+                    };
+                    path.clear();
+                    let (_prev, slot) = tree_insert::<true, false, false>(
+                        alloc,
+                        &mut self.tree_pop,
+                        path,
+                        top,
+                        key,
+                        0,
+                        8,
+                    );
+                    // SAFETY: map_insert always returns a valid, non-null slot pointer.
+                    return unsafe { core::ptr::NonNull::new_unchecked(slot) };
                 }
                 tree_arm!(top)
             }
@@ -3140,9 +3160,24 @@ impl MapCore {
                     }
                     // The key's top byte is not the child's digit, or the top
                     // node changed: an ordinary tree from here on.
+                    // Entered here, not by a call back into this function: a
+                    // function that calls itself is not inlined into its callers.
                     let top = *top;
                     self.root = Root::Tree { top };
-                    return self.insert_inner(alloc, key, val, path);
+                    let Root::Tree { top } = &mut self.root else {
+                        unreachable!()
+                    };
+                    path.clear();
+                    return tree_insert::<false, false, false>(
+                        alloc,
+                        &mut self.tree_pop,
+                        path,
+                        top,
+                        key,
+                        val,
+                        8,
+                    )
+                    .0;
                 }
                 tree_arm!(top)
             }
@@ -3757,7 +3792,9 @@ impl MapCore {
                         debug_assert!(top.is_null());
                         self.root = Root::Empty;
                     } else if now < ROOT_LEAF_CAP as u64 {
-                        self.condense_to_root_leaf::<false>(alloc, path);
+                        // Through `by_mode!`, as the ordinary arm below: the
+                        // plain form of this walk is named in one place.
+                        by_mode!(alloc, 1 self.condense_to_root_leaf(alloc, path));
                     }
                 }
                 old
