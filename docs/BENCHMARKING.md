@@ -100,66 +100,72 @@ Callgrind counts through the same C ABI, in millions of instructions, from `crat
 | `JudyLGet`, random | 30,000 | **3.67** | 3.82 | 6.77 | **0.543×** | 0.565× |
 | `JudyLGet`, clustered | 30,000 | **3.48** | 3.63 | 5.86 | **0.594×** | 0.619× |
 | `JudyLGet`, random | 1,500,000 | **296.27** | 303.77 | 478.17 | **0.620×** | 0.635× |
-| `JudyLDel`, random | 30,000 | **14.32** | 13.99 | 23.97 | **0.597×** | 0.584× |
+| `JudyLDel`, random | 30,000 | **14.31** | 13.98 | 23.97 | **0.597×** | 0.583× |
 | `JudyLDel`, clustered | 30,000 | **12.19** | 11.87 | 19.92 | **0.612×** | 0.596× |
 | `JudyL` churn (upsert, insert neighbour, delete it), random | 30,000 | **38.35** | 36.72 | 56.30 | **0.681×** | 0.652× |
-| `JudyLFirst`, random | 30,000 | **12.70** | 12.44 | 20.52 | **0.619×** | 0.606× |
-| `JudyLNext`, random | 30,000 | **12.52** | 12.26 | 13.19 | **0.950×** | 0.930× |
-| `JudyLLast`, random | 30,000 | **11.55** | 11.15 | 19.64 | **0.588×** | 0.568× |
-| `JudyLPrev`, random | 30,000 | **11.37** | 10.97 | 12.52 | **0.908×** | 0.876× |
+| `JudyLFirst`, random | 30,000 | **12.61** | 12.34 | 20.52 | **0.614×** | 0.601× |
+| `JudyLNext`, random | 30,000 | **12.43** | 12.16 | 13.19 | **0.942×** | 0.922× |
+| `JudyLLast`, random | 30,000 | **11.36** | 11.09 | 19.64 | **0.578×** | 0.565× |
+| `JudyLPrev`, random | 30,000 | **11.18** | 10.91 | 12.52 | **0.893×** | 0.871× |
+| `JudyLPrev`, sequential | 30,000 | 10.89 | 11.10 | **6.46** | 1.687×, **loss** | 1.719×, **loss** |
+| `JudyLPrev`, clustered | 30,000 | 8.46 | 8.63 | **5.41** | 1.564×, **loss** | 1.594×, **loss** |
 | `JudyLFirstEmpty`, clustered | 30,000 | **0.377** | 0.352 | 0.825 | **0.457×** | 0.427× |
 | `JudyLNextEmpty`, clustered | 30,000 | **0.378** | 0.353 | 0.728 | **0.520×** | 0.485× |
 | `JudyLLastEmpty`, clustered | 30,000 | **0.391** | 0.366 | 0.936 | **0.418×** | 0.391× |
 | `JudyLPrevEmpty`, clustered | 30,000 | **0.392** | 0.368 | 0.839 | **0.468×** | 0.439× |
-| `JudyLCount`, random | 30,000 | **108.26** | 108.29 | 265.86 | **0.407×** | 0.407× |
-| `JudyLByCount`, random | 30,000 | **136.87** | 136.82 | 247.83 | **0.552×** | 0.552× |
+| `JudyLCount`, random | 30,000 | **108.44** | 108.53 | 265.86 | **0.408×** | 0.408× |
+| `JudyLByCount`, random | 30,000 | **136.89** | 136.80 | 247.83 | **0.552×** | 0.552× |
 | `JudyLFreeArray`, random | 30,000 | **0.857** | 0.854 | 2.48 | **0.345×** | 0.344× |
 | `JudyL` small-array lifetimes | 1,000 arrays × 1 | 7.78 | 7.62 | **0.780** | 9.975×, **loss** | 9.769×, **loss** |
 | `JudyL` small-array lifetimes | 1,000 arrays × 10 | 35.34 | 35.15 | **7.50** | 4.712×, **loss** | 4.687×, **loss** |
 | `JudyL` small-array lifetimes | 1,000 arrays × 20 | 43.61 | 43.33 | **14.86** | 2.934×, **loss** | 2.915×, **loss** |
 | `JudyL` small-array lifetimes | 1,000 arrays × 31 | 52.10 | 51.92 | **22.92** | 2.273×, **loss** | 2.265×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 32 | 102.15 | 100.81 | **46.19** | 2.211×, **loss** | 2.182×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 64 | 144.62 | 143.31 | **96.40** | 1.500×, **loss** | 1.487×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 32 | 101.87 | 100.68 | **46.19** | 2.205×, **loss** | 2.180×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 64 | 144.27 | 143.10 | **96.40** | 1.497×, **loss** | 1.484×, **loss** |
 | `Judy1Set`, random | 30,000 | **14.17** | 14.27 | 17.26 | **0.821×** | 0.827× |
 | `Judy1Set`, clustered | 30,000 | **6.79** | 6.87 | 11.90 | **0.571×** | 0.577× |
-| `Judy1Unset`, random | 30,000 | **14.81** | 14.93 | 20.58 | **0.720×** | 0.726× |
-| `Judy1Unset`, clustered | 30,000 | **8.95** | 9.00 | 16.40 | **0.546×** | 0.549× |
+| `Judy1Unset`, random | 30,000 | **14.10** | 14.00 | 20.58 | **0.685×** | 0.681× |
+| `Judy1Unset`, clustered | 30,000 | **8.53** | 8.35 | 16.40 | **0.520×** | 0.510× |
 | `Judy1Test`, random | 30,000 | **3.88** | 3.88 | 5.77 | **0.673×** | 0.673× |
-| `Judy1First`, random | 30,000 | **12.03** | 11.73 | 19.37 | **0.621×** | 0.606× |
-| `Judy1Next`, random | 30,000 | **11.82** | 11.52 | 12.84 | **0.920×** | 0.897× |
-| `Judy1Last`, random | 30,000 | **10.59** | 9.93 | 18.63 | **0.568×** | 0.533× |
-| `Judy1Prev`, random | 30,000 | **10.38** | 9.78 | 12.13 | **0.856×** | 0.806× |
+| `Judy1First`, random | 30,000 | **11.97** | 11.70 | 19.37 | **0.618×** | 0.604× |
+| `Judy1Next`, random | 30,000 | **11.76** | 11.49 | 12.84 | **0.915×** | 0.894× |
+| `Judy1Last`, random | 30,000 | **10.49** | 9.95 | 18.63 | **0.563×** | 0.534× |
+| `Judy1Prev`, random | 30,000 | **10.28** | 9.80 | 12.13 | **0.848×** | 0.808× |
 | `Judy1FirstEmpty`, clustered | 30,000 | **0.114** | 0.115 | 0.194 | **0.589×** | 0.594× |
 | `Judy1NextEmpty`, clustered | 30,000 | **0.117** | 0.117 | 0.121 | **0.961×** | 0.961× |
 | `Judy1LastEmpty`, clustered | 30,000 | **0.110** | 0.111 | 0.190 | **0.579×** | 0.584× |
 | `Judy1PrevEmpty`, clustered | 30,000 | **0.113** | 0.113 | 0.118 | **0.964×** | 0.961× |
-| `Judy1Count`, random | 30,000 | **117.67** | 117.71 | 283.73 | **0.415×** | 0.415× |
-| `Judy1ByCount`, random | 30,000 | **138.36** | 138.30 | 267.09 | **0.518×** | 0.518× |
+| `Judy1Count`, random | 30,000 | **116.43** | 116.52 | 283.73 | **0.410×** | 0.411× |
+| `Judy1ByCount`, random | 30,000 | **138.38** | 138.35 | 267.09 | **0.518×** | 0.518× |
 | `Judy1FreeArray`, random | 30,000 | **0.466** | 0.463 | 1.04 | **0.448×** | 0.445× |
-| `Judy1` breadth-first colouring | 10,000 vertices | **22.19** | 22.30 | 28.19 | **0.787×** | 0.791× |
-| `Judy1` breadth-first colouring | 100,000 vertices | **254.75** | 255.21 | 336.28 | **0.758×** | 0.759× |
+| `Judy1` breadth-first colouring | 10,000 vertices | **21.93** | 22.00 | 28.19 | **0.778×** | 0.780× |
+| `Judy1` breadth-first colouring | 100,000 vertices | **251.47** | 251.06 | 336.28 | **0.748×** | 0.747× |
 | `JudySLIns`, sequential | 30,000 | **26.58** | 25.11 | 33.84 | **0.786×** | 0.742× |
 | `JudySLIns`, random | 30,000 | **40.80** | 39.48 | 43.78 | **0.932×** | 0.902× |
 | `JudySLIns`, clustered | 30,000 | **30.04** | 28.34 | 41.25 | **0.728×** | 0.687× |
 | `JudySLGet`, sequential | 30,000 | **16.16** | 15.59 | 20.36 | **0.794×** | 0.765× |
 | `JudySLGet`, random | 30,000 | **14.57** | 14.14 | 16.63 | **0.876×** | 0.850× |
 | `JudySLGet`, clustered | 30,000 | **20.67** | 20.10 | 27.21 | **0.760×** | 0.739× |
-| `JudySLDel`, random | 30,000 | **39.52** | 38.45 | 57.76 | **0.684×** | 0.666× |
-| `JudySLFirst`, random | 30,000 | **26.43** | 26.17 | 50.71 | **0.521×** | 0.516× |
-| `JudySLNext`, random | 30,000 | **25.40** | 25.15 | 36.45 | **0.697×** | 0.690× |
-| `JudySLLast`, random | 30,000 | **26.99** | 26.18 | 50.30 | **0.537×** | 0.520× |
-| `JudySLPrev`, random | 30,000 | **25.96** | 25.16 | 36.05 | **0.720×** | 0.698× |
+| `JudySLDel`, random | 30,000 | **39.51** | 38.45 | 57.76 | **0.684×** | 0.666× |
+| `JudySLFirst`, random | 30,000 | **26.32** | 26.13 | 50.71 | **0.519×** | 0.515× |
+| `JudySLNext`, random | 30,000 | **25.29** | 25.11 | 36.45 | **0.694×** | 0.689× |
+| `JudySLLast`, random | 30,000 | **26.75** | 25.99 | 50.30 | **0.532×** | 0.517× |
+| `JudySLPrev`, random | 30,000 | **25.72** | 24.97 | 36.05 | **0.714×** | 0.693× |
 | `JudySLFreeArray`, random | 30,000 | **8.85** | 8.84 | 23.55 | **0.376×** | 0.375× |
 | `JudyHSIns`, fixed 8-byte keys | 30,000 | **25.20** | 24.72 | 28.92 | **0.871×** | 0.855× |
 | `JudyHSGet`, fixed 8-byte keys | 30,000 | **12.98** | 13.16 | 25.40 | **0.511×** | 0.518× |
-| `JudyHSDel`, fixed 8-byte keys | 30,000 | **20.77** | 19.73 | 44.86 | **0.463×** | 0.440× |
+| `JudyHSDel`, fixed 8-byte keys | 30,000 | **20.74** | 19.70 | 44.86 | **0.462×** | 0.439× |
 | `JudyHSIns`, route keys | 30,000 | **37.79** | 35.31 | 45.04 | **0.839×** | 0.784× |
 | `JudyHSGet`, route keys | 30,000 | **29.38** | 29.37 | 45.43 | **0.647×** | 0.647× |
-| `JudyHSDel`, route keys | 30,000 | **38.18** | 37.78 | 75.98 | **0.502×** | 0.497× |
+| `JudyHSDel`, route keys | 30,000 | **38.16** | 37.77 | 75.98 | **0.502×** | 0.497× |
 
-*(measured: Intel Core i9-12900F reference host, `7c7914ca`, [run 45880115469](https://github.com/orieg/expanse/actions/runs/45880115469); [`results/baseline_vs_stock.json`](../results/baseline_vs_stock.json), 189 arms, 63 operations.)*
+*(measured: Intel Core i9-12900F reference host, `31d493da`, [run 46172054502](https://github.com/orieg/expanse/actions/runs/46172054502); [`results/baseline_vs_stock.json`](../results/baseline_vs_stock.json), 195 arms, 65 operations.)*
 
-Six operations retire more instructions than stock through the `.so`, and every other operation retires fewer: the six `JudyL` small-array lifetimes, 1.500× to 9.975× (the many-small-arrays shape of [#1742](https://github.com/orieg/expanse/issues/1742)).
+Eight operations retire more instructions than stock through the `.so`, and every other operation retires fewer: the six `JudyL` small-array lifetimes, 1.497× to 9.975× (the many-small-arrays shape of [#1742](https://github.com/orieg/expanse/issues/1742)), and `JudyLPrev` on sequential and clustered keys, 1.687× and 1.564×. The two `JudyLPrev` operations are new arms ([#1797](https://github.com/orieg/expanse/pull/1797)) and were not in the 189-arm table; random keys remain a win at 0.893×.
+
+**The ratios depend on the stock build.** The stock column is the library `dlopen` resolves on the reference host. CI links Ubuntu's `libjudy-dev`, and there 64 of the 65 stock counts differ from this table by more than 0.5%; the cause is not established. Against CI's stock library, libexpanse's `.so` retires more instructions than stock on 11 operations rather than eight: the eight above, with `JudyLPrev` at 1.909× sequential and 1.794× clustered, plus three operations this table shows as wins, `JudyLNext` random (1.019×), `Judy1Next` random (1.002×) and the 10,000-vertex `Judy1` colouring (1.054×) (workload: `capi_vs_stock`) *(measured: CI x86-64 Callgrind, `7bb6dc0d`, the head merged as `31d493da`, [run 46127774097](https://github.com/orieg/expanse/actions/runs/46127774097))*.
+
+**Correction.** At `7c7914ca` ([run 45880115469](https://github.com/orieg/expanse/actions/runs/45880115469)) this table held 189 arms. Between that run and `31d493da` every stock count is identical, and 54 libexpanse counts moved, 47 down and 7 up; the largest rise is `JudyLCount` random rlib, +0.223%. The largest falls are `Judy1Unset` (`.so` −4.72% clustered and −4.75% random, rlib −7.15% and −6.19%), `JudyLPrev` random `.so` −1.73%, `JudyLLast` random `.so` −1.70%, the `Judy1` breadth-first colouring (−1.17% to −1.62%) and `Judy1Count` random (`.so` −1.06%). No operation changed between win and loss. The `7c7914ca` counts are superseded, not adjusted.
 
 **Correction.** At `0b5d5b82` ([run 45754654605](https://github.com/orieg/expanse/actions/runs/45754654605)) this table recorded eight losses, among them `Judy1NextEmpty` and `Judy1PrevEmpty` clustered at 1.092× and 1.095× stock through the `.so` (0.133 M and 0.129 M instructions) and 1.015× and 1.016× through the rlib. [#1795](https://github.com/orieg/expanse/pull/1795) inlined the engine's empty search into the `Judy1*Empty` entry points and moved the rank-bisection fallback out of line; at `7c7914ca` they read 0.961× and 0.964× (0.117 M and 0.113 M), and 0.961× each through the rlib. Between the two runs exactly eight libexpanse counts moved, all downward, the four `Judy1*Empty` searches through both builds: `.so` −12.01% to −13.29%, rlib −5.33% to −5.57%; every stock count and every other libexpanse count is identical. The `0b5d5b82` counts are superseded, not adjusted.
 
