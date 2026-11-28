@@ -490,6 +490,49 @@ def b_section(B: dict, PRE: str) -> list[str]:
     return out
 
 
+def spread_section(C: dict, B: dict) -> list[str]:
+    """The Knot arm in the A3 build and in the A4 build: same source, same flags."""
+    name = f"expanse_ordered_over_{KNOT}"
+    rows, shifts, flips, cells = [], [], 0, 0
+    for wid in ("dns_c_get", "dns_c_predecessor", "dns_c_closest_encloser"):
+        for key in keys_of(C[wid]):
+            if key[0] not in EVAL_N:
+                continue
+            ivs = ratio(C[wid], key, name) + ratio(B[wid], key, name)
+            ns = [cells_of(a).get(key, {}).get("ns_per_op", {}).get(KNOT)
+                  for a in C[wid] + B[wid]]
+            if any(v is None for v in ivs + ns):
+                continue
+            a3, a4 = (ns[0] + ns[1]) / 2, (ns[2] + ns[3]) / 2
+            shifts.append(a4 / a3)
+            sides = [side(iv) for iv in ivs]
+            flipped = len(set(sides[:2])) == 1 and len(set(sides[2:])) == 1 and sides[0] != sides[2]
+            cells += 1
+            flips += flipped
+            rows.append(f"| `{wid}` | {n_fmt(key[0])} | {key[1]} | `{key[2]}` | "
+                        f"{ns[0]:.0f} · {ns[1]:.0f} | {ns[2]:.0f} · {ns[3]:.0f} | "
+                        f"{iv_fmt(ivs[0])} · {iv_fmt(ivs[1])} | {iv_fmt(ivs[2])} · {iv_fmt(ivs[3])} | "
+                        f"{'yes' if flipped else 'no'} |")
+    if not rows:
+        return []
+    return ["## The Knot arm in the two builds", "",
+            f"`{KNOT}` is timed in A3's binaries and again in A4's, which are the same sources "
+            "with the `bind` feature on: the same Knot commit, the same compiler flags, the same "
+            "names. Its median time per operation in A4's build is "
+            f"{min(shifts):.2f} to {max(shifts):.2f} of its time in A3's, over the {cells} cells "
+            "at n ∈ {100,000, 1,000,000}, and the two dispatches of each build agree with each "
+            "other. The cause is unknown: nothing here measures it, and the builds differ in "
+            "what is linked beside the trie, not in the trie. The intervals of a ratio describe "
+            "the rounds of one build and do not bound this difference.", "",
+            f"In {flips} of the {cells} cells `{name}` lies wholly on one side of 1.0 in both "
+            "A3 dispatches and wholly on the other in both A4 dispatches. A3's verdicts above "
+            "are read on A3's artifacts, as registered, and are not changed here; a statement "
+            f"about an arm against `{KNOT}` holds only where both builds agree on its side.", "",
+            f"| workload | n | order | probes | `{KNOT}` ns, A3 build | `{KNOT}` ns, A4 build | "
+            f"`{name}`, A3 build | `{name}`, A4 build | sides differ |",
+            "|---|---|---|---|---|---|---|---|---|"] + rows + [""]
+
+
 def render(results: Path = RESULTS) -> str:
     A = {wid: load(stem, results) for wid, stem in FILES.items()}
     get, pred, enc = A["dns_get"], A["dns_predecessor"], A["dns_closest_encloser"]
@@ -834,6 +877,8 @@ def render(results: Path = RESULTS) -> str:
         out += c_section(C, PRE)
     if b_any:
         out += b_section(B, PRE)
+    if b_any and c_any:
+        out += spread_section(C, B)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
