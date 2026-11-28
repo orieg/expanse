@@ -1,0 +1,1401 @@
+{
+  "benchmark": "dns_c_memory",
+  "min_window_ns": 20000000,
+  "quick": false,
+  "twins": [
+    "std BTreeMap",
+    "qp-trie 0.8.2",
+    "Knot DNS 3.6.2 qp-trie (a6dada04)"
+  ],
+  "workload_id": "dns_c_memory",
+  "memory": [
+    {
+      "allocations": 40,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 141.568,
+      "key_nul_bytes": 16552,
+      "order": "sorted",
+      "population": 1000,
+      "requested_bytes": 141568
+    },
+    {
+      "allocations": 36,
+      "arm": "expanse_direct",
+      "bytes_per_name": 125.184,
+      "key_nul_bytes": 16552,
+      "order": "sorted",
+      "population": 1000,
+      "requested_bytes": 125184
+    },
+    {
+      "allocations": 1167,
+      "arm": "btreemap",
+      "bytes_per_name": 80.312,
+      "key_nul_bytes": 16552,
+      "order": "sorted",
+      "population": 1000,
+      "requested_bytes": 80312
+    },
+    {
+      "allocations": 1501,
+      "arm": "qp_trie",
+      "bytes_per_name": 84.232,
+      "key_nul_bytes": 16552,
+      "order": "sorted",
+      "population": 1000,
+      "requested_bytes": 84232
+    },
+    {
+      "allocations": 1619,
+      "arm": "knot_qp",
+      "bytes_per_name": 46.472,
+      "key_nul_bytes": 16552,
+      "order": "sorted",
+      "population": 1000,
+      "requested_bytes": 46472
+    },
+    {
+      "allocations": 41,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 145.664,
+      "key_nul_bytes": 16552,
+      "order": "shuffled",
+      "population": 1000,
+      "requested_bytes": 145664
+    },
+    {
+      "allocations": 37,
+      "arm": "expanse_direct",
+      "bytes_per_name": 129.28,
+      "key_nul_bytes": 16552,
+      "order": "shuffled",
+      "population": 1000,
+      "requested_bytes": 129280
+    },
+    {
+      "allocations": 1134,
+      "arm": "btreemap",
+      "bytes_per_name": 67.4,
+      "key_nul_bytes": 16552,
+      "order": "shuffled",
+      "population": 1000,
+      "requested_bytes": 67400
+    },
+    {
+      "allocations": 1501,
+      "arm": "qp_trie",
+      "bytes_per_name": 84.232,
+      "key_nul_bytes": 16552,
+      "order": "shuffled",
+      "population": 1000,
+      "requested_bytes": 84232
+    },
+    {
+      "allocations": 1619,
+      "arm": "knot_qp",
+      "bytes_per_name": 46.472,
+      "key_nul_bytes": 16552,
+      "order": "shuffled",
+      "population": 1000,
+      "requested_bytes": 46472
+    },
+    {
+      "allocations": 255,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 69.0364,
+      "key_nul_bytes": 167091,
+      "order": "sorted",
+      "population": 10000,
+      "requested_bytes": 690364
+    },
+    {
+      "allocations": 288,
+      "arm": "expanse_direct",
+      "bytes_per_name": 62.6084,
+      "key_nul_bytes": 167091,
+      "order": "sorted",
+      "population": 10000,
+      "requested_bytes": 626084
+    },
+    {
+      "allocations": 11666,
+      "arm": "btreemap",
+      "bytes_per_name": 80.3027,
+      "key_nul_bytes": 167091,
+      "order": "sorted",
+      "population": 10000,
+      "requested_bytes": 803027
+    },
+    {
+      "allocations": 14816,
+      "arm": "qp_trie",
+      "bytes_per_name": 85.0851,
+      "key_nul_bytes": 167091,
+      "order": "sorted",
+      "population": 10000,
+      "requested_bytes": 850851
+    },
+    {
+      "allocations": 15709,
+      "arm": "knot_qp",
+      "bytes_per_name": 45.8451,
+      "key_nul_bytes": 167091,
+      "order": "sorted",
+      "population": 10000,
+      "requested_bytes": 458451
+    },
+    {
+      "allocations": 265,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 73.1324,
+      "key_nul_bytes": 167091,
+      "order": "shuffled",
+      "population": 10000,
+      "requested_bytes": 731324
+    },
+    {
+      "allocations": 298,
+      "arm": "expanse_direct",
+      "bytes_per_name": 66.7044,
+      "key_nul_bytes": 167091,
+      "order": "shuffled",
+      "population": 10000,
+      "requested_bytes": 667044
+    },
+    {
+      "allocations": 11335,
+      "arm": "btreemap",
+      "bytes_per_name": 67.3059,
+      "key_nul_bytes": 167091,
+      "order": "shuffled",
+      "population": 10000,
+      "requested_bytes": 673059
+    },
+    {
+      "allocations": 14816,
+      "arm": "qp_trie",
+      "bytes_per_name": 85.0851,
+      "key_nul_bytes": 167091,
+      "order": "shuffled",
+      "population": 10000,
+      "requested_bytes": 850851
+    },
+    {
+      "allocations": 15709,
+      "arm": "knot_qp",
+      "bytes_per_name": 45.8451,
+      "key_nul_bytes": 167091,
+      "order": "shuffled",
+      "population": 10000,
+      "requested_bytes": 458451
+    },
+    {
+      "allocations": 1902,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 64.12312,
+      "key_nul_bytes": 1659141,
+      "order": "sorted",
+      "population": 100000,
+      "requested_bytes": 6412312
+    },
+    {
+      "allocations": 2090,
+      "arm": "expanse_direct",
+      "bytes_per_name": 56.56552,
+      "key_nul_bytes": 1659141,
+      "order": "sorted",
+      "population": 100000,
+      "requested_bytes": 5656552
+    },
+    {
+      "allocations": 116666,
+      "arm": "btreemap",
+      "bytes_per_name": 80.20709,
+      "key_nul_bytes": 1659141,
+      "order": "sorted",
+      "population": 100000,
+      "requested_bytes": 8020709
+    },
+    {
+      "allocations": 146439,
+      "arm": "qp_trie",
+      "bytes_per_name": 83.74741,
+      "key_nul_bytes": 1659141,
+      "order": "sorted",
+      "population": 100000,
+      "requested_bytes": 8374741
+    },
+    {
+      "allocations": 161961,
+      "arm": "knot_qp",
+      "bytes_per_name": 46.50533,
+      "key_nul_bytes": 1659141,
+      "order": "sorted",
+      "population": 100000,
+      "requested_bytes": 4650533
+    },
+    {
+      "allocations": 1987,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 67.60472,
+      "key_nul_bytes": 1659141,
+      "order": "shuffled",
+      "population": 100000,
+      "requested_bytes": 6760472
+    },
+    {
+      "allocations": 2171,
+      "arm": "expanse_direct",
+      "bytes_per_name": 59.88328,
+      "key_nul_bytes": 1659141,
+      "order": "shuffled",
+      "population": 100000,
+      "requested_bytes": 5988328
+    },
+    {
+      "allocations": 113384,
+      "arm": "btreemap",
+      "bytes_per_name": 67.35173,
+      "key_nul_bytes": 1659141,
+      "order": "shuffled",
+      "population": 100000,
+      "requested_bytes": 6735173
+    },
+    {
+      "allocations": 146439,
+      "arm": "qp_trie",
+      "bytes_per_name": 83.74741,
+      "key_nul_bytes": 1659141,
+      "order": "shuffled",
+      "population": 100000,
+      "requested_bytes": 8374741
+    },
+    {
+      "allocations": 161961,
+      "arm": "knot_qp",
+      "bytes_per_name": 46.50533,
+      "key_nul_bytes": 1659141,
+      "order": "shuffled",
+      "population": 100000,
+      "requested_bytes": 4650533
+    },
+    {
+      "allocations": 19651,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 61.078148,
+      "key_nul_bytes": 16624666,
+      "order": "sorted",
+      "population": 1000000,
+      "requested_bytes": 61078148
+    },
+    {
+      "allocations": 21163,
+      "arm": "expanse_direct",
+      "bytes_per_name": 56.990604,
+      "key_nul_bytes": 16624666,
+      "order": "sorted",
+      "population": 1000000,
+      "requested_bytes": 56990604
+    },
+    {
+      "allocations": 1166664,
+      "arm": "btreemap",
+      "bytes_per_name": 80.24249,
+      "key_nul_bytes": 16624666,
+      "order": "sorted",
+      "population": 1000000,
+      "requested_bytes": 80242490
+    },
+    {
+      "allocations": 1510702,
+      "arm": "qp_trie",
+      "bytes_per_name": 84.285706,
+      "key_nul_bytes": 16624666,
+      "order": "sorted",
+      "population": 1000000,
+      "requested_bytes": 84285706
+    },
+    {
+      "allocations": 1590269,
+      "arm": "knot_qp",
+      "bytes_per_name": 46.068986,
+      "key_nul_bytes": 16624666,
+      "order": "sorted",
+      "population": 1000000,
+      "requested_bytes": 46068986
+    },
+    {
+      "allocations": 20697,
+      "arm": "expanse_ordered",
+      "bytes_per_name": 65.362564,
+      "key_nul_bytes": 16624666,
+      "order": "shuffled",
+      "population": 1000000,
+      "requested_bytes": 65362564
+    },
+    {
+      "allocations": 22165,
+      "arm": "expanse_direct",
+      "bytes_per_name": 61.094796,
+      "key_nul_bytes": 16624666,
+      "order": "shuffled",
+      "population": 1000000,
+      "requested_bytes": 61094796
+    },
+    {
+      "allocations": 1133386,
+      "arm": "btreemap",
+      "bytes_per_name": 67.216858,
+      "key_nul_bytes": 16624666,
+      "order": "shuffled",
+      "population": 1000000,
+      "requested_bytes": 67216858
+    },
+    {
+      "allocations": 1510702,
+      "arm": "qp_trie",
+      "bytes_per_name": 84.285706,
+      "key_nul_bytes": 16624666,
+      "order": "shuffled",
+      "population": 1000000,
+      "requested_bytes": 84285706
+    },
+    {
+      "allocations": 1590269,
+      "arm": "knot_qp",
+      "bytes_per_name": 46.068986,
+      "key_nul_bytes": 16624666,
+      "order": "shuffled",
+      "population": 1000000,
+      "requested_bytes": 46068986
+    }
+  ],
+  "provenance": {
+    "suite": "dns_names",
+    "issue": 1800,
+    "commit": "3fb37af8",
+    "host": {
+      "cpu_model": "12th Gen Intel(R) Core(TM) i9-12900F",
+      "cpus_online": 24,
+      "cpu_core_cpus": "0-15",
+      "cpu_atom_cpus": "16-23",
+      "cpu0_thread_siblings": "0-1",
+      "scaling_driver": "intel_pstate",
+      "scaling_governor": "performance",
+      "scaling_governor_by_cpu": {
+        "0": "performance",
+        "1": "performance",
+        "2": "performance",
+        "3": "performance",
+        "4": "performance",
+        "5": "performance",
+        "6": "performance",
+        "7": "performance",
+        "8": "performance",
+        "9": "performance",
+        "10": "performance",
+        "11": "performance",
+        "12": "performance",
+        "13": "performance",
+        "14": "performance",
+        "15": "performance"
+      },
+      "scaling_governor_pin_set": "0-15",
+      "scaling_governor_pin_source": "EXPANSE_BENCH_PIN_APPLIED",
+      "transparent_hugepage": "always [madvise] never",
+      "transparent_hugepage_defrag": "always defer defer+madvise [madvise] never",
+      "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35"
+    },
+    "estimators": {
+      "ratio": "paired per round: the first-named arm's ns per operation over the second's, so a value below 1 means the first-named arm is faster. The point is the geometric mean of the per-round ratios and the interval is BCa 95% on the per-round log ratios (2000 resamples), which is not the quotient of the two per-arm medians. In the concurrent artifact `scaling` is throughput at W readers over throughput at 1 reader, paired per round, mean with BCa 95% on the per-round quotients, and `clone_per_reader_over_sync_locked` is a throughput ratio (above 1 = the cloned readers do more)",
+      "columns": "`ns_per_op` and `ops_per_s` are medians over the cell's round processes of that round's one timed pass; the memory census publishes exact requested bytes, one count per cell",
+      "raw": "every timed cell carries rounds_raw, one row per (round process, arm) with that process's load window; the memory census (under `memory`) has no rounds"
+    },
+    "core_pin": "0-15",
+    "host_description": "12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic)",
+    "run_id": "https://github.com/orieg/expanse/actions/runs/46193156776",
+    "quick": false,
+    "rounds_planned": {
+      "dns_c_get": 12,
+      "dns_c_predecessor": 12,
+      "dns_c_closest_encloser": 12,
+      "dns_c_memory": 1
+    },
+    "loads": [
+      {
+        "label": "start",
+        "since": null,
+        "load1": 1.99,
+        "load5": 0.47,
+        "load15": 0.15,
+        "at": "2026-11-28T21:46:28Z",
+        "stat_busy_jiffies": 90054492,
+        "stat_total_jiffies": 9081468065,
+        "child_cpu_s": 47.821,
+        "monotonic_s": 3785214.278,
+        "busy_cpus_since_prev": null,
+        "own_busy_cpus_since_prev": null,
+        "foreign_busy_cpus_since_prev": null
+      },
+      {
+        "label": "cell:dns_c_get/round=0",
+        "since": "start",
+        "load1": 1.99,
+        "load5": 0.47,
+        "load15": 0.15,
+        "at": "2026-11-28T21:46:28Z",
+        "stat_busy_jiffies": 90054492,
+        "stat_total_jiffies": 9081468065,
+        "child_cpu_s": 47.821,
+        "monotonic_s": 3785214.278,
+        "busy_cpus_since_prev": null,
+        "own_busy_cpus_since_prev": null,
+        "foreign_busy_cpus_since_prev": null
+      },
+      {
+        "label": "cell:dns_c_get/round=1",
+        "since": "cell:dns_c_get/round=0",
+        "load1": 1.71,
+        "load5": 0.5,
+        "load15": 0.17,
+        "at": "2026-11-28T21:46:50Z",
+        "stat_busy_jiffies": 90056743,
+        "stat_total_jiffies": 9081521116,
+        "child_cpu_s": 69.927,
+        "monotonic_s": 3785236.387,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=2",
+        "since": "cell:dns_c_get/round=1",
+        "load1": 1.54,
+        "load5": 0.56,
+        "load15": 0.2,
+        "at": "2026-11-28T21:47:12Z",
+        "stat_busy_jiffies": 90058989,
+        "stat_total_jiffies": 9081574273,
+        "child_cpu_s": 92.08,
+        "monotonic_s": 3785258.541,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_get/round=3",
+        "since": "cell:dns_c_get/round=2",
+        "load1": 1.39,
+        "load5": 0.59,
+        "load15": 0.22,
+        "at": "2026-11-28T21:47:34Z",
+        "stat_busy_jiffies": 90061237,
+        "stat_total_jiffies": 9081627348,
+        "child_cpu_s": 114.196,
+        "monotonic_s": 3785280.659,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=4",
+        "since": "cell:dns_c_get/round=3",
+        "load1": 1.26,
+        "load5": 0.62,
+        "load15": 0.24,
+        "at": "2026-11-28T21:47:56Z",
+        "stat_busy_jiffies": 90063491,
+        "stat_total_jiffies": 9081680575,
+        "child_cpu_s": 136.377,
+        "monotonic_s": 3785302.841,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=5",
+        "since": "cell:dns_c_get/round=4",
+        "load1": 1.18,
+        "load5": 0.65,
+        "load15": 0.26,
+        "at": "2026-11-28T21:48:18Z",
+        "stat_busy_jiffies": 90065732,
+        "stat_total_jiffies": 9081733570,
+        "child_cpu_s": 158.46,
+        "monotonic_s": 3785324.926,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_get/round=6",
+        "since": "cell:dns_c_get/round=5",
+        "load1": 1.13,
+        "load5": 0.67,
+        "load15": 0.28,
+        "at": "2026-11-28T21:48:41Z",
+        "stat_busy_jiffies": 90067976,
+        "stat_total_jiffies": 9081786547,
+        "child_cpu_s": 180.536,
+        "monotonic_s": 3785347.004,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=7",
+        "since": "cell:dns_c_get/round=6",
+        "load1": 1.08,
+        "load5": 0.7,
+        "load15": 0.3,
+        "at": "2026-11-28T21:49:03Z",
+        "stat_busy_jiffies": 90070218,
+        "stat_total_jiffies": 9081839527,
+        "child_cpu_s": 202.613,
+        "monotonic_s": 3785369.083,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=8",
+        "since": "cell:dns_c_get/round=7",
+        "load1": 1.06,
+        "load5": 0.72,
+        "load15": 0.31,
+        "at": "2026-11-28T21:49:25Z",
+        "stat_busy_jiffies": 90072474,
+        "stat_total_jiffies": 9081892835,
+        "child_cpu_s": 224.828,
+        "monotonic_s": 3785391.299,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=9",
+        "since": "cell:dns_c_get/round=8",
+        "load1": 1.12,
+        "load5": 0.76,
+        "load15": 0.34,
+        "at": "2026-11-28T21:49:47Z",
+        "stat_busy_jiffies": 90074719,
+        "stat_total_jiffies": 9081945878,
+        "child_cpu_s": 246.931,
+        "monotonic_s": 3785413.404,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=10",
+        "since": "cell:dns_c_get/round=9",
+        "load1": 1.08,
+        "load5": 0.78,
+        "load15": 0.35,
+        "at": "2026-11-28T21:50:09Z",
+        "stat_busy_jiffies": 90076962,
+        "stat_total_jiffies": 9081998848,
+        "child_cpu_s": 269.004,
+        "monotonic_s": 3785435.478,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_get/round=11",
+        "since": "cell:dns_c_get/round=10",
+        "load1": 1.06,
+        "load5": 0.8,
+        "load15": 0.37,
+        "at": "2026-11-28T21:50:31Z",
+        "stat_busy_jiffies": 90079203,
+        "stat_total_jiffies": 9082051810,
+        "child_cpu_s": 291.074,
+        "monotonic_s": 3785457.55,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=0",
+        "since": "cell:dns_c_get/round=11",
+        "load1": 1.04,
+        "load5": 0.81,
+        "load15": 0.38,
+        "at": "2026-11-28T21:50:53Z",
+        "stat_busy_jiffies": 90081455,
+        "stat_total_jiffies": 9082104978,
+        "child_cpu_s": 313.229,
+        "monotonic_s": 3785479.707,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=1",
+        "since": "cell:dns_c_predecessor/round=0",
+        "load1": 1.03,
+        "load5": 0.82,
+        "load15": 0.4,
+        "at": "2026-11-28T21:51:14Z",
+        "stat_busy_jiffies": 90083588,
+        "stat_total_jiffies": 9082155481,
+        "child_cpu_s": 334.275,
+        "monotonic_s": 3785500.754,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=2",
+        "since": "cell:dns_c_predecessor/round=1",
+        "load1": 1.02,
+        "load5": 0.84,
+        "load15": 0.41,
+        "at": "2026-11-28T21:51:35Z",
+        "stat_busy_jiffies": 90085724,
+        "stat_total_jiffies": 9082205958,
+        "child_cpu_s": 355.31,
+        "monotonic_s": 3785521.79,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=3",
+        "since": "cell:dns_c_predecessor/round=2",
+        "load1": 1.01,
+        "load5": 0.85,
+        "load15": 0.43,
+        "at": "2026-11-28T21:51:56Z",
+        "stat_busy_jiffies": 90087864,
+        "stat_total_jiffies": 9082256570,
+        "child_cpu_s": 376.402,
+        "monotonic_s": 3785542.884,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=4",
+        "since": "cell:dns_c_predecessor/round=3",
+        "load1": 1.01,
+        "load5": 0.86,
+        "load15": 0.44,
+        "at": "2026-11-28T21:52:17Z",
+        "stat_busy_jiffies": 90089974,
+        "stat_total_jiffies": 9082306490,
+        "child_cpu_s": 397.204,
+        "monotonic_s": 3785563.687,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=5",
+        "since": "cell:dns_c_predecessor/round=4",
+        "load1": 1.0,
+        "load5": 0.87,
+        "load15": 0.46,
+        "at": "2026-11-28T21:52:38Z",
+        "stat_busy_jiffies": 90092108,
+        "stat_total_jiffies": 9082356890,
+        "child_cpu_s": 418.206,
+        "monotonic_s": 3785584.69,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=6",
+        "since": "cell:dns_c_predecessor/round=5",
+        "load1": 1.0,
+        "load5": 0.88,
+        "load15": 0.47,
+        "at": "2026-11-28T21:52:59Z",
+        "stat_busy_jiffies": 90094241,
+        "stat_total_jiffies": 9082407352,
+        "child_cpu_s": 439.234,
+        "monotonic_s": 3785605.72,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=7",
+        "since": "cell:dns_c_predecessor/round=6",
+        "load1": 1.0,
+        "load5": 0.89,
+        "load15": 0.48,
+        "at": "2026-11-28T21:53:20Z",
+        "stat_busy_jiffies": 90096377,
+        "stat_total_jiffies": 9082457877,
+        "child_cpu_s": 460.289,
+        "monotonic_s": 3785626.776,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=8",
+        "since": "cell:dns_c_predecessor/round=7",
+        "load1": 1.0,
+        "load5": 0.9,
+        "load15": 0.49,
+        "at": "2026-11-28T21:53:41Z",
+        "stat_busy_jiffies": 90098479,
+        "stat_total_jiffies": 9082507552,
+        "child_cpu_s": 480.989,
+        "monotonic_s": 3785647.477,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=9",
+        "since": "cell:dns_c_predecessor/round=8",
+        "load1": 1.0,
+        "load5": 0.91,
+        "load15": 0.51,
+        "at": "2026-11-28T21:54:02Z",
+        "stat_busy_jiffies": 90100614,
+        "stat_total_jiffies": 9082557971,
+        "child_cpu_s": 501.999,
+        "monotonic_s": 3785668.489,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=10",
+        "since": "cell:dns_c_predecessor/round=9",
+        "load1": 1.0,
+        "load5": 0.91,
+        "load15": 0.52,
+        "at": "2026-11-28T21:54:23Z",
+        "stat_busy_jiffies": 90102745,
+        "stat_total_jiffies": 9082608353,
+        "child_cpu_s": 522.994,
+        "monotonic_s": 3785689.485,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_predecessor/round=11",
+        "since": "cell:dns_c_predecessor/round=10",
+        "load1": 1.0,
+        "load5": 0.92,
+        "load15": 0.53,
+        "at": "2026-11-28T21:54:44Z",
+        "stat_busy_jiffies": 90104885,
+        "stat_total_jiffies": 9082658893,
+        "child_cpu_s": 544.055,
+        "monotonic_s": 3785710.547,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=0",
+        "since": "cell:dns_c_predecessor/round=11",
+        "load1": 1.0,
+        "load5": 0.93,
+        "load15": 0.54,
+        "at": "2026-11-28T21:55:05Z",
+        "stat_busy_jiffies": 90107021,
+        "stat_total_jiffies": 9082709349,
+        "child_cpu_s": 565.081,
+        "monotonic_s": 3785731.574,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=1",
+        "since": "cell:dns_c_closest_encloser/round=0",
+        "load1": 1.0,
+        "load5": 0.93,
+        "load15": 0.55,
+        "at": "2026-11-28T21:55:19Z",
+        "stat_busy_jiffies": 90108432,
+        "stat_total_jiffies": 9082742695,
+        "child_cpu_s": 578.976,
+        "monotonic_s": 3785745.47,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=2",
+        "since": "cell:dns_c_closest_encloser/round=1",
+        "load1": 1.0,
+        "load5": 0.93,
+        "load15": 0.56,
+        "at": "2026-11-28T21:55:33Z",
+        "stat_busy_jiffies": 90109838,
+        "stat_total_jiffies": 9082775904,
+        "child_cpu_s": 592.814,
+        "monotonic_s": 3785759.309,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=3",
+        "since": "cell:dns_c_closest_encloser/round=2",
+        "load1": 1.0,
+        "load5": 0.94,
+        "load15": 0.56,
+        "at": "2026-11-28T21:55:47Z",
+        "stat_busy_jiffies": 90111232,
+        "stat_total_jiffies": 9082808951,
+        "child_cpu_s": 606.586,
+        "monotonic_s": 3785773.082,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=4",
+        "since": "cell:dns_c_closest_encloser/round=3",
+        "load1": 1.0,
+        "load5": 0.94,
+        "load15": 0.57,
+        "at": "2026-11-28T21:56:01Z",
+        "stat_busy_jiffies": 90112646,
+        "stat_total_jiffies": 9082842383,
+        "child_cpu_s": 620.519,
+        "monotonic_s": 3785787.016,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=5",
+        "since": "cell:dns_c_closest_encloser/round=4",
+        "load1": 1.0,
+        "load5": 0.94,
+        "load15": 0.58,
+        "at": "2026-11-28T21:56:14Z",
+        "stat_busy_jiffies": 90114056,
+        "stat_total_jiffies": 9082875720,
+        "child_cpu_s": 634.41,
+        "monotonic_s": 3785800.908,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=6",
+        "since": "cell:dns_c_closest_encloser/round=5",
+        "load1": 1.0,
+        "load5": 0.95,
+        "load15": 0.58,
+        "at": "2026-11-28T21:56:28Z",
+        "stat_busy_jiffies": 90115459,
+        "stat_total_jiffies": 9082908894,
+        "child_cpu_s": 648.234,
+        "monotonic_s": 3785814.733,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=7",
+        "since": "cell:dns_c_closest_encloser/round=6",
+        "load1": 1.07,
+        "load5": 0.97,
+        "load15": 0.6,
+        "at": "2026-11-28T21:56:42Z",
+        "stat_busy_jiffies": 90116859,
+        "stat_total_jiffies": 9082941975,
+        "child_cpu_s": 662.019,
+        "monotonic_s": 3785828.52,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=8",
+        "since": "cell:dns_c_closest_encloser/round=7",
+        "load1": 1.06,
+        "load5": 0.97,
+        "load15": 0.6,
+        "at": "2026-11-28T21:56:56Z",
+        "stat_busy_jiffies": 90118271,
+        "stat_total_jiffies": 9082975379,
+        "child_cpu_s": 675.939,
+        "monotonic_s": 3785842.441,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=9",
+        "since": "cell:dns_c_closest_encloser/round=8",
+        "load1": 1.05,
+        "load5": 0.97,
+        "load15": 0.61,
+        "at": "2026-11-28T21:57:10Z",
+        "stat_busy_jiffies": 90119682,
+        "stat_total_jiffies": 9083008741,
+        "child_cpu_s": 689.841,
+        "monotonic_s": 3785856.344,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=10",
+        "since": "cell:dns_c_closest_encloser/round=9",
+        "load1": 1.04,
+        "load5": 0.97,
+        "load15": 0.62,
+        "at": "2026-11-28T21:57:24Z",
+        "stat_busy_jiffies": 90121086,
+        "stat_total_jiffies": 9083041901,
+        "child_cpu_s": 703.658,
+        "monotonic_s": 3785870.163,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=11",
+        "since": "cell:dns_c_closest_encloser/round=10",
+        "load1": 1.03,
+        "load5": 0.97,
+        "load15": 0.62,
+        "at": "2026-11-28T21:57:37Z",
+        "stat_busy_jiffies": 90122487,
+        "stat_total_jiffies": 9083075003,
+        "child_cpu_s": 717.452,
+        "monotonic_s": 3785883.958,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_memory/round=0",
+        "since": "cell:dns_c_closest_encloser/round=11",
+        "load1": 1.02,
+        "load5": 0.98,
+        "load15": 0.63,
+        "at": "2026-11-28T21:57:51Z",
+        "stat_busy_jiffies": 90123903,
+        "stat_total_jiffies": 9083108436,
+        "child_cpu_s": 731.384,
+        "monotonic_s": 3785897.891,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "end",
+        "since": "cell:dns_c_memory/round=0",
+        "load1": 1.02,
+        "load5": 0.98,
+        "load15": 0.64,
+        "at": "2026-11-28T21:58:01Z",
+        "stat_busy_jiffies": 90124910,
+        "stat_total_jiffies": 9083132253,
+        "child_cpu_s": 741.309,
+        "monotonic_s": 3785907.816,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      }
+    ],
+    "c_arms": {
+      "knot_qp": {
+        "source": "third_party/knot, src/contrib/qp-trie/trie.c, unmodified",
+        "commit": "a6dada04756a725625dfb118125c8af091bd2f12",
+        "describe": "a6dada0",
+        "cflags": "-O3 -DNDEBUG -std=gnu11, no -march",
+        "cc": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0"
+      }
+    },
+    "windows": [
+      {
+        "id": "dns_c_get/round=0",
+        "load": {
+          "since": "cell:dns_c_get/round=0",
+          "wall_s": 22.108,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=1",
+        "load": {
+          "since": "cell:dns_c_get/round=1",
+          "wall_s": 22.154,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_get/round=2",
+        "load": {
+          "since": "cell:dns_c_get/round=2",
+          "wall_s": 22.119,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=3",
+        "load": {
+          "since": "cell:dns_c_get/round=3",
+          "wall_s": 22.182,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=4",
+        "load": {
+          "since": "cell:dns_c_get/round=4",
+          "wall_s": 22.085,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_get/round=5",
+        "load": {
+          "since": "cell:dns_c_get/round=5",
+          "wall_s": 22.077,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=6",
+        "load": {
+          "since": "cell:dns_c_get/round=6",
+          "wall_s": 22.079,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=7",
+        "load": {
+          "since": "cell:dns_c_get/round=7",
+          "wall_s": 22.216,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=8",
+        "load": {
+          "since": "cell:dns_c_get/round=8",
+          "wall_s": 22.105,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=9",
+        "load": {
+          "since": "cell:dns_c_get/round=9",
+          "wall_s": 22.074,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=10",
+        "load": {
+          "since": "cell:dns_c_get/round=10",
+          "wall_s": 22.071,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_get/round=11",
+        "load": {
+          "since": "cell:dns_c_get/round=11",
+          "wall_s": 22.157,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=0",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=0",
+          "wall_s": 21.048,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=1",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=1",
+          "wall_s": 21.036,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=2",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=2",
+          "wall_s": 21.093,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=3",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=3",
+          "wall_s": 20.804,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=4",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=4",
+          "wall_s": 21.003,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=5",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=5",
+          "wall_s": 21.029,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=6",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=6",
+          "wall_s": 21.056,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=7",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=7",
+          "wall_s": 20.701,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=8",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=8",
+          "wall_s": 21.011,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=9",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=9",
+          "wall_s": 20.996,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=10",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=10",
+          "wall_s": 21.062,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_predecessor/round=11",
+        "load": {
+          "since": "cell:dns_c_predecessor/round=11",
+          "wall_s": 21.026,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=0",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=0",
+          "wall_s": 13.897,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=1",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=1",
+          "wall_s": 13.839,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=2",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=2",
+          "wall_s": 13.773,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=3",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=3",
+          "wall_s": 13.933,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=4",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=4",
+          "wall_s": 13.893,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=5",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=5",
+          "wall_s": 13.825,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=6",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=6",
+          "wall_s": 13.786,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=7",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=7",
+          "wall_s": 13.921,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=8",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=8",
+          "wall_s": 13.903,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=9",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=9",
+          "wall_s": 13.818,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=10",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=10",
+          "wall_s": 13.795,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=11",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=11",
+          "wall_s": 13.933,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_memory/round=0",
+        "load": {
+          "since": "cell:dns_c_memory/round=0",
+          "wall_s": 9.925,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      }
+    ],
+    "load_windows": true
+  },
+  "load": {
+    "since": "cell:dns_c_memory/round=0",
+    "wall_s": 9.925,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus": 1.0,
+    "foreign_busy_cpus": 0.01
+  }
+}

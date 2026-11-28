@@ -36,6 +36,14 @@ ORDERS = ("sorted", "shuffled")
 FILES = {"dns_get": "get", "dns_get_a2": "get_a2", "dns_predecessor": "predecessor",
          "dns_closest_encloser": "closest_encloser",
          "dns_predecessor_concurrent": "concurrent_readers", "dns_memory": "memory"}
+#: Amendment A3: the C qp-trie arm's artifacts, read for A3's rows only.
+C_FILES = {"dns_c_get": "c_get", "dns_c_predecessor": "c_predecessor",
+           "dns_c_closest_encloser": "c_closest_encloser", "dns_c_memory": "c_memory"}
+#: Amendment A4: the same binaries with BIND 9's qp-trie, on their own artifacts.
+B_FILES = {wid: stem.replace("c_", "c_bind_", 1) for wid, stem in C_FILES.items()}
+KNOT = run_all.KNOT
+BIND = run_all.BIND
+BIG = (1_000_000,)
 
 
 #: A pair with no prediction that the runner does not publish: the control arm
@@ -147,8 +155,10 @@ def ratio(arts: list[dict | None], key: tuple, name: str) -> list[dict | None]:
     return out
 
 
-def timing_prediction(arts, name: str, predicted: str, pops=EVAL_N) -> tuple[list[str], list[str]]:
+def timing_prediction(arts, name: str, predicted: str, pops=EVAL_N,
+                      wid: str = "") -> tuple[list[str], list[str]]:
     """Per-cell verdicts of one timing prediction, and one line per non-PASS cell."""
+    where = f"`{wid}` " if wid else ""
     verdicts, notes = [], []
     for key in keys_of(arts):
         if key[0] not in pops:
@@ -157,7 +167,7 @@ def timing_prediction(arts, name: str, predicted: str, pops=EVAL_N) -> tuple[lis
         v = cell_verdict(ivs, predicted)
         verdicts.append(v)
         if v != "PASS":
-            notes.append(f"`{name}` n = {n_fmt(key[0])}, {key[1]}, `{key[2]}`: {v} "
+            notes.append(f"{where}`{name}` n = {n_fmt(key[0])}, {key[1]}, `{key[2]}`: {v} "
                          f"({'; '.join(iv_fmt(iv) for iv in ivs)})")
     return verdicts, notes
 
@@ -208,6 +218,18 @@ def check_bytes(a: str, b: str, field: str, orders=ORDERS):
                 if x is None or y is None:
                     continue
                 yield (n, order), x[field] < y[field]
+    return check
+
+
+def check_bytes_at(a: str, b: str, pops: tuple):
+    """`a` holds fewer requested bytes than `b`, per (n, order) at `pops`."""
+    def check(rows, _derived):
+        for n in pops:
+            for order in ORDERS:
+                x, y = rows.get((n, order, a)), rows.get((n, order, b))
+                if x is None or y is None:
+                    continue
+                yield (n, order), x["requested_bytes"] < y["requested_bytes"]
     return check
 
 
@@ -269,6 +291,203 @@ def timing_table(arts, workload: str, arms: tuple, pairs: tuple) -> list[str]:
         row += [" · ".join(iv_fmt(iv) for iv in ratio(arts, key, p)) for p in pairs]
         lines.append("| " + " | ".join(row) + " |")
     return lines
+
+
+def c_section(C: dict, PRE: str) -> list[str]:
+    """Amendment A3's section: tables and unpredicted cells against Knot DNS's qp-trie."""
+    c_get, c_pred, c_enc, c_mem = (C[w] for w in C_FILES)
+    over = lambda arm: f"{arm}_over_{KNOT}"  # noqa: E731
+    first = next(a for arts in C.values() for a in arts if a is not None)
+    facts = first["provenance"].get("c_arms", {}).get(KNOT, {})
+    twin = next((t for t in first.get("twins", []) if t.startswith("Knot")),
+                facts.get("describe", "version not recorded"))
+    out = ["## Against Knot DNS's qp-trie (A3)", "",
+           f"`{KNOT}` is the qp-trie Knot DNS keeps a zone's names in, compiled unmodified from "
+           f"the pinned submodule `third_party/knot` ({twin}, "
+           f"`{facts.get('cflags', 'flags not recorded')}`, {facts.get('cc', 'compiler not recorded')}) "
+           "and called through the C ABI, one call per lookup with no cross-language inlining "
+           "(METHODOLOGY.md A3). These are separate runs in a separate crate, "
+           "`crates/expanse-dns-bench`, and no table above is drawn from them. Every ratio in this "
+           f"section is an arm's time over `{KNOT}`'s unless it names another pair: below 1.0 "
+           f"the arm is faster than `{KNOT}`. The comparison is with this one index as built "
+           "here, on synthetic names; it is not a comparison with Knot DNS as a server.", ""]
+    out += provenance(C, "c_*") + [""]
+
+    def unpredicted(arts, wid, names_for):
+        lines = []
+        for key in keys_of(arts):
+            if key[0] not in EVAL_N:
+                continue
+            for name in names_for(key):
+                ivs = ratio(arts, key, name)
+                label = unpredicted_label(ivs)
+                if not name.startswith("expanse_"):
+                    # Twin against twin: above 1.0 is not a loss of the subject's.
+                    label = label.replace("UNPREDICTED_LOSS", "above 1.0")
+                lines.append(f"- `{wid}` `{name}` n = {n_fmt(key[0])}, {key[1]}, `{key[2]}` "
+                             f"(no prediction): {label} "
+                             f"({'; '.join(iv_fmt(iv) for iv in ivs)})")
+        return lines
+
+    out += ["### Exact lookup, 50% hit", ""]
+    get_arms = ("expanse_ordered", PRE, "expanse_direct", "qp_trie", KNOT)
+    out += timing_table(c_get, "dns_c_get", get_arms,
+                        tuple(over(a) for a in get_arms[:-1])) + [""]
+    out += unpredicted(c_get, "dns_c_get", lambda key: (over("qp_trie"),) + (
+        () if key[0] == 1_000_000 else tuple(over(a) for a in get_arms[:3]))) + [""]
+
+    out += ["### Predecessor of an absent name", "",
+            f"`{KNOT}`'s call returns the value and not the key; the arm reads the key from the "
+            "harness's table of names through the index it stored, where the Expanse arms "
+            "rebuild the key bytes and `btreemap` returns a borrowed key.", ""]
+    pred_arms = ("expanse_ordered", "expanse_direct", "btreemap", KNOT)
+    out += timing_table(c_pred, "dns_c_predecessor", pred_arms,
+                        tuple(over(a) for a in pred_arms[:-1])) + [""]
+    out += unpredicted(c_pred, "dns_c_predecessor", lambda key: (
+        over("expanse_direct"), over("btreemap")) + (
+        () if key[0] == 1_000_000 else (over("expanse_ordered"),))) + [""]
+
+    out += ["### Closest encloser", "",
+            "One operation is a whole probe: k + 1 exact lookups, k uniform in 1..=3.", ""]
+    enc_arms = ("expanse_ordered", "expanse_direct", "qp_trie", KNOT)
+    out += timing_table(c_enc, "dns_c_closest_encloser", enc_arms,
+                        tuple(over(a) for a in enc_arms[:-1])) + [""]
+    out += unpredicted(c_enc, "dns_c_closest_encloser",
+                       lambda key: (over("expanse_direct"), over("qp_trie"))) + [""]
+
+    m = c_mem[0] or c_mem[1]
+    if m is not None:
+        mr = memory_rows(m)
+        same = (c_mem[0] is not None and c_mem[1] is not None
+                and c_mem[0]["memory"] == c_mem[1]["memory"])
+        arms = ("expanse_ordered", "expanse_direct", "btreemap", "qp_trie", KNOT)
+        out += ["### Live heap after the build", "",
+                f"Workload `dns_c_memory` {measured_tag(c_mem)}. Requested bytes per name of "
+                f"everything the build left live (exact counts, no interval), then the live "
+                f"allocations of `{KNOT}` and `expanse_ordered`. `{KNOT}`'s bytes are the sizes "
+                f"it asked its allocator for; the counters returned to zero after the trie was "
+                f"freed, or the run would have failed. "
+                + ("The two dispatches' counts are identical." if same else
+                   "One dispatch is committed." if None in c_mem else
+                   "THE TWO DISPATCHES' COUNTS DIFFER; the table shows dispatch 1."), "",
+                "| n | order | " + " | ".join(f"`{a}`" for a in arms)
+                + f" | `{KNOT}` allocations | `expanse_ordered` allocations |",
+                "|" + "---|" * (len(arms) + 4)]
+        for n in sorted({k[0] for k in mr}):
+            for order in ORDERS:
+                cells = [f"{mr[(n, order, a)]['requested_bytes'] / n:.2f}" for a in arms]
+                out.append(f"| {n_fmt(n)} | {order} | " + " | ".join(cells)
+                           + f" | {mr[(n, order, KNOT)]['allocations']:,} | "
+                           f"{mr[(n, order, 'expanse_ordered')]['allocations']:,} |")
+        out.append("")
+    return out
+
+
+def b_section(B: dict, PRE: str) -> list[str]:
+    """Amendment A4's section: tables and unpredicted cells against BIND 9's qp-trie."""
+    b_get, b_pred, b_enc, b_mem = (B[w] for w in B_FILES)
+    over = lambda arm, twin=BIND: f"{arm}_over_{twin}"  # noqa: E731
+    first = next(a for arts in B.values() for a in arts if a is not None)
+    facts = first["provenance"].get("c_arms", {}).get(BIND, {})
+    out = ["## Against BIND 9's qp-trie (A4)", "",
+           f"`{BIND}` is the qp-trie of BIND {facts.get('version', '(version not recorded)')}, "
+           f"reached through its `libdns` (`{facts.get('cflags', 'flags not recorded')}`, "
+           f"{facts.get('checks', 'checks not recorded')}; {facts.get('variant', '')}). The "
+           "library is built for the run from the release tarball, under the bench crate's "
+           "target directory (METHODOLOGY.md A4.1). BIND's trie holds no key bytes: the arm "
+           "keeps one name record per leaf and is charged for it. Every lookup is two calls "
+           "with no inlining across them. These are separate runs of the A3 binaries built "
+           f"with the `bind` feature; no table above is drawn from them. A ratio is an arm's "
+           f"time over the named BIND arm's: below 1.0 the arm is faster than BIND's. The "
+           "comparison is with this index as built and called here, on synthetic names; it is "
+           "not a comparison with BIND as a server, whose query path uses the concurrent "
+           "variant of the trie.", ""]
+    out += provenance(B, "c_bind_*") + [""]
+
+    def unpredicted(arts, wid, names_for):
+        lines = []
+        for key in keys_of(arts):
+            if key[0] not in EVAL_N:
+                continue
+            for name in names_for(key):
+                ivs = ratio(arts, key, name)
+                label = unpredicted_label(ivs)
+                if not name.startswith("expanse_"):
+                    label = label.replace("UNPREDICTED_LOSS", "above 1.0")
+                lines.append(f"- `{wid}` `{name}` n = {n_fmt(key[0])}, {key[1]}, `{key[2]}` "
+                             f"(no prediction): {label} "
+                             f"({'; '.join(iv_fmt(iv) for iv in ivs)})")
+        return lines
+
+    out += ["### Exact lookup, 50% hit", "",
+            f"`{BIND}` converts the name to a trie key on every call (`dns_qp_getname`); "
+            "`bind_qp_keyed` is given the key (`dns_qp_getkey`), as "
+            f"`{PRE}` is given its encoded probe.", ""]
+    get_arms = ("expanse_ordered", PRE, "expanse_direct", "qp_trie", KNOT, BIND, "bind_qp_keyed")
+    get_pairs = (over("expanse_ordered"), over("expanse_direct"), over(KNOT),
+                 over(PRE, "bind_qp_keyed"), over("expanse_direct", "bind_qp_keyed"))
+    out += timing_table(b_get, "dns_c_get", get_arms, get_pairs) + [""]
+    out += unpredicted(b_get, "dns_c_get", lambda key: (
+        over(KNOT), over("qp_trie"), over(PRE, "bind_qp_keyed"),
+        over("expanse_direct", "bind_qp_keyed")) + (
+        () if key[0] == 1_000_000 else (over("expanse_ordered"), over("expanse_direct")))) + [""]
+
+    out += ["### Predecessor of an absent name", ""]
+    cells = [c for a in b_pred if a is not None for c in a["cells"]]
+    none = sorted({c.get("no_predecessor", 0) for c in cells})
+    out += [f"`{BIND}` calls `dns_qp_lookup` with an iterator and reads the leaf it rests on; "
+            "the key is read from the harness's table through the index, as for "
+            f"`{KNOT}`. A probe below the smallest name has no predecessor, and there BIND's "
+            "iterator rests on another leaf, whose value the arm folds where the others fold "
+            f"nothing: {none[0]} to {none[-1]} such probes per cell. No prediction was "
+            "registered for this operation.", ""]
+    pred_arms = ("expanse_ordered", "expanse_direct", "btreemap", KNOT, BIND)
+    out += timing_table(b_pred, "dns_c_predecessor", pred_arms,
+                        tuple(over(a) for a in pred_arms[:-1])) + [""]
+    out += unpredicted(b_pred, "dns_c_predecessor",
+                       lambda key: tuple(over(a) for a in pred_arms[:-1])) + [""]
+
+    out += ["### Closest encloser", "",
+            f"One operation is a whole probe. `{BIND}` runs the loop every arm runs, k + 1 "
+            "exact lookups with k uniform in 1..=3. `bind_qp_lookup` is one `dns_qp_lookup` on "
+            "the full name, which returns the closest ancestor itself; it is the only arm with "
+            "such a call.", ""]
+    enc_arms = ("expanse_ordered", "expanse_direct", "qp_trie", KNOT, BIND, "bind_qp_lookup")
+    out += timing_table(b_enc, "dns_c_closest_encloser", enc_arms,
+                        (over("expanse_ordered"), over("expanse_ordered", "bind_qp_lookup"),
+                         over("expanse_direct", "bind_qp_lookup"),
+                         over(KNOT, "bind_qp_lookup"))) + [""]
+    out += unpredicted(b_enc, "dns_c_closest_encloser", lambda key: (
+        over("expanse_ordered"), over("expanse_direct"), over(KNOT),
+        over("expanse_direct", "bind_qp_lookup"), over(KNOT, "bind_qp_lookup"),
+        over("qp_trie", "bind_qp_lookup"))) + [""]
+
+    m = b_mem[0] or b_mem[1]
+    if m is not None:
+        mr = memory_rows(m)
+        same = (b_mem[0] is not None and b_mem[1] is not None
+                and b_mem[0]["memory"] == b_mem[1]["memory"])
+        arms = ("expanse_ordered", "expanse_direct", "btreemap", "qp_trie", KNOT, BIND)
+        out += ["### Live heap after the build", "",
+                f"Workload `dns_c_memory` {measured_tag(b_mem)}. Requested bytes per name of "
+                f"everything the build left live (exact counts, no interval). `{BIND}`'s figure "
+                f"is what its memory context holds after the load and the compaction: the "
+                f"trie's chunks and metadata, and the name records the arm must keep because "
+                f"the trie stores no key. The last column is the figure less those records, the "
+                f"trie alone. "
+                f"The context held nothing after the free, or the run would have failed. "
+                + ("The two dispatches' counts are identical." if same else
+                   "One dispatch is committed." if None in b_mem else
+                   "THE TWO DISPATCHES' COUNTS DIFFER; the table shows dispatch 1."), "",
+                "| n | order | " + " | ".join(f"`{a}`" for a in arms)
+                + f" | `{BIND}` trie alone |", "|" + "---|" * (len(arms) + 3)]
+        for n in sorted({k[0] for k in mr}):
+            for order in ORDERS:
+                cells = [f"{mr[(n, order, a)]['requested_bytes'] / n:.2f}" for a in arms]
+                out.append(f"| {n_fmt(n)} | {order} | " + " | ".join(cells)
+                           + f" | {(mr[(n, order, BIND)]['requested_bytes'] - mr[(n, order, BIND)]['name_record_bytes']) / n:.2f} |")
+        out.append("")
+    return out
 
 
 def render(results: Path = RESULTS) -> str:
@@ -369,10 +588,82 @@ def render(results: Path = RESULTS) -> str:
         v, n = timing_prediction(a2, name, "below", pops)
         V[pid] = add(text, v, n)
 
+    C = {wid: load(stem, results) for wid, stem in C_FILES.items()}
+    c_get, c_pred, c_enc, c_mem = (C[w] for w in C_FILES)
+    c_any = any(a is not None for arts in C.values() for a in arts)
+    if c_any:
+        wid_of = {id(c_get): "dns_c_get", id(c_pred): "dns_c_predecessor",
+                  id(c_enc): "dns_c_closest_encloser"}
+        k0, k0_notes = timing_prediction(c_get, "expanse_ordered_over_qp_trie", "above", BIG,
+                                         "dns_c_get")
+        V["K0"] = add("A3 K0, control, `dns_c_get`: `expanse_ordered` slower than `qp_trie` at "
+                      "n = 1,000,000, as G2 found", k0, k0_notes)
+        for pid, arts, name, predicted, text, pops, needs_k0 in (
+            ("K1", c_get, f"expanse_ordered_over_{KNOT}", "above",
+             f"A3 K1 `dns_c_get`: `expanse_ordered` slower than `{KNOT}` at n = 1,000,000",
+             BIG, True),
+            ("K2", c_get, f"expanse_direct_over_{KNOT}", "below",
+             f"A3 K2 `dns_c_get`: `expanse_direct` faster than `{KNOT}` at n = 1,000,000",
+             BIG, False),
+            ("K3", c_get, f"{PRE}_over_{KNOT}", "below",
+             f"A3 K3 `dns_c_get`: `{PRE}` faster than `{KNOT}` at n = 1,000,000", BIG, False),
+            ("K4", c_enc, f"expanse_ordered_over_{KNOT}", "above",
+             f"A3 K4 `dns_c_closest_encloser`: `expanse_ordered` slower than `{KNOT}`",
+             EVAL_N, True),
+            ("K5", c_pred, f"expanse_ordered_over_{KNOT}", "above",
+             f"A3 K5 `dns_c_predecessor`: `expanse_ordered` slower than `{KNOT}` at "
+             f"n = 1,000,000", BIG, True),
+        ):
+            v, n = timing_prediction(arts, name, predicted, pops, wid_of[id(arts)])
+            if needs_k0 and V["K0"] != "PASS" and v:
+                # A3.4: without the control these three are INTERMEDIATE whatever they read.
+                n = [f"`{name}`: INTERMEDIATE because the control K0 is {V['K0']} "
+                     f"(read as {breakdown(v)})"]
+                v = ["INTERMEDIATE"] * len(v)
+            V[pid] = add(text, v, n)
+        V["KM1"] = add(f"A3 KM1 `dns_c_memory`: `{KNOT}` fewer requested bytes than "
+                       f"`expanse_ordered` at n = 1,000,000, both orders",
+                       exact_prediction(c_mem, check_bytes_at(KNOT, "expanse_ordered", BIG)))
+
+    B = {wid: load(stem, results) for wid, stem in B_FILES.items()}
+    b_get, b_pred, b_enc, b_mem = (B[w] for w in B_FILES)
+    b_any = any(a is not None for arts in B.values() for a in arts)
+    if b_any:
+        wid_of = {id(b_get): "dns_c_get with BIND", id(b_enc): "dns_c_closest_encloser with BIND"}
+        b0, b0_notes = timing_prediction(b_get, "expanse_ordered_over_qp_trie", "above", BIG,
+                                         "dns_c_get with BIND")
+        V["B0"] = add("A4 B0, control, `dns_c_get` with BIND: `expanse_ordered` slower than "
+                      "`qp_trie` at n = 1,000,000", b0, b0_notes)
+        for pid, arts, name, predicted, text, pops, needs_b0 in (
+            ("B1", b_get, f"expanse_ordered_over_{BIND}", "below",
+             f"A4 B1 `dns_c_get`: `expanse_ordered` faster than `{BIND}` at n = 1,000,000",
+             BIG, True),
+            ("B2", b_get, f"expanse_direct_over_{BIND}", "below",
+             f"A4 B2 `dns_c_get`: `expanse_direct` faster than `{BIND}` at n = 1,000,000",
+             BIG, False),
+            ("B3", b_enc, "expanse_ordered_over_bind_qp_lookup", "above",
+             "A4 B3 `dns_c_closest_encloser`: `expanse_ordered` slower than BIND's one-call "
+             "`bind_qp_lookup`", EVAL_N, True),
+        ):
+            v, n = timing_prediction(arts, name, predicted, pops, wid_of[id(arts)])
+            if needs_b0 and V["B0"] != "PASS" and v:
+                n = [f"`{name}`: INTERMEDIATE because the control B0 is {V['B0']} "
+                     f"(read as {breakdown(v)})"]
+                v = ["INTERMEDIATE"] * len(v)
+            V[pid] = add(text, v, n)
+        V["BM1"] = add(f"A4 BM1 `dns_c_memory`: `{BIND}` fewer requested bytes than "
+                       f"`expanse_ordered` at n = 1,000,000, both orders",
+                       exact_prediction(b_mem, check_bytes_at(BIND, "expanse_ordered", BIG)))
+
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
             "§4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, "
-            "registered after the others were judged and read on their own artifacts. A timing cell is PASS only when its interval lies on "
+            "registered after the others were judged and read on their own artifacts"
+            + ("; the A3 rows are amendment A3's, against Knot DNS's qp-trie, on theirs. K1, "
+               "K4, K5 and KM1 predict that Expanse loses, so a PASS on them is a loss" if c_any
+               else "")
+            + ("; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 "
+               "predict that Expanse loses" if b_any else "") + ". A timing cell is PASS only when its interval lies on "
             "the predicted side of the threshold in both dispatches. No result here has had "
             "independent review.", "",
             "| Prediction | Cells | Verdict | Breakdown |", "|---|---|---|---|"] + rows + [""]
@@ -539,13 +830,23 @@ def render(results: Path = RESULTS) -> str:
                         f"thread registers once; its S(W) rows above show what the per-call "
                         f"registration costs. It carries no prediction.", ""]
 
+    if c_any:
+        out += c_section(C, PRE)
+    if b_any:
+        out += b_section(B, PRE)
+
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
             "docs/benchmarks/dns_names/run.sh --quick  # smoke run into results/quick/ (gitignored)",
+            "git submodule update --init --depth 1 third_party/knot",
+            "docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host",
+            "docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND",
             "python3 docs/benchmarks/dns_names/scripts/generate_readme.py", "```", "",
             "On a pull request, `/benchmark dns_names` runs the same runner on the bare-metal "
-            "host. The harnesses are `crates/expanse/benches/dns_*.rs`; each carries its "
-            "`# Workload shape` table.", ""]
+            "host and `/benchmark dns_names_c` and `/benchmark dns_names_c_bind` the C-arm modes. The harnesses are "
+            "`crates/expanse/benches/dns_*.rs` and, for A3, "
+            "`crates/expanse-dns-bench/src/bin/dns_c_*.rs`; each carries its `# Workload shape` "
+            "table.", ""]
     return "\n".join(out)
 
 
