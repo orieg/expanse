@@ -36,6 +36,23 @@ use core_alloc::vec::Vec;
 enum Root {
     Empty = ROOT_EMPTY,
     /// One allocation: `pop` sorted keys, then `pop` values.
+    ///
+    /// A leaf never holds zero keys (that is [`Root::Empty`]), so `pop == 0`
+    /// is the **hinted tree** (#1682): a tree whose keys all share their top
+    /// byte, with `ptr` its top node, a level-8 `BranchL3` with exactly one
+    /// child. The top edge is [`Root::hint_top`] of `ptr`, and the population
+    /// lives in `MapCore::tree_pop` as for [`Root::Tree`]. The lookup, insert
+    /// and removal entry points test the key's top byte against the child's
+    /// digit ([`Root::hint_entry`]) and enter the walk at the child edge with
+    /// seven undecoded bytes, without the top node's step. Every arm that
+    /// matches a leaf handles `pop: 0` first.
+    ///
+    /// Held only by a tree whose allocator was never shared
+    /// ([`Root::tree_of`]), so no concurrent reader or writer meets it. It is
+    /// exact, not a cached guess: while a root is hinted the only walks that
+    /// mutate the tree enter at the child, which cannot change the top node,
+    /// and every other mutation first stores the [`Root::Tree`] the hint
+    /// stands for.
     Leaf {
         ptr: NonNull<u8>,
         pop: usize,
@@ -47,71 +64,56 @@ enum Root {
     Tree {
         top: Edge,
     } = ROOT_TREE,
-    /// A [`Root::Tree`] whose keys all share their top byte (#1682): `top`
-    /// references a level-8 `BranchL3` with exactly one child. The lookup,
-    /// insert and removal entry points test the key's top byte against that
-    /// child's digit and enter the walk at the child edge with seven
-    /// undecoded bytes, without the top node's step. The tree is the same
-    /// tree: every other reader treats this variant as `Tree`.
-    ///
-    /// Held only by a tree whose allocator was never shared. A shared tree is
-    /// shared before it holds a node (`NodeAlloc::defer_to`), and
-    /// [`Root::tree_of`] gives it `Tree`, so no concurrent reader or writer
-    /// meets this variant. It is a hint: [`Root::top1_entry`] re-checks the
-    /// top node on every use, so a mutation that changes the top node through
-    /// the level-8 walk leaves a correct tree behind it.
-    Top1 {
-        top: Edge,
-    } = ROOT_TOP1,
 }
 
 const ROOT_EMPTY: u64 = 0;
 const ROOT_LEAF: u64 = 1;
 const ROOT_TREE: u64 = 2;
-// Far from the other three on purpose: with four adjacent tags the compiler
-// lowers every `match` on a root to a jump table, which costs an ordinary
-// tree an indirect jump. With this value it keeps two compares per path, as
-// the three-tag root had.
-const ROOT_TOP1: u64 = 0x100;
 
 impl Root {
-    /// The root for a tree whose top edge is `top`: [`Root::Top1`] when the
-    /// tree's allocator was never shared and `top` is a level-8 `BranchL3`
-    /// with one child, [`Root::Tree`] otherwise. Called where a tree root is
-    /// built, never on a lookup or mutation path.
+    /// The `aux`/tag word of the top edge a hinted root stands for: a
+    /// `BranchL3` tag over zero `aux` bytes.
+    const HINT_AUX: u64 = (EdgeType::BranchL3.as_u8() as u64) << 56;
+
+    /// The root for a tree whose top edge is `top`: the hinted form (see
+    /// [`Root::Leaf`]) when the tree's allocator was never shared and `top`
+    /// is a level-8 `BranchL3` with one child, [`Root::Tree`] otherwise.
+    /// Called where a tree root is built, never on a lookup or mutation path.
     #[inline]
     fn tree_of(alloc: &NodeAlloc, top: Edge) -> Self {
-        if !alloc.occ_enabled() && top.tag_byte() == EdgeType::BranchL3.as_u8() {
+        if !alloc.occ_enabled() && top.aux_word() == Self::HINT_AUX {
             // SAFETY: a BranchL3-tagged top edge references a live BranchL3.
             let hdr = unsafe { &(*top.node_ptr().cast::<BranchL3>()).hdr };
             if hdr.num == 1 && hdr.level == 8 {
-                return Root::Top1 { top };
+                // SAFETY: a pointer edge's node pointer is not null.
+                let ptr = unsafe { NonNull::new_unchecked(top.node_ptr()) };
+                return Root::Leaf { ptr, pop: 0 };
             }
         }
         Root::Tree { top }
     }
 
-    /// The edge to enter a walk for `key` at, with seven undecoded bytes, on a
-    /// [`Root::Top1`] root: the top node's one child, when `top` is still a
-    /// `BranchL3` with exactly one child and that child's digit is `key`'s
-    /// top byte. `None` sends the caller to the walk from `top` with eight,
-    /// which is correct for every tree: the variant is a hint, re-checked
-    /// here on every use, so a top node changed by a path that did not
-    /// update the root costs these compares and nothing else.
+    /// The top edge a hinted root stands for; `node` is its `ptr`.
+    #[inline(always)]
+    fn hint_top(node: NonNull<u8>) -> Edge {
+        Edge::from_words(node.as_ptr(), Self::HINT_AUX)
+    }
+
+    /// The edge to enter a walk for `key` at, with seven undecoded bytes, on
+    /// a hinted root whose `ptr` is `node`: the top node's one child, when
+    /// its digit is `key`'s top byte. `None`: the tree holds no key with that
+    /// top byte.
     ///
     /// # Safety
-    /// `top` is the top edge of a live tree root: null, or a pointer edge
-    /// whose tag names the node it references.
+    /// `node` is the `ptr` of a hinted root: a live level-8 `BranchL3` with
+    /// exactly one child.
     #[inline(always)]
-    unsafe fn top1_entry(top: &Edge, key: Key) -> Option<*mut Edge> {
-        if top.tag_byte() != EdgeType::BranchL3.as_u8() {
-            return None;
-        }
-        let b = top.node_ptr().cast::<BranchL3>();
-        // SAFETY: a BranchL3-tagged edge references a live BranchL3.
+    unsafe fn hint_entry(node: NonNull<u8>, key: Key) -> Option<*mut Edge> {
+        let b = node.as_ptr().cast::<BranchL3>();
+        // SAFETY: caller contract.
         unsafe {
-            if (*b).hdr.num == 1 && (*b).hdr.digits[0] == (key >> 56) as u8 {
-                debug_assert!((*b).hdr.level == 8);
+            debug_assert!((*b).hdr.num == 1 && (*b).hdr.level == 8);
+            if (*b).hdr.digits[0] == (key >> 56) as u8 {
                 Some(&raw mut (*b).edges[0])
             } else {
                 None
@@ -202,10 +204,13 @@ mod root_word {
         let w = r.cast::<u64>();
         let (t, words) = match root {
             Root::Empty => (ROOT_EMPTY, None),
-            Root::Leaf { ptr, pop } => (ROOT_LEAF, Some((ptr.as_ptr(), pop as u64))),
-            Root::Tree { top } | Root::Top1 { top } => {
-                (ROOT_TREE, Some((top.node_ptr(), top.aux_word())))
+            Root::Leaf { ptr, pop } => {
+                // A hinted tree (#1682) is never shared, and this store is a
+                // shared tree's.
+                debug_assert!(pop != 0, "hinted root stored through a shared root word");
+                (ROOT_LEAF, Some((ptr.as_ptr(), pop as u64)))
             }
+            Root::Tree { top } => (ROOT_TREE, Some((top.node_ptr(), top.aux_word()))),
         };
         // SAFETY: caller contract; words 1 and 2, then word 0.
         unsafe {
@@ -429,6 +434,42 @@ fn tree_insert<const KEEP: bool, const OCC: bool, const NESTED: bool>(
     r
 }
 
+/// The tree arm of insert on a hinted root (#1682) whose top node is `node`:
+/// the walk enters at the top node's one child with seven undecoded bytes
+/// when `key`'s top byte is that child's digit. Otherwise the key opens a
+/// second top-level expanse: the root becomes the [`Root::Tree`] the hint
+/// stands for, and the walk starts at its top edge.
+///
+/// One engine call for both, on an edge and a level chosen first, so the
+/// hinted arm adds one call site to its caller and not two.
+#[inline(always)]
+fn hinted_insert<const KEEP: bool, const NESTED: bool>(
+    alloc: &NodeAlloc,
+    root: &mut Root,
+    tree_pop: &mut u64,
+    path: &mut crate::mutate_map::InsertPathMap,
+    node: NonNull<u8>,
+    key: Key,
+    val: u64,
+) -> (Option<u64>, *mut u64) {
+    // SAFETY: `node` is a hinted root's top node, per the caller.
+    let (edge, level): (&mut Edge, u8) = match unsafe { Root::hint_entry(node, key) } {
+        // SAFETY: the top node's one child slot, live while the tree is, and
+        // reached by this exclusive borrow of the root alone.
+        Some(child) => (unsafe { &mut *child }, 7),
+        None => {
+            *root = Root::Tree {
+                top: Root::hint_top(node),
+            };
+            let Root::Tree { top } = root else {
+                unreachable!()
+            };
+            (top, 8)
+        }
+    };
+    tree_insert::<KEEP, false, NESTED>(alloc, tree_pop, path, edge, key, val, level)
+}
+
 /// The tree arm of remove, per sharing mode: `(removed value, population
 /// after)`, `u64::MAX` when nothing was removed.
 #[inline(always)]
@@ -470,7 +511,7 @@ fn root_fingerprint_of(root: &Root) -> (u8, u64, u64) {
     match root {
         Root::Empty => (0, 0, 0),
         Root::Leaf { ptr, .. } => (1, ptr.as_ptr() as u64, 0),
-        Root::Tree { top, .. } | Root::Top1 { top, .. } => (2, top.word0(), top.aux_word()),
+        Root::Tree { top, .. } => (2, top.word0(), top.aux_word()),
     }
 }
 
@@ -513,6 +554,8 @@ fn leaf_state_insert<const OCC: bool, const NESTED: bool>(
             }
         }
         Root::Leaf { ptr, pop } => {
+            // A hinted tree (#1682) is routed before any leaf-state call.
+            debug_assert!(pop != 0, "hinted root in a leaf-state call");
             let (keys, vals) = MapCore::leaf_parts(ptr, pop);
             let (hit, at) = if pop > 0 {
                 let last = keys[pop - 1];
@@ -598,7 +641,7 @@ fn leaf_state_insert<const OCC: bool, const NESTED: bool>(
                 }
             }
         }
-        Root::Tree { .. } | Root::Top1 { .. } => unreachable!("leaf_state_insert on a tree root"),
+        Root::Tree { .. } => unreachable!("leaf_state_insert on a tree root"),
     }
 }
 
@@ -640,6 +683,8 @@ fn leaf_state_remove<const OCC: bool>(
     match root {
         Root::Empty => (None, None),
         Root::Leaf { ptr, pop } => {
+            // A hinted tree (#1682) is routed before any leaf-state call.
+            debug_assert!(pop != 0, "hinted root in a leaf-state call");
             let (keys, vals) = MapCore::leaf_parts(ptr, pop);
             let Some(at) = root_leaf_find(keys, key) else {
                 return (None, None);
@@ -683,7 +728,7 @@ fn leaf_state_remove<const OCC: bool>(
                 )
             }
         }
-        Root::Tree { .. } | Root::Top1 { .. } => unreachable!("leaf_state_remove on a tree root"),
+        Root::Tree { .. } => unreachable!("leaf_state_remove on a tree root"),
     }
 }
 
@@ -725,6 +770,8 @@ fn leaf_state_insert_shared(
             }
         }
         Root::Leaf { ptr, pop } => {
+            // A hinted tree (#1682) is routed before any leaf-state call.
+            debug_assert!(pop != 0, "hinted root in a leaf-state call");
             let (keys, vals) = MapCore::leaf_parts(ptr, pop);
             let (hit, at) = if pop > 0 {
                 let last = keys[pop - 1];
@@ -810,7 +857,7 @@ fn leaf_state_insert_shared(
                 }
             }
         }
-        Root::Tree { .. } | Root::Top1 { .. } => unreachable!("leaf_state_insert on a tree root"),
+        Root::Tree { .. } => unreachable!("leaf_state_insert on a tree root"),
     }
 }
 
@@ -830,6 +877,8 @@ fn leaf_state_remove_shared(
     match root {
         Root::Empty => (None, None),
         Root::Leaf { ptr, pop } => {
+            // A hinted tree (#1682) is routed before any leaf-state call.
+            debug_assert!(pop != 0, "hinted root in a leaf-state call");
             let (keys, vals) = MapCore::leaf_parts(ptr, pop);
             let Ok(at) = keys.binary_search(&key) else {
                 return (None, None);
@@ -873,7 +922,7 @@ fn leaf_state_remove_shared(
                 )
             }
         }
-        Root::Tree { .. } | Root::Top1 { .. } => unreachable!("leaf_state_remove on a tree root"),
+        Root::Tree { .. } => unreachable!("leaf_state_remove on a tree root"),
     }
 }
 
@@ -944,9 +993,16 @@ impl MapCore {
     pub(crate) fn len(&self) -> u64 {
         match &self.root {
             Root::Empty => 0,
+            // A hinted tree (#1682) counts as a tree does.
+            Root::Leaf { pop: 0, .. } | Root::Tree { .. } => self.tree_pop,
             Root::Leaf { pop, .. } => *pop as u64,
-            Root::Tree { .. } | Root::Top1 { .. } => self.tree_pop,
         }
+    }
+
+    /// True when the root is a hinted tree (#1682); see [`Root::Leaf`].
+    #[cfg(test)]
+    pub(crate) fn root_is_hinted(&self) -> bool {
+        matches!(self.root, Root::Leaf { pop: 0, .. })
     }
 
     /// True when no keys are present.
@@ -1033,6 +1089,14 @@ impl MapCore {
     pub(crate) fn get_near<R: Copy, F: get::OnFound<R>>(&self, key: Key, miss: R, found: F) -> R {
         match &self.root {
             Root::Empty => miss,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { get::get_map_near(top, key, 8, miss, found) }
+            }
             Root::Leaf { ptr, pop } => {
                 let pop = *pop;
                 let kptr = ptr.as_ptr().cast::<u64>();
@@ -1057,9 +1121,7 @@ impl MapCore {
             }
             // SAFETY: the trie is maintained by the map mutation engine
             // and satisfies the lookup contract.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
-                get::get_map_near(top, key, 8, miss, found)
-            },
+            Root::Tree { top, .. } => unsafe { get::get_map_near(top, key, 8, miss, found) },
         }
     }
 
@@ -1075,7 +1137,16 @@ impl MapCore {
                 let at = if pop <= 4 {
                     // SAFETY: root leaf holds `pop` keys.
                     unsafe {
-                        if pop >= 1 && *kptr == key {
+                        // A leaf holds a key, so this is the test a leaf's
+                        // first compare always made; zero keys is the hinted
+                        // tree (#1682), entered at its top node's one child.
+                        if pop == 0 {
+                            return match Root::hint_entry(*ptr, key) {
+                                Some(child) => get::get_map(&*child, key, 7),
+                                None => None,
+                            };
+                        }
+                        if *kptr == key {
                             0
                         } else if pop >= 2 && *kptr.add(1) == key {
                             1
@@ -1123,14 +1194,6 @@ impl MapCore {
             // SAFETY: the trie is maintained by the map mutation engine
             // and satisfies the lookup contract.
             Root::Tree { top, .. } => unsafe { get::get_map(top, key, 8) },
-            // SAFETY: as above; `top1_entry` returns the top node's one
-            // child only when `key`'s top byte is its digit.
-            Root::Top1 { top, .. } => unsafe {
-                match Root::top1_entry(top, key) {
-                    Some(child) => get::get_map(&*child, key, 7),
-                    None => get::get_map(top, key, 8),
-                }
-            },
         }
     }
 
@@ -1145,6 +1208,14 @@ impl MapCore {
                 found: false,
                 value: None,
             },
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::validate::walk_map_probe_visits(top, key, 8) }
+            }
             Root::Leaf { ptr, pop } => {
                 let pop = *pop;
                 let kptr = ptr.as_ptr().cast::<u64>();
@@ -1206,7 +1277,7 @@ impl MapCore {
                 }
             }
             // SAFETY: `top` is a valid root edge of a live trie.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
+            Root::Tree { top, .. } => unsafe {
                 crate::validate::walk_map_probe_visits(top, key, 8)
             },
         }
@@ -1217,6 +1288,14 @@ impl MapCore {
     pub(crate) fn probe_visits_census(&self) -> crate::validate::ProbeVisitsCensus {
         match &self.root {
             Root::Empty => crate::validate::ProbeVisitsCensus::default(),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::validate::walk_map_probe_visits_census(top, 8, 0, 0) }
+            }
             Root::Leaf { pop, .. } => crate::validate::ProbeVisitsCensus {
                 sum_edges_followed: 0,
                 sum_branch_b_subarrays: 0,
@@ -1224,7 +1303,7 @@ impl MapCore {
                 total_keys: *pop,
             },
             // SAFETY: `top` is a valid root edge of a live trie.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
+            Root::Tree { top, .. } => unsafe {
                 crate::validate::walk_map_probe_visits_census(top, 8, 0, 0)
             },
         }
@@ -1251,12 +1330,21 @@ impl MapCore {
             Root::Empty => {
                 out.fill(None);
             }
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: tree satisfies lookup invariants.
+                unsafe {
+                    get::get_map_batch_w::<W>(top, keys, out, 8);
+                }
+            }
             Root::Leaf { .. } => {
                 for (k, o) in keys.iter().zip(out.iter_mut()) {
                     *o = self.get(*k);
                 }
             }
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // SAFETY: tree satisfies lookup invariants.
                 unsafe {
                     get::get_map_batch_w::<W>(top, keys, out, 8);
@@ -1332,7 +1420,16 @@ impl MapCore {
                 let at = if pop <= 4 {
                     // SAFETY: root leaf holds `pop` keys.
                     unsafe {
-                        if pop >= 1 && *kptr == key {
+                        // A leaf holds a key, so this is the test a leaf's
+                        // first compare always made; zero keys is the hinted
+                        // tree (#1682), entered at its top node's one child.
+                        if pop == 0 {
+                            return match Root::hint_entry(*ptr, key) {
+                                Some(child) => crate::get::locate_slot(child, key, 7),
+                                None => None,
+                            };
+                        }
+                        if *kptr == key {
                             0
                         } else if pop >= 2 && *kptr.add(1) == key {
                             1
@@ -1381,17 +1478,6 @@ impl MapCore {
                 // SAFETY: top is live valid tree root pointer.
                 unsafe { crate::get::locate_slot((&raw const *top).cast_mut(), key, 8) }
             }
-            Root::Top1 { top, .. } => {
-                // SAFETY: top is live valid tree root pointer; `top1_entry`
-                // returns the top node's one child only when `key`'s top
-                // byte is its digit.
-                unsafe {
-                    match Root::top1_entry(top, key) {
-                        Some(child) => crate::get::locate_slot(child, key, 7),
-                        None => crate::get::locate_slot((&raw const *top).cast_mut(), key, 8),
-                    }
-                }
-            }
         }
     }
 
@@ -1407,15 +1493,70 @@ impl MapCore {
         key: Key,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> Option<core::ptr::NonNull<u64>> {
+        // The tree arm; `$walk` is the walk a key the warm path does not take
+        // falls to. A hinted tree (#1682) runs the arm too: the warm path
+        // does not read the top node, and its walk enters at the child.
+        macro_rules! tree_arm {
+            ($walk:expr) => {{
+                    let prefix = key >> 8;
+                    if path.prefix == prefix {
+                        if let Some(leaf) = core::ptr::NonNull::new(path.leaf) {
+                            let d = (key & 0xFF) as u8;
+                            // SAFETY: path holds valid live LeafBitmapL pointer.
+                            let node = unsafe { leaf.as_ref() };
+                            let sub = (d >> 5) as usize;
+                            if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                                // SAFETY: sub < 8 accesses valid subarray; rank is in bounds.
+                                let slot = unsafe { (*node.values.as_ptr().add(sub)).add(rank) };
+                                return core::ptr::NonNull::new(slot);
+                            }
+                            return None;
+                        } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                            let d = (key & 0xFF) as u8;
+                            let cur_pop = path.terminal_pop as usize;
+                            let base = leaf1.as_ptr();
+                            // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                            let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                            // SAFETY: keys_ptr holds cur_pop 1-byte keys.
+                            let slot = unsafe {
+                                crate::leaf::search_fixed_with::<1, false>(keys_ptr, cur_pop, d as u64)
+                            };
+                            if let Some(slot) = slot {
+                                // SAFETY: slot < cur_pop values live behind keys.
+                                return core::ptr::NonNull::new(unsafe {
+                                    base.cast::<u64>().add(slot)
+                                });
+                            }
+                            return None;
+                        }
+                    }
+                    $walk
+            }};
+        }
         match &mut self.root {
             Root::Empty => None,
             Root::Leaf { ptr, pop } => {
                 let pop = *pop;
                 let kptr = ptr.as_ptr().cast::<u64>();
                 let at = if pop <= 4 {
+                    // A leaf holds a key, so this is the test a leaf's first
+                    // compare always made; zero keys is the hinted tree
+                    // (#1682), entered at its top node's one child.
+                    if pop == 0 {
+                        let node = *ptr;
+                        // SAFETY: `node` is a hinted root's top node;
+                        // `hint_entry` returns its one child only when
+                        // `key`'s top byte is its digit.
+                        return tree_arm!(unsafe {
+                            match Root::hint_entry(node, key) {
+                                Some(child) => crate::get::locate_slot(child, key, 7),
+                                None => None,
+                            }
+                        });
+                    }
                     // SAFETY: root leaf holds `pop` keys.
                     unsafe {
-                        if pop >= 1 && *kptr == key {
+                        if *kptr == key {
                             0
                         } else if pop >= 2 && *kptr.add(1) == key {
                             1
@@ -1462,42 +1603,10 @@ impl MapCore {
             }
             // SAFETY: trie maintained/owned by this map's engine; the
             // raw walk derives the slot from node pointers only.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
-                let prefix = key >> 8;
-                if path.prefix == prefix {
-                    if let Some(leaf) = core::ptr::NonNull::new(path.leaf) {
-                        let d = (key & 0xFF) as u8;
-                        // SAFETY: path holds valid live LeafBitmapL pointer.
-                        let node = unsafe { leaf.as_ref() };
-                        let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
-                            // SAFETY: sub < 8 accesses valid subarray; rank is in bounds.
-                            let slot = unsafe { (*node.values.as_ptr().add(sub)).add(rank) };
-                            return core::ptr::NonNull::new(slot);
-                        }
-                        return None;
-                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
-                        let d = (key & 0xFF) as u8;
-                        let cur_pop = path.terminal_pop as usize;
-                        let base = leaf1.as_ptr();
-                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
-                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
-                        // SAFETY: keys_ptr holds cur_pop 1-byte keys.
-                        let slot = unsafe {
-                            crate::leaf::search_fixed_with::<1, false>(keys_ptr, cur_pop, d as u64)
-                        };
-                        if let Some(slot) = slot {
-                            // SAFETY: slot < cur_pop values live behind keys.
-                            return core::ptr::NonNull::new(unsafe {
-                                base.cast::<u64>().add(slot)
-                            });
-                        }
-                        return None;
-                    }
-                }
+            Root::Tree { top, .. } => tree_arm!(
                 // SAFETY: top is live valid tree root pointer.
                 unsafe { crate::get::locate_slot(&raw mut *top, key, 8) }
-            }
+            ),
         }
     }
 
@@ -1512,497 +1621,11 @@ impl MapCore {
         key: Key,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> core::ptr::NonNull<u64> {
-        match &mut self.root {
-            Root::Tree { top } | Root::Top1 { top } => {
-                let prefix = key >> 8;
-                if path.prefix == prefix {
-                    alloc.assert_bracketed();
-                    if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
-                        let d = (key & 0xFF) as u8;
-                        // SAFETY: path holds valid live LeafBitmapL pointer.
-                        let node = unsafe { leaf.as_mut() };
-                        let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
-                            // SAFETY: value subarray holds subexpanse_count values.
-                            let slot = unsafe { node.values[sub].add(rank) };
-                            return core::ptr::NonNull::new(slot).expect("slot");
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
-                        if old_n > 0
-                            && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
-                        {
-                            // Fast path: spare class capacity — shift in place.
-                            // SAFETY: the subarray holds cap_class(old_n) slots.
-                            unsafe {
-                                let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
-                                arr.add(rank).write(0);
-                            }
-                        } else {
-                            let new = alloc
-                                .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
-                                .cast::<u64>();
-                            // SAFETY: copy old_n values around the inserted rank.
-                            unsafe {
-                                if old_n > 0 {
-                                    let old = node.values[sub];
-                                    new.as_ptr().copy_from_nonoverlapping(old, rank);
-                                    new.as_ptr()
-                                        .add(rank + 1)
-                                        .copy_from_nonoverlapping(old.add(rank), old_n - rank);
-                                    alloc.free_bytes_plain(
-                                        core::ptr::NonNull::new(old.cast()).expect("values"),
-                                        crate::mutate::sub_vals_size(old_n),
-                                    );
-                                }
-                                new.as_ptr().add(rank).write(0);
-                            }
-                            node.values[sub] = new.as_ptr();
-                        }
-                        node.bitmap.set(d);
-                        path.pending_pop += 1;
-                        path.terminal_pop += 1;
-                        self.tree_pop += 1;
-                        debug_assert!(!path.edges[0].is_null());
-                        // SAFETY: keep terminal edge pop0 up to date. The warm path is
-                        // armed only where `edges[0]` is set beside `prefix`,
-                        // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
-                        // `clear()` resets `prefix` to `u64::MAX`, which matches no
-                        // `key >> 8`, so a cleared path never reaches here.
-                        unsafe {
-                            core::ptr::NonNull::new_unchecked(path.edges[0])
-                                .as_mut()
-                                .set_pop0(1, (path.terminal_pop - 1) as u64);
-                        }
-                        // SAFETY: freshly inserted slot.
-                        let slot = unsafe { node.values[sub].add(rank) };
-                        return core::ptr::NonNull::new(slot).expect("slot");
-                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
-                        let d = (key & 0xFF) as u8;
-                        let cur_pop = path.terminal_pop as usize;
-                        let base = leaf1.as_ptr();
-                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
-                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
-                        // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
-                        let last = unsafe { *keys_ptr.add(cur_pop - 1) };
-                        if d > last {
-                            if cur_pop < crate::mutate::LEAF1_CAP
-                                && crate::leaf::cap_class(cur_pop + 1)
-                                    == crate::leaf::cap_class(cur_pop)
-                            {
-                                // SAFETY: spare class capacity in the live Leaf1 allocation.
-                                unsafe {
-                                    *keys_ptr.add(cur_pop) = d;
-                                    let vals = base.cast::<u64>();
-                                    vals.add(cur_pop).write(0);
-                                    debug_assert!(!path.edges[0].is_null());
-                                    // SAFETY: the warm path is armed only where `edges[0]` is set beside
-                                    // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
-                                    // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
-                                    // `key >> 8`, so a cleared path never reaches here.
-                                    core::ptr::NonNull::new_unchecked(path.edges[0])
-                                        .as_mut()
-                                        .set_pop0(1, cur_pop as u64);
-                                }
-                                path.terminal_pop += 1;
-                                path.pending_pop += 1;
-                                self.tree_pop += 1;
-                                // SAFETY: freshly written slot in live value area.
-                                let slot = unsafe { base.cast::<u64>().add(cur_pop) };
-                                return core::ptr::NonNull::new(slot).expect("slot");
-                            }
-                        } else if d == last {
-                            // SAFETY: cur_pop - 1 is the existing slot for `last`.
-                            let slot = unsafe { base.cast::<u64>().add(cur_pop - 1) };
-                            return core::ptr::NonNull::new(slot).expect("slot");
-                        }
-                    }
-                }
-                path.clear();
-                // SAFETY: trie maintained/owned by this map's engine.
-                // The slot API is not on the shared wrapper; a deferred
-                // tree still dispatches by flag so its stores are bracketed.
-                let (_prev, slot) = by_mode!(
-                    alloc,
-                    tree_insert::<true>(alloc, &mut self.tree_pop, path, top, key, 0, 8)
-                );
-                // SAFETY: map_insert always returns a valid, non-null slot pointer.
-                unsafe { core::ptr::NonNull::new_unchecked(slot) }
-            }
-            Root::Empty => {
-                let ptr = alloc.alloc_bytes(leaf_size(1));
-                // SAFETY: fresh allocation: key slot then value slot.
-                unsafe {
-                    ptr.as_ptr().cast::<u64>().write(key);
-                    let vptr = ptr.as_ptr().add(leaf_values_offset(1)).cast::<u64>();
-                    vptr.write(0);
-                    self.root = Root::Leaf { ptr, pop: 1 };
-                    core::ptr::NonNull::new(vptr).expect("slot")
-                }
-            }
-            Root::Leaf { ptr, pop } => {
-                let (ptr_val, pop_val) = (*ptr, *pop);
-                let (keys, vals) = Self::leaf_parts(ptr_val, pop_val);
-                let (hit, at) = if pop_val > 0 {
-                    let last = keys[pop_val - 1];
-                    if key > last {
-                        (false, pop_val)
-                    } else if key == last {
-                        (true, pop_val - 1)
-                    } else if pop_val <= 4 {
-                        let k0 = keys[0];
-                        if key < k0 {
-                            (false, 0)
-                        } else if key == k0 {
-                            (true, 0)
-                        } else if pop_val == 2 {
-                            (false, 1)
-                        } else {
-                            let k1 = keys[1];
-                            if key < k1 {
-                                (false, 1)
-                            } else if key == k1 {
-                                (true, 1)
-                            } else if pop_val == 3 {
-                                (false, 2)
-                            } else {
-                                let k2 = keys[2];
-                                if key < k2 {
-                                    (false, 2)
-                                } else if key == k2 {
-                                    (true, 2)
-                                } else {
-                                    (false, 3)
-                                }
-                            }
-                        }
-                    } else {
-                        match keys.binary_search(&key) {
-                            Ok(pos) => (true, pos),
-                            Err(pos) => (false, pos),
-                        }
-                    }
-                } else {
-                    (false, 0)
-                };
-                if hit {
-                    // SAFETY: vals points to live values array in the root leaf.
-                    let slot = unsafe { vals.add(at) };
-                    return core::ptr::NonNull::new(slot).expect("slot");
-                }
-                if pop_val < ROOT_LEAF_CAP {
-                    if leaf_size(pop_val + 1) == leaf_size(pop_val) {
-                        // Spare class capacity: shift in place, no realloc.
-                        // SAFETY: same class, areas keep offsets, slot is in bounds.
-                        unsafe {
-                            let base = ptr_val.as_ptr().cast::<u64>();
-                            core::ptr::copy(base.add(at), base.add(at + 1), pop_val - at);
-                            base.add(at).write(key);
-                            let v = ptr_val
-                                .as_ptr()
-                                .add(leaf_values_offset(pop_val))
-                                .cast::<u64>();
-                            core::ptr::copy(v.add(at), v.add(at + 1), pop_val - at);
-                            let slot = v.add(at);
-                            slot.write(0);
-                            self.root = Root::Leaf {
-                                ptr: ptr_val,
-                                pop: pop_val + 1,
-                            };
-                            core::ptr::NonNull::new(slot).expect("slot")
-                        }
-                    } else {
-                        let new = alloc.alloc_bytes(leaf_size(pop_val + 1));
-                        // SAFETY: copy keys and values around insertion point into new leaf.
-                        unsafe {
-                            let nk = new.as_ptr().cast::<u64>();
-                            nk.copy_from_nonoverlapping(keys.as_ptr(), at);
-                            nk.add(at).write(key);
-                            nk.add(at + 1)
-                                .copy_from_nonoverlapping(keys.as_ptr().add(at), pop_val - at);
-                            let nv = new
-                                .as_ptr()
-                                .add(leaf_values_offset(pop_val + 1))
-                                .cast::<u64>();
-                            nv.copy_from_nonoverlapping(vals, at);
-                            let slot = nv.add(at);
-                            slot.write(0);
-                            nv.add(at + 1)
-                                .copy_from_nonoverlapping(vals.add(at), pop_val - at);
-                            alloc.free_bytes(ptr_val, leaf_size(pop_val));
-                            self.root = Root::Leaf {
-                                ptr: new,
-                                pop: pop_val + 1,
-                            };
-                            core::ptr::NonNull::new(slot).expect("slot")
-                        }
-                    }
-                } else {
-                    self.insert(alloc, key, 0, path);
-                    self.get_value_slot(key, path).expect("just-ensured key")
-                }
-            }
-        }
-    }
-
-    /// [`Self::ins_slot`] on a tree whose readers run concurrently (#1086):
-    /// a copy whose stores into a live root leaf are atomic words, so the
-    /// plain body's code generation is not touched by the shared one.
-    #[cfg(feature = "std")]
-    #[inline(always)]
-    pub(crate) fn ins_slot_shared(
-        &mut self,
-        alloc: &NodeAlloc,
-        key: Key,
-        path: &mut crate::mutate_map::InsertPathMap,
-    ) -> core::ptr::NonNull<u64> {
-        match &mut self.root {
-            Root::Tree { top } | Root::Top1 { top } => {
-                let prefix = key >> 8;
-                if path.prefix == prefix {
-                    alloc.assert_bracketed();
-                    if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
-                        let d = (key & 0xFF) as u8;
-                        // SAFETY: path holds valid live LeafBitmapL pointer.
-                        let node = unsafe { leaf.as_mut() };
-                        let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
-                            // SAFETY: value subarray holds subexpanse_count values.
-                            let slot = unsafe { node.values[sub].add(rank) };
-                            return core::ptr::NonNull::new(slot).expect("slot");
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
-                        if old_n > 0
-                            && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
-                        {
-                            // Fast path: spare class capacity — shift in place.
-                            // SAFETY: the subarray holds cap_class(old_n) slots.
-                            unsafe {
-                                let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
-                                arr.add(rank).write(0);
-                            }
-                        } else {
-                            let new = alloc
-                                .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
-                                .cast::<u64>();
-                            // SAFETY: copy old_n values around the inserted rank.
-                            unsafe {
-                                if old_n > 0 {
-                                    let old = node.values[sub];
-                                    new.as_ptr().copy_from_nonoverlapping(old, rank);
-                                    new.as_ptr()
-                                        .add(rank + 1)
-                                        .copy_from_nonoverlapping(old.add(rank), old_n - rank);
-                                    alloc.free_bytes_plain(
-                                        core::ptr::NonNull::new(old.cast()).expect("values"),
-                                        crate::mutate::sub_vals_size(old_n),
-                                    );
-                                }
-                                new.as_ptr().add(rank).write(0);
-                            }
-                            node.values[sub] = new.as_ptr();
-                        }
-                        node.bitmap.set(d);
-                        path.pending_pop += 1;
-                        path.terminal_pop += 1;
-                        self.tree_pop += 1;
-                        debug_assert!(!path.edges[0].is_null());
-                        // SAFETY: keep terminal edge pop0 up to date. The warm path is
-                        // armed only where `edges[0]` is set beside `prefix`,
-                        // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
-                        // `clear()` resets `prefix` to `u64::MAX`, which matches no
-                        // `key >> 8`, so a cleared path never reaches here.
-                        unsafe {
-                            core::ptr::NonNull::new_unchecked(path.edges[0])
-                                .as_mut()
-                                .set_pop0(1, (path.terminal_pop - 1) as u64);
-                        }
-                        // SAFETY: freshly inserted slot.
-                        let slot = unsafe { node.values[sub].add(rank) };
-                        return core::ptr::NonNull::new(slot).expect("slot");
-                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
-                        let d = (key & 0xFF) as u8;
-                        let cur_pop = path.terminal_pop as usize;
-                        let base = leaf1.as_ptr();
-                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
-                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
-                        // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
-                        let last = unsafe { *keys_ptr.add(cur_pop - 1) };
-                        if d > last {
-                            if cur_pop < crate::mutate::LEAF1_CAP
-                                && crate::leaf::cap_class(cur_pop + 1)
-                                    == crate::leaf::cap_class(cur_pop)
-                            {
-                                // SAFETY: spare class capacity in the live Leaf1 allocation.
-                                unsafe {
-                                    *keys_ptr.add(cur_pop) = d;
-                                    let vals = base.cast::<u64>();
-                                    vals.add(cur_pop).write(0);
-                                    debug_assert!(!path.edges[0].is_null());
-                                    // SAFETY: the warm path is armed only where `edges[0]` is set beside
-                                    // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
-                                    // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
-                                    // `key >> 8`, so a cleared path never reaches here.
-                                    core::ptr::NonNull::new_unchecked(path.edges[0])
-                                        .as_mut()
-                                        .set_pop0(1, cur_pop as u64);
-                                }
-                                path.terminal_pop += 1;
-                                path.pending_pop += 1;
-                                self.tree_pop += 1;
-                                // SAFETY: freshly written slot in live value area.
-                                let slot = unsafe { base.cast::<u64>().add(cur_pop) };
-                                return core::ptr::NonNull::new(slot).expect("slot");
-                            }
-                        } else if d == last {
-                            // SAFETY: cur_pop - 1 is the existing slot for `last`.
-                            let slot = unsafe { base.cast::<u64>().add(cur_pop - 1) };
-                            return core::ptr::NonNull::new(slot).expect("slot");
-                        }
-                    }
-                }
-                path.clear();
-                // SAFETY: trie maintained/owned by this map's engine.
-                // The slot API is not on the shared wrapper; a deferred
-                // tree still dispatches by flag so its stores are bracketed.
-                let (_prev, slot) = by_mode!(
-                    alloc,
-                    tree_insert::<true>(alloc, &mut self.tree_pop, path, top, key, 0, 8)
-                );
-                // SAFETY: map_insert always returns a valid, non-null slot pointer.
-                unsafe { core::ptr::NonNull::new_unchecked(slot) }
-            }
-            Root::Empty => {
-                let ptr = alloc.alloc_bytes(leaf_size(1));
-                // SAFETY: fresh allocation: key slot then value slot.
-                unsafe {
-                    ptr.as_ptr().cast::<u64>().write(key);
-                    let vptr = ptr.as_ptr().add(leaf_values_offset(1)).cast::<u64>();
-                    vptr.write(0);
-                    self.root = Root::Leaf { ptr, pop: 1 };
-                    core::ptr::NonNull::new(vptr).expect("slot")
-                }
-            }
-            Root::Leaf { ptr, pop } => {
-                let (ptr_val, pop_val) = (*ptr, *pop);
-                let (keys, vals) = Self::leaf_parts(ptr_val, pop_val);
-                let (hit, at) = if pop_val > 0 {
-                    let last = keys[pop_val - 1];
-                    if key > last {
-                        (false, pop_val)
-                    } else if key == last {
-                        (true, pop_val - 1)
-                    } else if pop_val <= 4 {
-                        let k0 = keys[0];
-                        if key < k0 {
-                            (false, 0)
-                        } else if key == k0 {
-                            (true, 0)
-                        } else if pop_val == 2 {
-                            (false, 1)
-                        } else {
-                            let k1 = keys[1];
-                            if key < k1 {
-                                (false, 1)
-                            } else if key == k1 {
-                                (true, 1)
-                            } else if pop_val == 3 {
-                                (false, 2)
-                            } else {
-                                let k2 = keys[2];
-                                if key < k2 {
-                                    (false, 2)
-                                } else if key == k2 {
-                                    (true, 2)
-                                } else {
-                                    (false, 3)
-                                }
-                            }
-                        }
-                    } else {
-                        match keys.binary_search(&key) {
-                            Ok(pos) => (true, pos),
-                            Err(pos) => (false, pos),
-                        }
-                    }
-                } else {
-                    (false, 0)
-                };
-                if hit {
-                    // SAFETY: vals points to live values array in the root leaf.
-                    let slot = unsafe { vals.add(at) };
-                    return core::ptr::NonNull::new(slot).expect("slot");
-                }
-                if pop_val < ROOT_LEAF_CAP {
-                    if leaf_size(pop_val + 1) == leaf_size(pop_val) {
-                        // Spare class capacity: shift in place, no realloc.
-                        // SAFETY: same class, areas keep offsets, slot is in bounds.
-                        unsafe {
-                            let base = ptr_val.as_ptr().cast::<u64>();
-                            shared_word::shift_up::<true>(base, at, pop_val - at);
-                            shared_word::store::<true>(base.add(at), key);
-                            let v = ptr_val
-                                .as_ptr()
-                                .add(leaf_values_offset(pop_val))
-                                .cast::<u64>();
-                            shared_word::shift_up::<true>(v, at, pop_val - at);
-                            let slot = v.add(at);
-                            shared_word::store::<true>(slot, 0);
-                            self.root = Root::Leaf {
-                                ptr: ptr_val,
-                                pop: pop_val + 1,
-                            };
-                            core::ptr::NonNull::new(slot).expect("slot")
-                        }
-                    } else {
-                        let new = alloc.alloc_bytes(leaf_size(pop_val + 1));
-                        // SAFETY: copy keys and values around insertion point into new leaf.
-                        unsafe {
-                            let nk = new.as_ptr().cast::<u64>();
-                            nk.copy_from_nonoverlapping(keys.as_ptr(), at);
-                            nk.add(at).write(key);
-                            nk.add(at + 1)
-                                .copy_from_nonoverlapping(keys.as_ptr().add(at), pop_val - at);
-                            let nv = new
-                                .as_ptr()
-                                .add(leaf_values_offset(pop_val + 1))
-                                .cast::<u64>();
-                            nv.copy_from_nonoverlapping(vals, at);
-                            let slot = nv.add(at);
-                            slot.write(0);
-                            nv.add(at + 1)
-                                .copy_from_nonoverlapping(vals.add(at), pop_val - at);
-                            alloc.free_bytes(ptr_val, leaf_size(pop_val));
-                            self.root = Root::Leaf {
-                                ptr: new,
-                                pop: pop_val + 1,
-                            };
-                            core::ptr::NonNull::new(slot).expect("slot")
-                        }
-                    }
-                } else {
-                    self.insert_shared(alloc, key, 0, path);
-                    self.get_value_slot(key, path).expect("just-ensured key")
-                }
-            }
-        }
-    }
-
-    /// Single-threaded insert-if-absent returning slot pointer, bypassing OCC checks.
-    #[inline(always)]
-    pub(crate) fn ins_slot_plain(
-        &mut self,
-        alloc: &NodeAlloc,
-        key: Key,
-        path: &mut crate::mutate_map::InsertPathMap,
-    ) -> core::ptr::NonNull<u64> {
-        // The tree arm. `Root::Top1` runs it too when the warm path is armed,
-        // which does not read the top node.
+        // The tree arm; `$walk` is the walk a key the warm path does not take
+        // falls to. A hinted tree (#1682) runs the arm too: the warm path
+        // does not read the top node, and its walk enters at the child.
         macro_rules! tree_arm {
-            ($top:ident) => {{
+            ($walk:expr) => {{
                     let prefix = key >> 8;
                     if path.prefix == prefix {
                         alloc.assert_bracketed();
@@ -2109,57 +1732,526 @@ impl MapCore {
                         }
                     }
                     path.clear();
-                    let (_prev, slot) =
-                        tree_insert::<true, false, false>(alloc, &mut self.tree_pop, path, $top, key, 0, 8);
+                    // SAFETY: trie maintained/owned by this map's engine.
+                    // The slot API is not on the shared wrapper; a deferred
+                    // tree still dispatches by flag so its stores are bracketed.
+                    let (_prev, slot) = $walk;
                     // SAFETY: map_insert always returns a valid, non-null slot pointer.
                     unsafe { core::ptr::NonNull::new_unchecked(slot) }
             }};
         }
         match &mut self.root {
-            Root::Tree { top } => tree_arm!(top),
-            Root::Top1 { top } => {
-                if path.prefix != key >> 8 {
-                    // SAFETY: `top` is this tree's live top edge.
-                    if let Some(child) = unsafe { Root::top1_entry(top, key) } {
-                        path.clear();
-                        // SAFETY: `child` is the top node's one child slot, and
-                        // `key`'s top byte is its digit.
-                        let (_prev, slot) = tree_insert::<true, false, false>(
-                            alloc,
-                            &mut self.tree_pop,
-                            path,
-                            unsafe { &mut *child },
-                            key,
-                            0,
-                            7,
-                        );
-                        // SAFETY: map_insert always returns a valid, non-null slot pointer.
-                        return unsafe { core::ptr::NonNull::new_unchecked(slot) };
+            Root::Tree { top, .. } => tree_arm!(by_mode!(
+                alloc,
+                tree_insert::<true>(alloc, &mut self.tree_pop, path, top, key, 0, 8)
+            )),
+            Root::Empty => {
+                let ptr = alloc.alloc_bytes(leaf_size(1));
+                // SAFETY: fresh allocation: key slot then value slot.
+                unsafe {
+                    ptr.as_ptr().cast::<u64>().write(key);
+                    let vptr = ptr.as_ptr().add(leaf_values_offset(1)).cast::<u64>();
+                    vptr.write(0);
+                    self.root = Root::Leaf { ptr, pop: 1 };
+                    core::ptr::NonNull::new(vptr).expect("slot")
+                }
+            }
+            Root::Leaf { ptr, pop } => {
+                let (ptr_val, pop_val) = (*ptr, *pop);
+                let (keys, vals) = Self::leaf_parts(ptr_val, pop_val);
+                let (hit, at) = if pop_val > 0 {
+                    let last = keys[pop_val - 1];
+                    if key > last {
+                        (false, pop_val)
+                    } else if key == last {
+                        (true, pop_val - 1)
+                    } else if pop_val <= 4 {
+                        let k0 = keys[0];
+                        if key < k0 {
+                            (false, 0)
+                        } else if key == k0 {
+                            (true, 0)
+                        } else if pop_val == 2 {
+                            (false, 1)
+                        } else {
+                            let k1 = keys[1];
+                            if key < k1 {
+                                (false, 1)
+                            } else if key == k1 {
+                                (true, 1)
+                            } else if pop_val == 3 {
+                                (false, 2)
+                            } else {
+                                let k2 = keys[2];
+                                if key < k2 {
+                                    (false, 2)
+                                } else if key == k2 {
+                                    (true, 2)
+                                } else {
+                                    (false, 3)
+                                }
+                            }
+                        }
+                    } else {
+                        match keys.binary_search(&key) {
+                            Ok(pos) => (true, pos),
+                            Err(pos) => (false, pos),
+                        }
                     }
-                    // The key's top byte is not the child's digit, or the top
-                    // node changed: an ordinary tree from here on.
-                    // Entered here, not by a call back into this function: a
-                    // function that calls itself is not inlined into its callers.
-                    let top = *top;
-                    self.root = Root::Tree { top };
-                    let Root::Tree { top } = &mut self.root else {
-                        unreachable!()
-                    };
-                    path.clear();
-                    let (_prev, slot) = tree_insert::<true, false, false>(
+                } else {
+                    // Zero keys: the hinted tree (#1682), on the test a leaf
+                    // insert always made. Its allocator was never shared.
+                    return tree_arm!(hinted_insert::<true, false>(
                         alloc,
+                        &mut self.root,
                         &mut self.tree_pop,
                         path,
-                        top,
+                        ptr_val,
                         key,
-                        0,
-                        8,
-                    );
-                    // SAFETY: map_insert always returns a valid, non-null slot pointer.
-                    return unsafe { core::ptr::NonNull::new_unchecked(slot) };
+                        0
+                    ));
+                };
+                if hit {
+                    // SAFETY: vals points to live values array in the root leaf.
+                    let slot = unsafe { vals.add(at) };
+                    return core::ptr::NonNull::new(slot).expect("slot");
                 }
-                tree_arm!(top)
+                if pop_val < ROOT_LEAF_CAP {
+                    if leaf_size(pop_val + 1) == leaf_size(pop_val) {
+                        // Spare class capacity: shift in place, no realloc.
+                        // SAFETY: same class, areas keep offsets, slot is in bounds.
+                        unsafe {
+                            let base = ptr_val.as_ptr().cast::<u64>();
+                            core::ptr::copy(base.add(at), base.add(at + 1), pop_val - at);
+                            base.add(at).write(key);
+                            let v = ptr_val
+                                .as_ptr()
+                                .add(leaf_values_offset(pop_val))
+                                .cast::<u64>();
+                            core::ptr::copy(v.add(at), v.add(at + 1), pop_val - at);
+                            let slot = v.add(at);
+                            slot.write(0);
+                            self.root = Root::Leaf {
+                                ptr: ptr_val,
+                                pop: pop_val + 1,
+                            };
+                            core::ptr::NonNull::new(slot).expect("slot")
+                        }
+                    } else {
+                        let new = alloc.alloc_bytes(leaf_size(pop_val + 1));
+                        // SAFETY: copy keys and values around insertion point into new leaf.
+                        unsafe {
+                            let nk = new.as_ptr().cast::<u64>();
+                            nk.copy_from_nonoverlapping(keys.as_ptr(), at);
+                            nk.add(at).write(key);
+                            nk.add(at + 1)
+                                .copy_from_nonoverlapping(keys.as_ptr().add(at), pop_val - at);
+                            let nv = new
+                                .as_ptr()
+                                .add(leaf_values_offset(pop_val + 1))
+                                .cast::<u64>();
+                            nv.copy_from_nonoverlapping(vals, at);
+                            let slot = nv.add(at);
+                            slot.write(0);
+                            nv.add(at + 1)
+                                .copy_from_nonoverlapping(vals.add(at), pop_val - at);
+                            alloc.free_bytes(ptr_val, leaf_size(pop_val));
+                            self.root = Root::Leaf {
+                                ptr: new,
+                                pop: pop_val + 1,
+                            };
+                            core::ptr::NonNull::new(slot).expect("slot")
+                        }
+                    }
+                } else {
+                    self.insert(alloc, key, 0, path);
+                    self.get_value_slot(key, path).expect("just-ensured key")
+                }
             }
+        }
+    }
+
+    /// [`Self::ins_slot`] on a tree whose readers run concurrently (#1086):
+    /// a copy whose stores into a live root leaf are atomic words, so the
+    /// plain body's code generation is not touched by the shared one.
+    #[cfg(feature = "std")]
+    #[inline(always)]
+    pub(crate) fn ins_slot_shared(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> core::ptr::NonNull<u64> {
+        match &mut self.root {
+            Root::Tree { top } => {
+                let prefix = key >> 8;
+                if path.prefix == prefix {
+                    alloc.assert_bracketed();
+                    if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
+                        let d = (key & 0xFF) as u8;
+                        // SAFETY: path holds valid live LeafBitmapL pointer.
+                        let node = unsafe { leaf.as_mut() };
+                        let sub = (d >> 5) as usize;
+                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                            // SAFETY: value subarray holds subexpanse_count values.
+                            let slot = unsafe { node.values[sub].add(rank) };
+                            return core::ptr::NonNull::new(slot).expect("slot");
+                        }
+                        let rank = node.bitmap.subexpanse_rank(d) as usize;
+                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                        if old_n > 0
+                            && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
+                        {
+                            // Fast path: spare class capacity — shift in place.
+                            // SAFETY: the subarray holds cap_class(old_n) slots.
+                            unsafe {
+                                let arr = node.values[sub];
+                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                arr.add(rank).write(0);
+                            }
+                        } else {
+                            let new = alloc
+                                .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
+                                .cast::<u64>();
+                            // SAFETY: copy old_n values around the inserted rank.
+                            unsafe {
+                                if old_n > 0 {
+                                    let old = node.values[sub];
+                                    new.as_ptr().copy_from_nonoverlapping(old, rank);
+                                    new.as_ptr()
+                                        .add(rank + 1)
+                                        .copy_from_nonoverlapping(old.add(rank), old_n - rank);
+                                    alloc.free_bytes_plain(
+                                        core::ptr::NonNull::new(old.cast()).expect("values"),
+                                        crate::mutate::sub_vals_size(old_n),
+                                    );
+                                }
+                                new.as_ptr().add(rank).write(0);
+                            }
+                            node.values[sub] = new.as_ptr();
+                        }
+                        node.bitmap.set(d);
+                        path.pending_pop += 1;
+                        path.terminal_pop += 1;
+                        self.tree_pop += 1;
+                        debug_assert!(!path.edges[0].is_null());
+                        // SAFETY: keep terminal edge pop0 up to date. The warm path is
+                        // armed only where `edges[0]` is set beside `prefix`,
+                        // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
+                        // `clear()` resets `prefix` to `u64::MAX`, which matches no
+                        // `key >> 8`, so a cleared path never reaches here.
+                        unsafe {
+                            core::ptr::NonNull::new_unchecked(path.edges[0])
+                                .as_mut()
+                                .set_pop0(1, (path.terminal_pop - 1) as u64);
+                        }
+                        // SAFETY: freshly inserted slot.
+                        let slot = unsafe { node.values[sub].add(rank) };
+                        return core::ptr::NonNull::new(slot).expect("slot");
+                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                        let d = (key & 0xFF) as u8;
+                        let cur_pop = path.terminal_pop as usize;
+                        let base = leaf1.as_ptr();
+                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                        // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
+                        let last = unsafe { *keys_ptr.add(cur_pop - 1) };
+                        if d > last {
+                            if cur_pop < crate::mutate::LEAF1_CAP
+                                && crate::leaf::cap_class(cur_pop + 1)
+                                    == crate::leaf::cap_class(cur_pop)
+                            {
+                                // SAFETY: spare class capacity in the live Leaf1 allocation.
+                                unsafe {
+                                    *keys_ptr.add(cur_pop) = d;
+                                    let vals = base.cast::<u64>();
+                                    vals.add(cur_pop).write(0);
+                                    debug_assert!(!path.edges[0].is_null());
+                                    // SAFETY: the warm path is armed only where `edges[0]` is set beside
+                                    // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
+                                    // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
+                                    // `key >> 8`, so a cleared path never reaches here.
+                                    core::ptr::NonNull::new_unchecked(path.edges[0])
+                                        .as_mut()
+                                        .set_pop0(1, cur_pop as u64);
+                                }
+                                path.terminal_pop += 1;
+                                path.pending_pop += 1;
+                                self.tree_pop += 1;
+                                // SAFETY: freshly written slot in live value area.
+                                let slot = unsafe { base.cast::<u64>().add(cur_pop) };
+                                return core::ptr::NonNull::new(slot).expect("slot");
+                            }
+                        } else if d == last {
+                            // SAFETY: cur_pop - 1 is the existing slot for `last`.
+                            let slot = unsafe { base.cast::<u64>().add(cur_pop - 1) };
+                            return core::ptr::NonNull::new(slot).expect("slot");
+                        }
+                    }
+                }
+                path.clear();
+                // SAFETY: trie maintained/owned by this map's engine.
+                // The slot API is not on the shared wrapper; a deferred
+                // tree still dispatches by flag so its stores are bracketed.
+                let (_prev, slot) = by_mode!(
+                    alloc,
+                    tree_insert::<true>(alloc, &mut self.tree_pop, path, top, key, 0, 8)
+                );
+                // SAFETY: map_insert always returns a valid, non-null slot pointer.
+                unsafe { core::ptr::NonNull::new_unchecked(slot) }
+            }
+            Root::Empty => {
+                let ptr = alloc.alloc_bytes(leaf_size(1));
+                // SAFETY: fresh allocation: key slot then value slot.
+                unsafe {
+                    ptr.as_ptr().cast::<u64>().write(key);
+                    let vptr = ptr.as_ptr().add(leaf_values_offset(1)).cast::<u64>();
+                    vptr.write(0);
+                    self.root = Root::Leaf { ptr, pop: 1 };
+                    core::ptr::NonNull::new(vptr).expect("slot")
+                }
+            }
+            Root::Leaf { ptr, pop } => {
+                let (ptr_val, pop_val) = (*ptr, *pop);
+                let (keys, vals) = Self::leaf_parts(ptr_val, pop_val);
+                let (hit, at) = if pop_val > 0 {
+                    let last = keys[pop_val - 1];
+                    if key > last {
+                        (false, pop_val)
+                    } else if key == last {
+                        (true, pop_val - 1)
+                    } else if pop_val <= 4 {
+                        let k0 = keys[0];
+                        if key < k0 {
+                            (false, 0)
+                        } else if key == k0 {
+                            (true, 0)
+                        } else if pop_val == 2 {
+                            (false, 1)
+                        } else {
+                            let k1 = keys[1];
+                            if key < k1 {
+                                (false, 1)
+                            } else if key == k1 {
+                                (true, 1)
+                            } else if pop_val == 3 {
+                                (false, 2)
+                            } else {
+                                let k2 = keys[2];
+                                if key < k2 {
+                                    (false, 2)
+                                } else if key == k2 {
+                                    (true, 2)
+                                } else {
+                                    (false, 3)
+                                }
+                            }
+                        }
+                    } else {
+                        match keys.binary_search(&key) {
+                            Ok(pos) => (true, pos),
+                            Err(pos) => (false, pos),
+                        }
+                    }
+                } else {
+                    // A hinted tree (#1682) is never shared (`Root::tree_of`).
+                    debug_assert!(false, "hinted root on a shared tree");
+                    (false, 0)
+                };
+                if hit {
+                    // SAFETY: vals points to live values array in the root leaf.
+                    let slot = unsafe { vals.add(at) };
+                    return core::ptr::NonNull::new(slot).expect("slot");
+                }
+                if pop_val < ROOT_LEAF_CAP {
+                    if leaf_size(pop_val + 1) == leaf_size(pop_val) {
+                        // Spare class capacity: shift in place, no realloc.
+                        // SAFETY: same class, areas keep offsets, slot is in bounds.
+                        unsafe {
+                            let base = ptr_val.as_ptr().cast::<u64>();
+                            shared_word::shift_up::<true>(base, at, pop_val - at);
+                            shared_word::store::<true>(base.add(at), key);
+                            let v = ptr_val
+                                .as_ptr()
+                                .add(leaf_values_offset(pop_val))
+                                .cast::<u64>();
+                            shared_word::shift_up::<true>(v, at, pop_val - at);
+                            let slot = v.add(at);
+                            shared_word::store::<true>(slot, 0);
+                            self.root = Root::Leaf {
+                                ptr: ptr_val,
+                                pop: pop_val + 1,
+                            };
+                            core::ptr::NonNull::new(slot).expect("slot")
+                        }
+                    } else {
+                        let new = alloc.alloc_bytes(leaf_size(pop_val + 1));
+                        // SAFETY: copy keys and values around insertion point into new leaf.
+                        unsafe {
+                            let nk = new.as_ptr().cast::<u64>();
+                            nk.copy_from_nonoverlapping(keys.as_ptr(), at);
+                            nk.add(at).write(key);
+                            nk.add(at + 1)
+                                .copy_from_nonoverlapping(keys.as_ptr().add(at), pop_val - at);
+                            let nv = new
+                                .as_ptr()
+                                .add(leaf_values_offset(pop_val + 1))
+                                .cast::<u64>();
+                            nv.copy_from_nonoverlapping(vals, at);
+                            let slot = nv.add(at);
+                            slot.write(0);
+                            nv.add(at + 1)
+                                .copy_from_nonoverlapping(vals.add(at), pop_val - at);
+                            alloc.free_bytes(ptr_val, leaf_size(pop_val));
+                            self.root = Root::Leaf {
+                                ptr: new,
+                                pop: pop_val + 1,
+                            };
+                            core::ptr::NonNull::new(slot).expect("slot")
+                        }
+                    }
+                } else {
+                    self.insert_shared(alloc, key, 0, path);
+                    self.get_value_slot(key, path).expect("just-ensured key")
+                }
+            }
+        }
+    }
+
+    /// Single-threaded insert-if-absent returning slot pointer, bypassing OCC checks.
+    #[inline(always)]
+    pub(crate) fn ins_slot_plain(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> core::ptr::NonNull<u64> {
+        // The tree arm; `$walk` is the walk a key the warm path does not take
+        // falls to. A hinted tree (#1682) runs the arm too: the warm path
+        // does not read the top node, and its walk enters at the child.
+        macro_rules! tree_arm {
+            ($walk:expr) => {{
+                    let prefix = key >> 8;
+                    if path.prefix == prefix {
+                        alloc.assert_bracketed();
+                        if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
+                            let d = (key & 0xFF) as u8;
+                            // SAFETY: path holds valid live LeafBitmapL pointer.
+                            let node = unsafe { leaf.as_mut() };
+                            let sub = (d >> 5) as usize;
+                            if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                                // SAFETY: value subarray holds subexpanse_count values.
+                                let slot = unsafe { node.values[sub].add(rank) };
+                                return core::ptr::NonNull::new(slot).expect("slot");
+                            }
+                            let rank = node.bitmap.subexpanse_rank(d) as usize;
+                            let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                            if old_n > 0
+                                && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
+                            {
+                                // Fast path: spare class capacity — shift in place.
+                                // SAFETY: the subarray holds cap_class(old_n) slots.
+                                unsafe {
+                                    let arr = node.values[sub];
+                                    core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                    arr.add(rank).write(0);
+                                }
+                            } else {
+                                let new = alloc
+                                    .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
+                                    .cast::<u64>();
+                                // SAFETY: copy old_n values around the inserted rank.
+                                unsafe {
+                                    if old_n > 0 {
+                                        let old = node.values[sub];
+                                        new.as_ptr().copy_from_nonoverlapping(old, rank);
+                                        new.as_ptr()
+                                            .add(rank + 1)
+                                            .copy_from_nonoverlapping(old.add(rank), old_n - rank);
+                                        alloc.free_bytes_plain(
+                                            core::ptr::NonNull::new(old.cast()).expect("values"),
+                                            crate::mutate::sub_vals_size(old_n),
+                                        );
+                                    }
+                                    new.as_ptr().add(rank).write(0);
+                                }
+                                node.values[sub] = new.as_ptr();
+                            }
+                            node.bitmap.set(d);
+                            path.pending_pop += 1;
+                            path.terminal_pop += 1;
+                            self.tree_pop += 1;
+                            debug_assert!(!path.edges[0].is_null());
+                            // SAFETY: keep terminal edge pop0 up to date. The warm path is
+                            // armed only where `edges[0]` is set beside `prefix`,
+                            // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
+                            // `clear()` resets `prefix` to `u64::MAX`, which matches no
+                            // `key >> 8`, so a cleared path never reaches here.
+                            unsafe {
+                                core::ptr::NonNull::new_unchecked(path.edges[0])
+                                    .as_mut()
+                                    .set_pop0(1, (path.terminal_pop - 1) as u64);
+                            }
+                            // SAFETY: freshly inserted slot.
+                            let slot = unsafe { node.values[sub].add(rank) };
+                            return core::ptr::NonNull::new(slot).expect("slot");
+                        } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                            let d = (key & 0xFF) as u8;
+                            let cur_pop = path.terminal_pop as usize;
+                            let base = leaf1.as_ptr();
+                            // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                            let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                            // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
+                            let last = unsafe { *keys_ptr.add(cur_pop - 1) };
+                            if d > last {
+                                if cur_pop < crate::mutate::LEAF1_CAP
+                                    && crate::leaf::cap_class(cur_pop + 1)
+                                        == crate::leaf::cap_class(cur_pop)
+                                {
+                                    // SAFETY: spare class capacity in the live Leaf1 allocation.
+                                    unsafe {
+                                        *keys_ptr.add(cur_pop) = d;
+                                        let vals = base.cast::<u64>();
+                                        vals.add(cur_pop).write(0);
+                                        debug_assert!(!path.edges[0].is_null());
+                                        // SAFETY: the warm path is armed only where `edges[0]` is set beside
+                                        // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
+                                        // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
+                                        // `key >> 8`, so a cleared path never reaches here.
+                                        core::ptr::NonNull::new_unchecked(path.edges[0])
+                                            .as_mut()
+                                            .set_pop0(1, cur_pop as u64);
+                                    }
+                                    path.terminal_pop += 1;
+                                    path.pending_pop += 1;
+                                    self.tree_pop += 1;
+                                    // SAFETY: freshly written slot in live value area.
+                                    let slot = unsafe { base.cast::<u64>().add(cur_pop) };
+                                    return core::ptr::NonNull::new(slot).expect("slot");
+                                }
+                            } else if d == last {
+                                // SAFETY: cur_pop - 1 is the existing slot for `last`.
+                                let slot = unsafe { base.cast::<u64>().add(cur_pop - 1) };
+                                return core::ptr::NonNull::new(slot).expect("slot");
+                            }
+                        }
+                    }
+                    path.clear();
+                    let (_prev, slot) = $walk;
+                    // SAFETY: map_insert always returns a valid, non-null slot pointer.
+                    unsafe { core::ptr::NonNull::new_unchecked(slot) }
+            }};
+        }
+        match &mut self.root {
+            Root::Tree { top } => tree_arm!(tree_insert::<true, false, false>(
+                alloc,
+                &mut self.tree_pop,
+                path,
+                top,
+                key,
+                0,
+                8
+            )),
             Root::Empty => {
                 let ptr = alloc.alloc_bytes_plain(leaf_size(1));
                 // SAFETY: fresh allocation: key slot then value slot.
@@ -2214,7 +2306,17 @@ impl MapCore {
                         }
                     }
                 } else {
-                    (false, 0)
+                    // Zero keys: the hinted tree (#1682), on the test a leaf
+                    // insert always made.
+                    return tree_arm!(hinted_insert::<true, false>(
+                        alloc,
+                        &mut self.root,
+                        &mut self.tree_pop,
+                        path,
+                        ptr_val,
+                        key,
+                        0
+                    ));
                 };
                 if hit {
                     // SAFETY: vals points to live values array in the root leaf.
@@ -2284,7 +2386,7 @@ impl MapCore {
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> core::ptr::NonNull<u64> {
         match &mut self.root {
-            Root::Tree { top } | Root::Top1 { top } => {
+            Root::Tree { top } => {
                 path.clear();
                 let (_prev, slot) = tree_insert::<true, OCC, NESTED>(
                     alloc,
@@ -2352,6 +2454,23 @@ impl MapCore {
                         }
                     }
                 } else {
+                    // Zero keys: the hinted tree (#1682), on the test a leaf
+                    // insert always made. Never on a shared tree.
+                    debug_assert!(!OCC, "hinted root on a shared tree");
+                    if !OCC {
+                        path.clear();
+                        let (_prev, slot) = hinted_insert::<true, NESTED>(
+                            alloc,
+                            &mut self.root,
+                            &mut self.tree_pop,
+                            path,
+                            ptr_val,
+                            key,
+                            0,
+                        );
+                        // SAFETY: map_insert always returns a valid, non-null slot pointer.
+                        return unsafe { core::ptr::NonNull::new_unchecked(slot) };
+                    }
                     (false, 0)
                 };
                 if hit {
@@ -2421,14 +2540,14 @@ impl MapCore {
     /// a sub-map cursor for it.
     #[inline(always)]
     pub(crate) fn root_is_tree(&self) -> bool {
-        matches!(self.root, Root::Tree { .. } | Root::Top1 { .. })
+        matches!(self.root, Root::Tree { .. } | Root::Leaf { pop: 0, .. })
     }
 
     #[inline(always)]
     #[cfg(feature = "std")]
     pub(crate) unsafe fn root_top_ptr(&self) -> *mut Edge {
         match &self.root {
-            Root::Tree { top } | Root::Top1 { top } => (top as *const Edge).cast_mut(),
+            Root::Tree { top } => (top as *const Edge).cast_mut(),
             _ => core::ptr::null_mut(),
         }
     }
@@ -2444,11 +2563,17 @@ impl MapCore {
         // (#1086, class 1).
         match &self.root {
             Root::Empty => RootSnapshot::Empty,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                RootSnapshot::Tree { top: *top }
+            }
             Root::Leaf { ptr, pop } => RootSnapshot::Leaf {
                 ptr: ptr.as_ptr(),
                 pop: *pop,
             },
-            Root::Tree { top } | Root::Top1 { top } => RootSnapshot::Tree { top: *top },
+            Root::Tree { top } => RootSnapshot::Tree { top: *top },
         }
     }
 
@@ -2912,10 +3037,11 @@ impl MapCore {
         val: u64,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> Option<u64> {
-        // The tree arm. `Root::Top1` runs it too when the warm path is armed,
-        // which does not read the top node.
+        // The tree arm; `$walk` is the walk a key the warm path does not take
+        // falls to. A hinted tree (#1682) runs the arm too: the warm path
+        // does not read the top node, and its walk enters at the child.
         macro_rules! tree_arm {
-            ($top:ident) => {{
+            ($walk:expr) => {{
                     let prefix = key >> 8;
                     // A warm path never exists on a shared tree: the shared engine
                     // clears the cache on entry and records nothing, so this bypass
@@ -3034,11 +3160,7 @@ impl MapCore {
                     // One OCC check per operation, where the runtime dispatch
                     // always sat; the shared monomorph brackets every store by the
                     // node that holds it and bumps the population atomically.
-                    by_mode!(
-                        alloc,
-                        tree_insert::<false>(alloc, &mut self.tree_pop, path, $top, key, val, 8)
-                    )
-                    .0
+                    $walk
             }};
         }
         match &mut self.root {
@@ -3071,7 +3193,20 @@ impl MapCore {
                         }
                     }
                 } else {
-                    (false, 0)
+                    // Zero keys: the hinted tree (#1682), on the test a leaf
+                    // insert always made.
+                    return tree_arm!(
+                        hinted_insert::<false, false>(
+                            alloc,
+                            &mut self.root,
+                            &mut self.tree_pop,
+                            path,
+                            ptr,
+                            key,
+                            val
+                        )
+                        .0
+                    );
                 };
                 if hit {
                     // SAFETY: in-place value swap.
@@ -3138,49 +3273,13 @@ impl MapCore {
                     None
                 }
             }
-            Root::Tree { top } => tree_arm!(top),
-            Root::Top1 { top } => {
-                if path.prefix != key >> 8 {
-                    // SAFETY: `top` is this tree's live top edge.
-                    if let Some(child) = unsafe { Root::top1_entry(top, key) } {
-                        path.clear();
-                        // SAFETY: `child` is the top node's one child slot, and
-                        // `key`'s top byte is its digit. A `Top1` tree's
-                        // allocator was never shared, so this is the plain walk.
-                        return tree_insert::<false, false, false>(
-                            alloc,
-                            &mut self.tree_pop,
-                            path,
-                            unsafe { &mut *child },
-                            key,
-                            val,
-                            7,
-                        )
-                        .0;
-                    }
-                    // The key's top byte is not the child's digit, or the top
-                    // node changed: an ordinary tree from here on.
-                    // Entered here, not by a call back into this function: a
-                    // function that calls itself is not inlined into its callers.
-                    let top = *top;
-                    self.root = Root::Tree { top };
-                    let Root::Tree { top } = &mut self.root else {
-                        unreachable!()
-                    };
-                    path.clear();
-                    return tree_insert::<false, false, false>(
-                        alloc,
-                        &mut self.tree_pop,
-                        path,
-                        top,
-                        key,
-                        val,
-                        8,
-                    )
-                    .0;
-                }
-                tree_arm!(top)
-            }
+            Root::Tree { top } => tree_arm!(
+                by_mode!(
+                    alloc,
+                    tree_insert::<false>(alloc, &mut self.tree_pop, path, top, key, val, 8)
+                )
+                .0
+            ),
         }
     }
 
@@ -3227,6 +3326,8 @@ impl MapCore {
                         }
                     }
                 } else {
+                    // A hinted tree (#1682) is never shared (`Root::tree_of`).
+                    debug_assert!(false, "hinted root on a shared tree");
                     (false, 0)
                 };
                 if hit {
@@ -3294,7 +3395,7 @@ impl MapCore {
                     None
                 }
             }
-            Root::Tree { top } | Root::Top1 { top } => {
+            Root::Tree { top } => {
                 let prefix = key >> 8;
                 // A warm path never exists on a shared tree: the shared engine
                 // clears the cache on entry and records nothing, so this bypass
@@ -3430,6 +3531,125 @@ impl MapCore {
         val: u64,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> Option<u64> {
+        // The tree arm; `$walk` is the walk a key the warm path does not take
+        // falls to. A hinted tree (#1682) runs the arm too: the warm path
+        // does not read the top node, and its walk enters at the child.
+        macro_rules! tree_arm {
+            ($walk:expr) => {{
+                    let prefix = key >> 8;
+                    if path.prefix == prefix {
+                        alloc.assert_bracketed();
+                        if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
+                            let d = (key & 0xFF) as u8;
+                            // SAFETY: path holds valid live LeafBitmapL pointer.
+                            let node = unsafe { leaf.as_mut() };
+                            let sub = (d >> 5) as usize;
+                            if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                                // SAFETY: value subarray holds subexpanse_count values; in-place swap.
+                                unsafe {
+                                    let slot = node.values[sub].add(rank);
+                                    let old = *slot;
+                                    slot.write(val);
+                                    return Some(old);
+                                }
+                            }
+                            let rank = node.bitmap.subexpanse_rank(d) as usize;
+                            let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                            if old_n > 0
+                                && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
+                            {
+                                // Fast path: spare class capacity — shift in place.
+                                // SAFETY: the subarray holds cap_class(old_n) slots.
+                                unsafe {
+                                    let arr = node.values[sub];
+                                    core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                    arr.add(rank).write(val);
+                                }
+                            } else {
+                                let new = alloc
+                                    .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
+                                    .cast::<u64>();
+                                // SAFETY: copy old_n values around the inserted rank.
+                                unsafe {
+                                    if old_n > 0 {
+                                        let old = node.values[sub];
+                                        new.as_ptr().copy_from_nonoverlapping(old, rank);
+                                        new.as_ptr()
+                                            .add(rank + 1)
+                                            .copy_from_nonoverlapping(old.add(rank), old_n - rank);
+                                        alloc.free_bytes_plain(
+                                            core::ptr::NonNull::new(old.cast()).expect("values"),
+                                            crate::mutate::sub_vals_size(old_n),
+                                        );
+                                    }
+                                    new.as_ptr().add(rank).write(val);
+                                }
+                                node.values[sub] = new.as_ptr();
+                            }
+                            node.bitmap.set(d);
+                            path.pending_pop += 1;
+                            path.terminal_pop += 1;
+                            self.tree_pop += 1;
+                            debug_assert!(!path.edges[0].is_null());
+                            // SAFETY: keep terminal edge pop0 up to date. The warm path is
+                            // armed only where `edges[0]` is set beside `prefix`,
+                            // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
+                            // `clear()` resets `prefix` to `u64::MAX`, which matches no
+                            // `key >> 8`, so a cleared path never reaches here.
+                            unsafe {
+                                core::ptr::NonNull::new_unchecked(path.edges[0])
+                                    .as_mut()
+                                    .set_pop0(1, (path.terminal_pop - 1) as u64);
+                            }
+                            return None;
+                        } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                            let d = (key & 0xFF) as u8;
+                            let cur_pop = path.terminal_pop as usize;
+                            let base = leaf1.as_ptr();
+                            // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                            let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                            // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
+                            let last = unsafe { *keys_ptr.add(cur_pop - 1) };
+                            if d > last {
+                                if cur_pop < crate::mutate::LEAF1_CAP
+                                    && crate::leaf::cap_class(cur_pop + 1)
+                                        == crate::leaf::cap_class(cur_pop)
+                                {
+                                    // SAFETY: spare class capacity in the live Leaf1 allocation.
+                                    unsafe {
+                                        *keys_ptr.add(cur_pop) = d;
+                                        let vals = base.cast::<u64>();
+                                        vals.add(cur_pop).write(val);
+                                        debug_assert!(!path.edges[0].is_null());
+                                        // SAFETY: the warm path is armed only where `edges[0]` is set beside
+                                        // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
+                                        // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
+                                        // `key >> 8`, so a cleared path never reaches here.
+                                        core::ptr::NonNull::new_unchecked(path.edges[0])
+                                            .as_mut()
+                                            .set_pop0(1, cur_pop as u64);
+                                    }
+                                    path.terminal_pop += 1;
+                                    path.pending_pop += 1;
+                                    self.tree_pop += 1;
+                                    return None;
+                                }
+                            } else if d == last {
+                                // SAFETY: cur_pop - 1 is the existing slot for `last`.
+                                unsafe {
+                                    let vals = base.cast::<u64>();
+                                    let slot = vals.add(cur_pop - 1);
+                                    let old = *slot;
+                                    slot.write(val);
+                                    return Some(old);
+                                }
+                            }
+                        }
+                    }
+                    path.clear();
+                    $walk
+            }};
+        }
         match &mut self.root {
             Root::Empty => {
                 let ptr = alloc.alloc_bytes_plain(leaf_size(1));
@@ -3460,7 +3680,20 @@ impl MapCore {
                         }
                     }
                 } else {
-                    (false, 0)
+                    // Zero keys: the hinted tree (#1682), on the test a leaf
+                    // insert always made.
+                    return tree_arm!(
+                        hinted_insert::<false, false>(
+                            alloc,
+                            &mut self.root,
+                            &mut self.tree_pop,
+                            path,
+                            ptr,
+                            key,
+                            val
+                        )
+                        .0
+                    );
                 };
                 if hit {
                     // SAFETY: in-place value swap.
@@ -3519,118 +3752,7 @@ impl MapCore {
                     None
                 }
             }
-            Root::Tree { top } | Root::Top1 { top } => {
-                let prefix = key >> 8;
-                if path.prefix == prefix {
-                    alloc.assert_bracketed();
-                    if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
-                        let d = (key & 0xFF) as u8;
-                        // SAFETY: path holds valid live LeafBitmapL pointer.
-                        let node = unsafe { leaf.as_mut() };
-                        let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
-                            // SAFETY: value subarray holds subexpanse_count values; in-place swap.
-                            unsafe {
-                                let slot = node.values[sub].add(rank);
-                                let old = *slot;
-                                slot.write(val);
-                                return Some(old);
-                            }
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
-                        if old_n > 0
-                            && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
-                        {
-                            // Fast path: spare class capacity — shift in place.
-                            // SAFETY: the subarray holds cap_class(old_n) slots.
-                            unsafe {
-                                let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
-                                arr.add(rank).write(val);
-                            }
-                        } else {
-                            let new = alloc
-                                .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
-                                .cast::<u64>();
-                            // SAFETY: copy old_n values around the inserted rank.
-                            unsafe {
-                                if old_n > 0 {
-                                    let old = node.values[sub];
-                                    new.as_ptr().copy_from_nonoverlapping(old, rank);
-                                    new.as_ptr()
-                                        .add(rank + 1)
-                                        .copy_from_nonoverlapping(old.add(rank), old_n - rank);
-                                    alloc.free_bytes_plain(
-                                        core::ptr::NonNull::new(old.cast()).expect("values"),
-                                        crate::mutate::sub_vals_size(old_n),
-                                    );
-                                }
-                                new.as_ptr().add(rank).write(val);
-                            }
-                            node.values[sub] = new.as_ptr();
-                        }
-                        node.bitmap.set(d);
-                        path.pending_pop += 1;
-                        path.terminal_pop += 1;
-                        self.tree_pop += 1;
-                        debug_assert!(!path.edges[0].is_null());
-                        // SAFETY: keep terminal edge pop0 up to date. The warm path is
-                        // armed only where `edges[0]` is set beside `prefix`,
-                        // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
-                        // `clear()` resets `prefix` to `u64::MAX`, which matches no
-                        // `key >> 8`, so a cleared path never reaches here.
-                        unsafe {
-                            core::ptr::NonNull::new_unchecked(path.edges[0])
-                                .as_mut()
-                                .set_pop0(1, (path.terminal_pop - 1) as u64);
-                        }
-                        return None;
-                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
-                        let d = (key & 0xFF) as u8;
-                        let cur_pop = path.terminal_pop as usize;
-                        let base = leaf1.as_ptr();
-                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
-                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
-                        // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
-                        let last = unsafe { *keys_ptr.add(cur_pop - 1) };
-                        if d > last {
-                            if cur_pop < crate::mutate::LEAF1_CAP
-                                && crate::leaf::cap_class(cur_pop + 1)
-                                    == crate::leaf::cap_class(cur_pop)
-                            {
-                                // SAFETY: spare class capacity in the live Leaf1 allocation.
-                                unsafe {
-                                    *keys_ptr.add(cur_pop) = d;
-                                    let vals = base.cast::<u64>();
-                                    vals.add(cur_pop).write(val);
-                                    debug_assert!(!path.edges[0].is_null());
-                                    // SAFETY: the warm path is armed only where `edges[0]` is set beside
-                                    // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
-                                    // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
-                                    // `key >> 8`, so a cleared path never reaches here.
-                                    core::ptr::NonNull::new_unchecked(path.edges[0])
-                                        .as_mut()
-                                        .set_pop0(1, cur_pop as u64);
-                                }
-                                path.terminal_pop += 1;
-                                path.pending_pop += 1;
-                                self.tree_pop += 1;
-                                return None;
-                            }
-                        } else if d == last {
-                            // SAFETY: cur_pop - 1 is the existing slot for `last`.
-                            unsafe {
-                                let vals = base.cast::<u64>();
-                                let slot = vals.add(cur_pop - 1);
-                                let old = *slot;
-                                slot.write(val);
-                                return Some(old);
-                            }
-                        }
-                    }
-                }
-                path.clear();
+            Root::Tree { top, .. } => tree_arm!(
                 tree_insert::<false, false, false>(
                     alloc,
                     &mut self.tree_pop,
@@ -3638,10 +3760,10 @@ impl MapCore {
                     top,
                     key,
                     val,
-                    8,
+                    8
                 )
                 .0
-            }
+            ),
         }
     }
 
@@ -3653,18 +3775,36 @@ impl MapCore {
         val: u64,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> Option<u64> {
-        if let Root::Tree { top } | Root::Top1 { top } = &mut self.root {
-            path.clear();
-            return tree_insert::<false, OCC, NESTED>(
-                alloc,
-                &mut self.tree_pop,
-                path,
-                top,
-                key,
-                val,
-                8,
-            )
-            .0;
+        match &mut self.root {
+            Root::Tree { top } => {
+                path.clear();
+                return tree_insert::<false, OCC, NESTED>(
+                    alloc,
+                    &mut self.tree_pop,
+                    path,
+                    top,
+                    key,
+                    val,
+                    8,
+                )
+                .0;
+            }
+            // A hinted tree (#1682); never on a shared tree.
+            Root::Leaf { ptr, pop: 0 } if !OCC => {
+                let node = *ptr;
+                path.clear();
+                return hinted_insert::<false, NESTED>(
+                    alloc,
+                    &mut self.root,
+                    &mut self.tree_pop,
+                    path,
+                    node,
+                    key,
+                    val,
+                )
+                .0;
+            }
+            _ => {}
         }
         let o = leaf_state_insert::<OCC, NESTED>(self.root, alloc, key, val, path);
         if let Some(pop) = o.tree_pop {
@@ -3721,6 +3861,40 @@ impl MapCore {
         noting_root_rewrite!(self, m => m.remove_inner_dispatch::<OCC, NESTED>(alloc, key, path))
     }
 
+    /// Removal from a hinted tree (#1682) whose top node is `node`: the walk
+    /// enters at the top node's one child with seven undecoded bytes. A key
+    /// whose top byte is not that child's digit is absent. The allocator of
+    /// a hinted tree was never shared, so this is the plain walk.
+    #[inline(always)]
+    fn hinted_remove<const NESTED: bool>(
+        &mut self,
+        alloc: &NodeAlloc,
+        node: NonNull<u8>,
+        key: Key,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> Option<u64> {
+        // SAFETY: `node` is this hinted root's top node.
+        let child = unsafe { Root::hint_entry(node, key) }?;
+        let (old, now) = tree_remove::<false, NESTED>(
+            alloc,
+            &mut self.tree_pop,
+            // SAFETY: the top node's one child slot, live while the tree is,
+            // and reached by this exclusive borrow of the map alone.
+            unsafe { &mut *child },
+            key,
+            7,
+        );
+        if old.is_some() && now < ROOT_LEAF_CAP as u64 {
+            // The hysteresis twin of the root-leaf promotion, so a tree is
+            // condensed long before it can empty. Through `by_mode!`, as the
+            // ordinary tree arm: the plain form of this walk is named in one
+            // place.
+            debug_assert!(now > 0);
+            by_mode!(alloc, 1 self.condense_to_root_leaf(alloc, path));
+        }
+        old
+    }
+
     #[inline(always)]
     fn remove_inner(
         &mut self,
@@ -3733,6 +3907,11 @@ impl MapCore {
             Root::Empty => None,
             Root::Leaf { ptr, pop } => {
                 let (ptr, pop) = (*ptr, *pop);
+                if pop == 0 {
+                    // The hinted tree (#1682), on the test a leaf's search
+                    // always made.
+                    return self.hinted_remove::<false>(alloc, ptr, key, path);
+                }
                 let (keys, vals) = Self::leaf_parts(ptr, pop);
                 let at = keys.binary_search(&key).ok()?;
                 // SAFETY: in-bounds value read.
@@ -3771,33 +3950,6 @@ impl MapCore {
                     };
                 }
                 Some(old)
-            }
-            Root::Top1 { top } => {
-                // SAFETY: `top` is this tree's live top edge.
-                let (old, now) = match unsafe { Root::top1_entry(top, key) } {
-                    // SAFETY: `child` is the top node's one child slot, and
-                    // `key`'s top byte is its digit. A `Top1` tree's
-                    // allocator was never shared, so this is the plain walk.
-                    Some(child) => tree_remove::<false, false>(
-                        alloc,
-                        &mut self.tree_pop,
-                        unsafe { &mut *child },
-                        key,
-                        7,
-                    ),
-                    None => tree_remove::<false, false>(alloc, &mut self.tree_pop, top, key, 8),
-                };
-                if old.is_some() {
-                    if now == 0 {
-                        debug_assert!(top.is_null());
-                        self.root = Root::Empty;
-                    } else if now < ROOT_LEAF_CAP as u64 {
-                        // Through `by_mode!`, as the ordinary arm below: the
-                        // plain form of this walk is named in one place.
-                        by_mode!(alloc, 1 self.condense_to_root_leaf(alloc, path));
-                    }
-                }
-                old
             }
             Root::Tree { top } => {
                 // One OCC check per operation, where the runtime dispatch
@@ -3841,6 +3993,8 @@ impl MapCore {
             Root::Empty => None,
             Root::Leaf { ptr, pop } => {
                 let (ptr, pop) = (*ptr, *pop);
+                // A hinted tree (#1682) is never shared (`Root::tree_of`).
+                debug_assert!(pop != 0, "hinted root on a shared tree");
                 let (keys, vals) = Self::leaf_parts(ptr, pop);
                 let at = keys.binary_search(&key).ok()?;
                 // SAFETY: in-bounds value read.
@@ -3880,7 +4034,7 @@ impl MapCore {
                 }
                 Some(old)
             }
-            Root::Tree { top } | Root::Top1 { top } => {
+            Root::Tree { top } => {
                 // One OCC check per operation, where the runtime dispatch
                 // always sat (see `insert_inner`).
                 let (old, now) =
@@ -3916,6 +4070,11 @@ impl MapCore {
     ) -> Option<u64> {
         path.clear();
         match &mut self.root {
+            // A hinted tree (#1682); never on a shared tree.
+            Root::Leaf { ptr, pop: 0 } if !OCC => {
+                let node = *ptr;
+                self.hinted_remove::<NESTED>(alloc, node, key, path)
+            }
             Root::Empty | Root::Leaf { .. } => {
                 let (old, root) = leaf_state_remove::<OCC>(self.root, alloc, key);
                 if let Some(root) = root {
@@ -3923,7 +4082,7 @@ impl MapCore {
                 }
                 old
             }
-            Root::Tree { top } | Root::Top1 { top } => {
+            Root::Tree { top } => {
                 // One OCC check per operation, where the runtime dispatch
                 // always sat (see `insert_inner`).
                 let (old, now) = tree_remove::<OCC, NESTED>(alloc, &mut self.tree_pop, top, key, 8);
@@ -3964,11 +4123,18 @@ impl MapCore {
         path.clear();
         match &mut self.root {
             Root::Empty => {}
+            // A hinted tree (#1682): freed from the top edge the hint stands
+            // for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let mut top = Root::hint_top(*ptr);
+                // SAFETY: freeing the whole owned trie exactly once.
+                unsafe { mutate::free_subtree::<OCC, true>(alloc, &mut top) };
+            }
             Root::Leaf { ptr, pop } => {
                 // SAFETY: freeing the root leaf exactly once.
                 unsafe { alloc.free_bytes_dispatch::<OCC>(*ptr, leaf_size(*pop)) };
             }
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // SAFETY: freeing the whole owned trie exactly once.
                 unsafe { mutate::free_subtree::<OCC, true>(alloc, top) };
             }
@@ -4000,6 +4166,36 @@ impl MapCore {
     fn validate_with<const EXACT: bool>(&self) -> Result<(), String> {
         match &self.root {
             Root::Empty => Ok(()),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                // SAFETY: a hinted root's `ptr` references a live BranchL3.
+                let hdr = unsafe { &(*ptr.as_ptr().cast::<BranchL3>()).hdr };
+                if hdr.num != 1 || hdr.level != 8 {
+                    return Err(format!(
+                        "hinted root over a top node with {} children at level {}",
+                        hdr.num, hdr.level
+                    ));
+                }
+                let top = &Root::hint_top(*ptr);
+                if top.is_null() {
+                    return Err("tree root with null top".into());
+                }
+                let mut stats = ExpanseStats::default();
+                if !EXACT {
+                    crate::validate::stats_walk::<true>(top, 8, &mut stats)?;
+                    return Ok(());
+                }
+                let counted =
+                    crate::validate::expanse_validate_and_stats::<true>(top, 8, &mut stats, 0)?;
+                let pop = self.tree_pop;
+                if counted != pop {
+                    return Err(format!(
+                        "total population {pop} disagrees with tree {counted}"
+                    ));
+                }
+                Ok(())
+            }
             Root::Leaf { ptr, pop } => {
                 if *pop < 1 || *pop > ROOT_LEAF_CAP {
                     return Err(format!("root leaf pop {pop} out of range"));
@@ -4010,7 +4206,7 @@ impl MapCore {
                 }
                 Ok(())
             }
-            Root::Tree { top } | Root::Top1 { top } => {
+            Root::Tree { top } => {
                 if top.is_null() {
                     return Err("tree root with null top".into());
                 }
@@ -4038,6 +4234,16 @@ impl MapCore {
         let mut stats = ExpanseStats::default();
         match &self.root {
             Root::Empty => {}
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // Statistics are best-effort on a corrupt tree; `validate`
+                // reports the error. Branch `pop0` may be stale on a sub-map
+                // optimistic writers touched, so it is not cross-checked
+                // here (Refs #1603).
+                let _ = crate::validate::stats_walk::<true>(top, 8, &mut stats); // discipline:allow(error-swallowing)
+            }
             Root::Leaf { pop, .. } => {
                 stats.depth_histogram[0] = 1;
                 stats.leaf_pop_histogram[*pop] = 1;
@@ -4046,7 +4252,7 @@ impl MapCore {
                 stats.node_bytes.leaf_linear =
                     crate::alloc::accounted_size(leaf_size(*pop), crate::types::RAW_ALIGN);
             }
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // Statistics are best-effort on a corrupt tree; `validate`
                 // reports the error. Branch `pop0` may be stale on a sub-map
                 // optimistic writers touched, so it is not cross-checked
@@ -4066,12 +4272,18 @@ impl MapCore {
     ) {
         match &self.root {
             Root::Empty => {}
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::census::tree::<true>(c, top, rule) }
+            }
             Root::Leaf { pop, .. } => crate::census::root_leaf(c, *pop, leaf_size(*pop)),
             // SAFETY: the live top edge of a map-flavor tree; `&self` rules
             // out a concurrent writer on an unshared map.
-            Root::Tree { top } | Root::Top1 { top } => unsafe {
-                crate::census::tree::<true>(c, top, rule)
-            },
+            Root::Tree { top } => unsafe { crate::census::tree::<true>(c, top, rule) },
         }
     }
 }
@@ -4112,13 +4324,21 @@ impl MapCore {
     pub(crate) fn next_at_or_after_slot(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
         match &self.root {
             Root::Empty => None,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: trie maintained/owned by this map's engine.
+                unsafe { crate::nav::next_slot(Self::top_ptr(top), key, 8) }
+                    .and_then(|(k, p)| Some((k, NonNull::new(p)?)))
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, _) = Self::leaf_parts(*ptr, *pop);
                 let at = keys.partition_point(|&k| k < key);
                 (at < *pop).then(|| self.leaf_entry_slot(at))
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // SAFETY: trie maintained/owned by this map's engine.
                 unsafe { crate::nav::next_slot(Self::top_ptr(top), key, 8) }
                     .and_then(|(k, p)| Some((k, NonNull::new(p)?)))
@@ -4133,13 +4353,21 @@ impl MapCore {
     pub(crate) fn prev_at_or_before_slot(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
         match &self.root {
             Root::Empty => None,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: trie maintained/owned by this map's engine.
+                unsafe { crate::nav::prev_slot(Self::top_ptr(top), key, 8) }
+                    .and_then(|(k, p)| Some((k, NonNull::new(p)?)))
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, _) = Self::leaf_parts(*ptr, *pop);
                 let at = keys.partition_point(|&k| k <= key).checked_sub(1)?;
                 Some(self.leaf_entry_slot(at))
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // SAFETY: trie maintained/owned by this map's engine.
                 unsafe { crate::nav::prev_slot(Self::top_ptr(top), key, 8) }
                     .and_then(|(k, p)| Some((k, NonNull::new(p)?)))
@@ -4157,8 +4385,18 @@ impl MapCore {
         }
         match &self.root {
             Root::Empty => None,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: trie maintained/owned by this map's engine; n is
+                // below the population.
+                let (k, p) =
+                    unsafe { crate::nav::by_count_slot(Self::top_ptr(top), n, 8, self.tree_pop) };
+                Some((k, NonNull::new(p)?))
+            }
             Root::Leaf { .. } => Some(self.leaf_entry_slot(n as usize)),
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // SAFETY: trie maintained/owned by this map's engine; n is
                 // below the population.
                 let (k, p) =
@@ -4188,15 +4426,21 @@ impl MapCore {
     pub(crate) fn next_at_or_after(&self, key: Key) -> Option<(u64, u64)> {
         match &self.root {
             Root::Empty => None,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::nav::next::<true>(top, key, 8) }
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, _) = Self::leaf_parts(*ptr, *pop);
                 let at = keys.partition_point(|&k| k < key);
                 (at < *pop).then(|| self.leaf_entry(at))
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
-                crate::nav::next::<true>(top, key, 8)
-            },
+            Root::Tree { top, .. } => unsafe { crate::nav::next::<true>(top, key, 8) },
         }
     }
 
@@ -4213,15 +4457,21 @@ impl MapCore {
     pub(crate) fn prev_at_or_before(&self, key: Key) -> Option<(u64, u64)> {
         match &self.root {
             Root::Empty => None,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::nav::prev::<true>(top, key, 8) }
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, _) = Self::leaf_parts(*ptr, *pop);
                 let at = keys.partition_point(|&k| k <= key).checked_sub(1)?;
                 Some(self.leaf_entry(at))
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
-                crate::nav::prev::<true>(top, key, 8)
-            },
+            Root::Tree { top, .. } => unsafe { crate::nav::prev::<true>(top, key, 8) },
         }
     }
 
@@ -4238,12 +4488,20 @@ impl MapCore {
     pub(crate) fn count_below(&self, key: Key) -> u64 {
         match &self.root {
             Root::Empty => 0,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::nav::count_below::<true>(top, key, 8, self.tree_pop) }
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, _) = Self::leaf_parts(*ptr, *pop);
                 keys.partition_point(|&k| k < key) as u64
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
+            Root::Tree { top, .. } => unsafe {
                 crate::nav::count_below::<true>(top, key, 8, self.tree_pop)
             },
         }
@@ -4260,12 +4518,20 @@ impl MapCore {
         }
         match &self.root {
             Root::Empty => 0,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::nav::count_range::<true>(top, a, b, 8, self.tree_pop) }
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, _) = Self::leaf_parts(*ptr, *pop);
                 (keys.partition_point(|&k| k <= b) - keys.partition_point(|&k| k < a)) as u64
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
+            Root::Tree { top, .. } => unsafe {
                 crate::nav::count_range::<true>(top, a, b, 8, self.tree_pop)
             },
         }
@@ -4293,8 +4559,16 @@ impl MapCore {
         }
         match &self.root {
             Root::Empty => None,
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: trie maintained/owned by this map's engine; n is
+                // below the population, which `tree_pop` holds.
+                Some(unsafe { crate::nav::by_count::<true>(top, n, 8, self.tree_pop) })
+            }
             Root::Leaf { .. } => Some(self.leaf_entry(n as usize)),
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => {
+            Root::Tree { top, .. } => {
                 // SAFETY: trie maintained/owned by this map's engine; n is
                 // below the population, which `tree_pop` holds.
                 Some(unsafe { crate::nav::by_count::<true>(top, n, 8, self.tree_pop) })
@@ -4306,6 +4580,14 @@ impl MapCore {
     fn iter_fwd_raw(&self) -> crate::iter::RawIter<true> {
         match &self.root {
             Root::Empty => crate::iter::RawIter::new(),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::iter::RawIter::from_tree(top) }
+            }
             Root::Leaf { ptr, pop } => {
                 let keys_ptr = ptr.as_ptr().cast::<u64>();
                 // SAFETY: root leaf holds pop values starting at leaf_values_offset(pop).
@@ -4313,9 +4595,7 @@ impl MapCore {
                 crate::iter::RawIter::from_root_leaf(keys_ptr, vals_ptr, *pop)
             }
             // SAFETY: tree maintained by map engine per invariants.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
-                crate::iter::RawIter::from_tree(top)
-            },
+            Root::Tree { top, .. } => unsafe { crate::iter::RawIter::from_tree(top) },
         }
     }
 
@@ -4323,6 +4603,14 @@ impl MapCore {
     fn range_fwd_raw(&self, start: Key) -> crate::iter::RawIter<true> {
         match &self.root {
             Root::Empty => crate::iter::RawIter::new(),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::iter::RawIter::from_tree_range(top, start) }
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, values) = Self::leaf_parts(*ptr, *pop);
                 // SAFETY: root leaf contains valid keys and values arrays of length pop.
@@ -4331,9 +4619,7 @@ impl MapCore {
                 }
             }
             // SAFETY: tree maintained by map engine per invariants.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
-                crate::iter::RawIter::from_tree_range(top, start)
-            },
+            Root::Tree { top, .. } => unsafe { crate::iter::RawIter::from_tree_range(top, start) },
         }
     }
 
@@ -4342,7 +4628,9 @@ impl MapCore {
     #[inline]
     fn cursor_top(&self) -> Edge {
         match &self.root {
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => *top,
+            Root::Tree { top, .. } => *top,
+            // A hinted tree (#1682).
+            Root::Leaf { ptr, pop: 0 } => Root::hint_top(*ptr),
             _ => Edge::NULL,
         }
     }
@@ -4410,6 +4698,16 @@ impl MapCore {
         let top = self.cursor_top();
         match &self.root {
             Root::Empty => cursor.reset(top, |raw| raw.reset_empty()),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let edge = &Root::hint_top(*ptr);
+                // SAFETY: tree maintained by map engine per invariants, as
+                // for `range_fwd_raw`.
+                cursor.reset(top, |raw| unsafe {
+                    raw.reset_tree_range(edge, start);
+                })
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, values) = Self::leaf_parts(*ptr, *pop);
                 // SAFETY: root leaf contains valid keys and values arrays of
@@ -4420,7 +4718,7 @@ impl MapCore {
             }
             // SAFETY: tree maintained by map engine per invariants, as for
             // `range_fwd_raw`.
-            Root::Tree { top: edge, .. } | Root::Top1 { top: edge, .. } => {
+            Root::Tree { top: edge, .. } => {
                 // SAFETY: tree maintained by map engine per invariants, as
                 // for `range_fwd_raw`.
                 cursor.reset(top, |raw| unsafe {
@@ -4461,6 +4759,14 @@ impl MapCore {
     fn iter_rev_raw(&self) -> crate::iter::RawIter<true> {
         match &self.root {
             Root::Empty => crate::iter::RawIter::new(),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::iter::RawIter::from_tree_rev(top) }
+            }
             Root::Leaf { ptr, pop } => {
                 let keys_ptr = ptr.as_ptr().cast::<u64>();
                 // SAFETY: root leaf holds pop values starting at leaf_values_offset(pop).
@@ -4468,9 +4774,7 @@ impl MapCore {
                 crate::iter::RawIter::from_root_leaf_rev(keys_ptr, vals_ptr, *pop)
             }
             // SAFETY: tree maintained by map engine per invariants.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
-                crate::iter::RawIter::from_tree_rev(top)
-            },
+            Root::Tree { top, .. } => unsafe { crate::iter::RawIter::from_tree_rev(top) },
         }
     }
 
@@ -4478,6 +4782,14 @@ impl MapCore {
     fn range_rev_raw(&self, end: Key) -> crate::iter::RawIter<true> {
         match &self.root {
             Root::Empty => crate::iter::RawIter::new(),
+            // A hinted tree (#1682): the walk starts at the top edge the hint
+            // stands for.
+            Root::Leaf { ptr, pop: 0 } => {
+                let top = &Root::hint_top(*ptr);
+                // SAFETY: the top edge of this map's live hinted tree; as the
+                // tree arm below.
+                unsafe { crate::iter::RawIter::from_tree_range_rev(top, end) }
+            }
             Root::Leaf { ptr, pop } => {
                 let (keys, values) = Self::leaf_parts(*ptr, *pop);
                 // SAFETY: root leaf contains valid keys and values arrays of length pop.
@@ -4486,7 +4798,7 @@ impl MapCore {
                 }
             }
             // SAFETY: tree maintained by map engine per invariants.
-            Root::Tree { top, .. } | Root::Top1 { top, .. } => unsafe {
+            Root::Tree { top, .. } => unsafe {
                 crate::iter::RawIter::from_tree_range_rev(top, end)
             },
         }
@@ -4766,9 +5078,14 @@ impl MapCore {
         alloc: &NodeAlloc,
         path: &mut crate::mutate_map::InsertPathMap,
     ) {
-        let (Root::Tree { top } | Root::Top1 { top }) = &mut self.root else {
-            unreachable!("condense outside tree state")
+        // By value: the root is replaced below, and a hinted tree (#1682)
+        // holds no top edge to borrow.
+        let mut top = match self.root {
+            Root::Tree { top } => top,
+            Root::Leaf { ptr, pop: 0 } => Root::hint_top(ptr),
+            _ => unreachable!("condense outside tree state"),
         };
+        let top = &mut top;
         let n = self.tree_pop as usize;
         debug_assert!((1..ROOT_LEAF_CAP).contains(&n));
         let new = alloc.alloc_bytes_dispatch::<OCC>(leaf_size(n));
@@ -5818,7 +6135,7 @@ mod tests {
     /// (#1682): the root says so, and every operation answers as a model
     /// does, through the key with another top byte that ends the hint.
     #[test]
-    fn top1_root_answers_as_the_model_does() {
+    fn hinted_root_answers_as_the_model_does() {
         let mut map = ExpanseMap::new();
         let mut model = std::collections::BTreeMap::new();
         let mut x = 0x9E37_79B9_7F4A_7C15u64;
@@ -5858,10 +6175,7 @@ mod tests {
                 model.get(&key).copied()
             );
             if step == 40_000 {
-                assert!(
-                    matches!(map.core.root, Root::Top1 { .. }),
-                    "one top byte: the hint is set"
-                );
+                assert!(map.core.root_is_hinted(), "one top byte: the hint is set");
             }
         }
         assert!(
@@ -5873,47 +6187,258 @@ mod tests {
         assert!(map.iter().eq(model.iter().map(|(k, v)| (*k, *v))));
     }
 
-    /// The hint is re-checked on every use. A second top digit added through
-    /// an entry point that does not update the root (the pathless dispatch
-    /// insert) leaves `Root::Top1` in place over a two-child top node, and
-    /// lookups, the slot insert and removal still answer for both digits.
+    /// Every reader answers for a hinted tree as a model does, and leaves it
+    /// hinted (#1682). A hinted root is a leaf-tagged root with zero keys, so
+    /// a reader that misses the form sees an empty map: each assertion here
+    /// is that reader's control. Then the mutators that do not enter at the
+    /// child, each on a hinted tree of its own.
     #[test]
-    fn top1_hint_survives_a_top_node_changed_behind_it() {
-        let mut map = ExpanseMap::new();
-        for k in 0..(4 * ROOT_LEAF_CAP as u64) {
-            map.insert(k, k);
+    fn every_reader_and_writer_answers_for_a_hinted_tree() {
+        use std::collections::BTreeMap;
+        const TOP: u64 = 0x5A << 56;
+        fn build() -> (ExpanseMap, BTreeMap<u64, u64>) {
+            let mut map = ExpanseMap::new();
+            let mut model = BTreeMap::new();
+            let mut x = 0x2545_F491_4F6C_DD1Du64;
+            for i in 0..3_000u64 {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                // Dense runs and sparse keys, all under one top byte.
+                let key = TOP | if i % 3 == 0 { i } else { x >> 20 };
+                map.insert(key, i);
+                model.insert(key, i);
+            }
+            assert!(map.core.root_is_hinted());
+            (map, model)
         }
-        assert!(matches!(map.core.root, Root::Top1 { .. }));
-        let other = 0xC3u64 << 56 | 7;
-        let mut path = crate::mutate_map::InsertPathMap::empty();
-        map.core
-            .insert_inner_dispatch::<false, false>(&map.alloc, other, 99, &mut path);
-        assert!(
-            matches!(map.core.root, Root::Top1 { .. }),
-            "the stale hint is the case under test"
+        let (mut map, model) = build();
+        let n = model.len() as u64;
+        let keys: Vec<u64> = model.keys().copied().collect();
+        let (lo, hi) = (keys[0], keys[keys.len() - 1]);
+        let mid = keys[keys.len() / 2];
+        let after = |k: u64| model.range(k + 1..).next().map(|(k, v)| (*k, *v));
+        let at_or_after = |k: u64| model.range(k..).next().map(|(k, v)| (*k, *v));
+        let before = |k: u64| model.range(..k).next_back().map(|(k, v)| (*k, *v));
+        let at_or_before = |k: u64| model.range(..=k).next_back().map(|(k, v)| (*k, *v));
+        /// The value in a slot the map just returned.
+        fn at(p: NonNull<u64>) -> u64 {
+            // SAFETY: every caller passes a live slot of its map, read before
+            // that map's next mutation.
+            unsafe { *p.as_ptr() }
+        }
+        let read = |e: Option<(u64, NonNull<u64>)>| e.map(|(k, p)| (k, at(p)));
+
+        assert_eq!(map.len(), n);
+        assert!(!map.is_empty());
+        assert!(map.core.root_is_tree());
+        assert_eq!(map.first(), model.iter().next().map(|(k, v)| (*k, *v)));
+        assert_eq!(map.last(), model.iter().next_back().map(|(k, v)| (*k, *v)));
+        // Probes: present keys, their neighbours, both ends, another top byte.
+        for &k in &[
+            lo,
+            mid,
+            hi,
+            mid + 1,
+            mid - 1,
+            TOP,
+            TOP | 0xFFFF,
+            7,
+            u64::MAX,
+        ] {
+            assert_eq!(map.get(k), model.get(&k).copied(), "get {k:#x}");
+            assert_eq!(map.contains_key(k), model.contains_key(&k));
+            assert_eq!(map.get_slot_ptr(k).map(at), model.get(&k).copied());
+            assert_eq!(map.next_at_or_after(k), at_or_after(k), "next>= {k:#x}");
+            assert_eq!(read(map.next_at_or_after_slot(k)), at_or_after(k));
+            assert_eq!(map.prev_at_or_before(k), at_or_before(k), "prev<= {k:#x}");
+            assert_eq!(read(map.prev_at_or_before_slot(k)), at_or_before(k));
+            if k != u64::MAX {
+                assert_eq!(map.next_after(k), after(k), "next> {k:#x}");
+                assert_eq!(read(map.next_after_slot(k)), after(k));
+            }
+            assert_eq!(map.prev_before(k), before(k), "prev< {k:#x}");
+            assert_eq!(read(map.prev_before_slot(k)), before(k));
+            assert_eq!(map.count_below(k), model.range(..k).count() as u64);
+            // An inverted range is empty, in the map as in the model.
+            let upto = |m: &BTreeMap<u64, u64>| if k >= lo { m.range(lo..=k).count() } else { 0 };
+            assert_eq!(map.count_range(lo..=k), upto(&model) as u64);
+            assert_eq!(
+                map.range(k..=hi).next(),
+                if k <= hi { at_or_after(k) } else { None }
+            );
+            assert_eq!(
+                map.range_rev(lo..=k).next(),
+                if k >= lo { at_or_before(k) } else { None }
+            );
+            let mut c = map.cursor_from(k);
+            assert_eq!(c.current().or_else(|| c.next()), at_or_after(k));
+            let mut c = map.range_cursor(k..);
+            assert_eq!(c.current().or_else(|| c.next()), at_or_after(k));
+        }
+        for r in [0, 1, n / 2, n - 1, n] {
+            let want = keys.get(r as usize).map(|k| (*k, model[k]));
+            assert_eq!(map.by_count(r), want, "by_count {r}");
+            assert_eq!(read(map.by_count_slot(r)), want);
+        }
+        assert!(map.iter().eq(model.iter().map(|(k, v)| (*k, *v))));
+        assert!(map.iter_rev().eq(model.iter().rev().map(|(k, v)| (*k, *v))));
+        assert!((&map).into_iter().eq(model.iter().map(|(k, v)| (*k, *v))));
+        let mut c = map.cursor();
+        assert_eq!(c.next(), model.iter().next().map(|(k, v)| (*k, *v)));
+        assert_eq!(c.advance_to(mid), Some((mid, model[&mid])));
+        // The dense run starts at TOP: the first absent key follows it.
+        let gap = (TOP..).find(|k| !model.contains_key(k)).unwrap();
+        assert_eq!(map.first_absent_within(TOP, 1 << 20), Ok(Some(gap)));
+        assert_eq!(
+            map.last_absent_within(lo, 1 << 20),
+            Ok(Some(if lo == TOP { TOP - 1 } else { lo }))
         );
-        assert_eq!(map.get(other), Some(99));
-        assert_eq!(map.get(5), Some(5));
-        // SAFETY: a live slot of `map`, read before its next mutation.
-        let read = map.get_slot_ptr(other).map(|p| unsafe { *p.as_ptr() });
-        assert_eq!(read, Some(99));
-        assert_eq!(map.remove(other), Some(99));
-        assert_eq!(map.get(other), None);
-        assert_eq!(map.insert(other | 1, 3), None);
-        assert_eq!(map.get(other | 1), Some(3));
+        let probes = [lo, mid + 1, hi, 7];
+        let mut out = [None; 4];
+        map.get_batch(&probes, &mut out);
+        assert_eq!(out, probes.map(|k| model.get(&k).copied()));
+        let mut out = [None; 4];
+        map.get_batch_width::<4>(&probes, &mut out);
+        assert_eq!(out, probes.map(|k| model.get(&k).copied()));
+        let (mut vals, mut found) = ([0u64; 4], [false; 4]);
+        let hits = map.get_batch_into(&probes, &mut vals, Some(&mut found));
+        assert_eq!(found, probes.map(|k| model.contains_key(&k)));
+        assert_eq!(hits, found.iter().filter(|f| **f).count());
+        assert_ne!(
+            format!("{:?}", map.stats()),
+            format!("{:?}", ExpanseMap::new().stats())
+        );
+        assert_eq!(map.probe_visits_census().total_keys as u64, n);
         map.validate();
+        assert_eq!(map.validate_defensive(), Ok(()));
+        let copy = map.clone();
+        assert!(copy.iter().eq(map.iter()));
+        assert!(map.core.root_is_hinted(), "a reader ended the hint");
+
+        // Mutators that enter at the child: the hint stays.
+        assert_eq!(map.get_value_slot(mid).map(at), Some(model[&mid]));
+        assert_eq!(
+            map.get_value_slot(mid + 1).is_some(),
+            model.contains_key(&(mid + 1))
+        );
+        assert_eq!(map.get_value_slot(7), None);
+        assert_eq!(map.update(mid, |v| v.map(|v| v + 1)), Some(model[&mid]));
+        assert_eq!(map.get(mid), Some(model[&mid] + 1));
+        assert_eq!(map.remove(7), None, "another top byte is absent");
+        assert_eq!(map.remove_plain(u64::MAX), None);
+        assert_eq!(map.remove_plain(hi), Some(model[&hi]));
+        assert_eq!(map.len(), n - 1);
+        assert!(
+            map.core.root_is_hinted(),
+            "a same-digit mutation ended the hint"
+        );
+        map.compact();
+        map.shrink_to_fit();
+        map.validate();
+        assert_eq!(map.len(), n - 1);
+        assert_eq!(map.get(lo), Some(model[&lo]));
+
+        // Removal down to the root leaf, then to empty, through each entry.
+        type Remove = fn(&mut ExpanseMap, u64) -> Option<u64>;
+        let removes: [(&str, Remove); 3] = [
+            ("remove", |m, k| m.remove(k)),
+            ("remove_plain", |m, k| m.remove_plain(k)),
+            ("remove_dispatch", |m, k| {
+                let mut path = crate::mutate_map::InsertPathMap::empty();
+                m.core
+                    .remove_dispatch::<false, false>(&m.alloc, k, &mut path)
+            }),
+        ];
+        for (name, remove) in removes {
+            let (mut map, mut model) = build();
+            for k in keys.iter().rev() {
+                assert_eq!(remove(&mut map, *k), model.remove(k), "{name} {k:#x}");
+                assert_eq!(map.len(), model.len() as u64, "{name}");
+            }
+            assert!(map.is_empty(), "{name}");
+            map.validate();
+        }
+        // Clear and drop free a hinted tree whole.
+        let (mut map, _) = build();
+        let live = map.live_allocs();
+        assert!(live > 1);
+        map.clear();
+        assert!(map.is_empty());
+        assert_eq!(map.live_allocs(), 0);
+        assert_eq!(map.first(), None);
+        let (mut map, _) = build();
+        map.clear_plain();
+        assert_eq!(map.live_allocs(), 0);
+    }
+
+    /// A second top digit ends the hint through every insert entry point,
+    /// the ones that do not enter at the child included: each stores the
+    /// tree the hint stands for, and both digits answer afterwards.
+    #[test]
+    fn a_second_top_digit_ends_the_hint_through_every_insert() {
+        let other = 0xC3u64 << 56 | 7;
+        /// Writes 99 to a slot the map just returned.
+        fn put(slot: NonNull<u64>) {
+            // SAFETY: every caller passes a live slot of its map, written
+            // before that map's next mutation.
+            unsafe { *slot.as_ptr() = 99 };
+        }
+        type Insert = fn(&mut ExpanseMap, u64);
+        let inserts: [(&str, Insert); 6] = [
+            ("insert", |m, k| assert_eq!(m.insert(k, 99), None)),
+            ("insert_plain", |m, k| {
+                assert_eq!(m.insert_plain(k, 99), None)
+            }),
+            ("ins_slot", |m, k| put(m.ins_slot(k))),
+            ("ins_slot_plain", |m, k| put(m.ins_slot_plain(k))),
+            ("insert_dispatch", |m, k| {
+                let mut path = crate::mutate_map::InsertPathMap::empty();
+                m.core
+                    .insert_dispatch::<false, false>(&m.alloc, k, 99, &mut path);
+            }),
+            ("ins_slot_dispatch", |m, k| {
+                let mut path = crate::mutate_map::InsertPathMap::empty();
+                let slot = m
+                    .core
+                    .ins_slot_dispatch::<false, false>(&m.alloc, k, &mut path);
+                put(slot);
+            }),
+        ];
+        for (name, insert) in inserts {
+            let mut map = ExpanseMap::new();
+            for k in 0..(4 * ROOT_LEAF_CAP as u64) {
+                map.insert(k, k);
+            }
+            assert!(map.core.root_is_hinted(), "{name}");
+            // The first digit: the hint stays.
+            insert(&mut map, 1 << 40);
+            assert!(map.core.root_is_hinted(), "{name}: same digit");
+            assert_eq!(map.get(1 << 40), Some(99), "{name}");
+            insert(&mut map, other);
+            assert!(
+                matches!(map.core.root, Root::Tree { .. }),
+                "{name}: a second digit is an ordinary tree"
+            );
+            assert_eq!(map.get(other), Some(99), "{name}");
+            assert_eq!(map.get(5), Some(5), "{name}");
+            assert_eq!(map.len(), 4 * ROOT_LEAF_CAP as u64 + 2, "{name}");
+            assert_eq!(map.remove(other), Some(99), "{name}");
+            assert_eq!(map.get(other), None, "{name}");
+            map.validate();
+        }
     }
 
     /// A tree entered below its top node records no level-8 entry in the
     /// insert-path cache: the walk starts at the top node's child, which is
     /// node memory, so a move of the map leaves nothing stale behind.
     #[test]
-    fn top1_insert_path_records_no_root_slot() {
+    fn hinted_insert_path_records_no_root_slot() {
         let mut m = ExpanseMap::new();
         for k in (0..0x200u64).chain((0x200..0x240).step_by(2)) {
             assert_eq!(m.insert(k, k), None);
         }
-        assert!(matches!(m.core.root, Root::Top1 { .. }));
+        assert!(m.core.root_is_hinted());
         let p = m.path_mut();
         assert_eq!(p.prefix, 2, "insert must leave the cache on block 2");
         assert!(p.depth >= 2);
@@ -5938,7 +6463,7 @@ mod tests {
     /// the root by tag.
     #[cfg(feature = "std")]
     #[test]
-    fn a_shared_tree_root_is_never_top1() {
+    fn a_shared_tree_root_is_never_hinted() {
         let map = ExpanseMap::new();
         map.alloc
             .defer_to(std::sync::Arc::new(crate::occ::Collector::new()));
@@ -5947,9 +6472,14 @@ mod tests {
             for k in 0..(4 * ROOT_LEAF_CAP as u64) {
                 plain.insert(k, k);
             }
-            let Root::Top1 { top } = plain.core.root else {
+            let Root::Leaf { ptr, pop: 0 } = plain.core.root else {
                 panic!("the plain tree carries the hint");
             };
+            let top = Root::hint_top(ptr);
+            assert!(matches!(
+                Root::tree_of(&plain.alloc, top),
+                Root::Leaf { pop: 0, .. }
+            ));
             assert!(matches!(Root::tree_of(&map.alloc, top), Root::Tree { .. }));
             core::mem::forget(plain);
             top
@@ -5965,7 +6495,8 @@ mod tests {
             map.insert(k, k);
         }
         let copied = match map.core.root {
-            Root::Tree { top } | Root::Top1 { top } => top,
+            Root::Tree { top } => top,
+            Root::Leaf { ptr, pop: 0 } => Root::hint_top(ptr),
             _ => panic!("the root must be a tree"),
         };
         // SAFETY: `copied` is the live root edge's value and every node it
@@ -6375,10 +6906,7 @@ mod tests {
             m.insert(k, val(k));
             model.insert(k, val(k));
         }
-        assert!(
-            matches!(m.core.root, Root::Tree { .. } | Root::Top1 { .. }),
-            "root must be a tree"
-        );
+        assert!(m.core.root_is_tree(), "root must be a tree");
 
         // Bitmap terminal: 32 even digits of block 2, past LEAF1_CAP.
         let b = 0x200u64;
@@ -6509,7 +7037,7 @@ mod tests {
         /// Address of the root edge slot while the root is a tree.
         fn root_slot(m: &ExpanseMap) -> *const Edge {
             match &m.core.root {
-                Root::Tree { top } | Root::Top1 { top } => core::ptr::from_ref(top),
+                Root::Tree { top } => core::ptr::from_ref(top),
                 _ => panic!("root must be a tree"),
             }
         }
@@ -7225,9 +7753,11 @@ mod tests {
         for k in 0u64..200 {
             map.insert(k * 977, k);
         }
-        let (Root::Tree { top, .. } | Root::Top1 { top, .. }) = &mut map.core.root else {
-            panic!("expected a tree root");
+        // Hinted (#1682): `ptr` is the top node.
+        let Root::Leaf { ptr, pop: 0 } = map.core.root else {
+            panic!("expected a hinted tree root");
         };
+        let top = Root::hint_top(ptr);
         // SAFETY: the top is a live BranchL3 (one distinct top digit in
         // this key set); we only rewrite the first child edge's aux bytes.
         unsafe {
@@ -7566,7 +8096,7 @@ mod tests {
             probes.push(xs64(&mut st));
         }
 
-        let (Root::Tree { top, .. } | Root::Top1 { top, .. }) = &map.core.root else {
+        let Root::Tree { top, .. } = &map.core.root else {
             panic!("100k random keys must build a tree root");
         };
         let depths: Vec<u32> = probes
