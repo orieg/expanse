@@ -379,3 +379,112 @@ which re-encodes.
 and the second dispatch's file is renamed `baseline_get_a2_run2.json`. The
 dispatch runs the whole suite; the other four artifacts of those two runs are
 not read and not committed.
+
+### A3 (2026-11-28): a C qp-trie arm from a name server, after A2
+
+Written after A2's verdicts were published. Nothing in §1 to §7, A1 or A2 is
+edited and no earlier verdict is re-evaluated.
+
+**Why.** Both twins so far are general-purpose Rust containers. Knot DNS, an
+authoritative name server, keeps a zone's names in a qp-trie
+(`zone_tree_t` holds a `trie_t`: `src/knot/zone/zone-tree.h` at the pinned
+commit), so that trie is a structure a name server actually answers from.
+A3 adds it as a third twin. It does not add a name server: the arm is the
+index alone, called from the suite's harness.
+
+**A3.1 The arm.** `knot_qp` is `src/contrib/qp-trie/trie.c` of Knot DNS
+v3.6.2 (commit `a6dada04`, GPL-2.0-or-later), pinned as the submodule
+`third_party/knot` and compiled unmodified, with the two allocator files it
+calls (`contrib/mempattern.c`, `contrib/ucw/mempool.c`).
+- Key form `key_nul`, the same bytes the other twins hold. Knot's header
+  describes its own lookup format as labels from root to leaf separated by
+  zero bytes, which is that form. Values are the suite's `u64`, stored in the
+  trie's pointer-sized value word.
+- Built with `-O3 -DNDEBUG -std=gnu11` and no `-march`, so the C arm and the
+  Rust arms share the toolchain's default instruction-set level.
+- Called through the C ABI with no cross-language inlining: every `knot_qp`
+  lookup is one call into `trie_get_try` or `trie_get_leq`, where a Rust arm's
+  lookup may be inlined into the probe loop. That is a cost of the arm as
+  measured here and is not corrected for.
+- Licence. The repository holds a submodule pointer and no Knot source. The
+  binaries that link it are built on the benchmark host and are not
+  distributed. The wrapper (`crates/expanse-dns-bench`) is written against
+  Knot's public header; the trie's implementation was not read.
+
+**A3.2 Harnesses.** A detached crate, `crates/expanse-dns-bench`, with four
+binaries that reuse `benches/dns_common` (names, key forms, probe classes,
+builds, the one-round timing step) and add the arm. One round per process,
+arm order rotated by the round, 12 round processes, the paired per-round
+ratio and its BCa interval as in §3. The crate's release profile is the root
+workspace's bench profile.
+
+| Binary | Arms | Artifact |
+|---|---|---|
+| `dns_c_get` | `expanse_ordered`, `expanse_ordered_pre_encoded`, `expanse_direct`, `qp_trie`, `knot_qp` | `baseline_c_get.json` |
+| `dns_c_predecessor` | `expanse_ordered`, `expanse_direct`, `btreemap`, `knot_qp` | `baseline_c_predecessor.json` |
+| `dns_c_closest_encloser` | `expanse_ordered`, `expanse_direct`, `qp_trie`, `knot_qp` | `baseline_c_closest_encloser.json` |
+| `dns_c_memory` | `expanse_ordered`, `expanse_direct`, `btreemap`, `qp_trie`, `knot_qp` | `baseline_c_memory.json` |
+
+- Exact lookup and the closest encloser are the loops of `dns_get` and
+  `dns_closest_encloser`, one `trie_get_try` per lookup on the new arm.
+- Predecessor. `trie_get_leq` returns the value and not the key. The arm's
+  value is the name's index, and the harness reads the key from its own table
+  of names through that index, so the sink reads value, key length and last
+  key byte on every arm. The Expanse arms rebuild the key bytes into a buffer
+  and `btreemap` returns a borrowed key, as in `dns_predecessor`.
+- Memory. The Rust arms are counted as in `dns_memory` (requested bytes
+  through a `GlobalAlloc` hook). `knot_qp` is built on a `knot_mm_t` whose
+  callbacks record the requested size of every live allocation, which is the
+  same quantity. Control: the count is zero before the build and zero again
+  after `trie_free`, or the row is void.
+- Every arm's answers are checked against the others before timing.
+
+A separate dispatch token, `dns_names_c`, runs these four binaries alone.
+
+**A3.3 What had been seen when A3 was written.** Every figure of the suite's
+README. No timing and no memory figure of `knot_qp` on any host: the wrapper's
+two unit tests (agreement with `BTreeMap` on lookup and predecessor at
+n = 2,000, and the allocation counters returning to zero) had run, and they
+measure nothing. The memory prediction uses the node sizes of the published
+qp-trie design (a 16-byte leaf, a 16-byte branch, one copied key per leaf),
+recalled and not cited here, with the suite's mean key length of 16.6 bytes:
+about 50 to 55 requested bytes per name.
+
+**A3.4 Predictions.** Ratios as in §4: the first-named arm's ns per operation
+over the second's, PASS only when the interval lies on the predicted side of
+1.0 in both dispatches. Cells are (insertion order × probe class) at the
+stated population.
+- K0, control: `expanse_ordered` over `qp_trie` on `dns_c_get` is above 1.0 in
+  the four cells at n = 1,000,000, as G2 found in the other build. If it is
+  not, this crate's build of the Expanse arms differs from the suite's and
+  K1, K4 and K5 are labelled INTERMEDIATE whatever they read.
+- K1: `expanse_ordered` over `knot_qp`, exact lookup, is above 1.0 (Expanse
+  slower) in the four cells at n = 1,000,000.
+- K2: `expanse_direct` over `knot_qp`, exact lookup, is below 1.0 in the four
+  cells at n = 1,000,000.
+- K3: `expanse_ordered_pre_encoded` over `knot_qp`, exact lookup, is below 1.0
+  in the four cells at n = 1,000,000.
+- K4: `expanse_ordered` over `knot_qp`, closest encloser, is above 1.0 in the
+  four cells at n ∈ {100,000, 1,000,000}.
+- K5: `expanse_ordered` over `knot_qp`, predecessor, is above 1.0 in the four
+  cells at n = 1,000,000. Held with the least confidence of the six: nothing
+  seen so far measures a qp-trie's predecessor.
+- KM1: at n = 1,000,000, `knot_qp` holds fewer requested bytes per name than
+  `expanse_ordered` in both insertion orders. Exact counts, no interval.
+- No prediction, reported: every ratio at n ≤ 100,000 not named above,
+  `qp_trie` over `knot_qp`, `expanse_direct` over `knot_qp` on the predecessor
+  and the closest encloser, and the memory rows at the other populations.
+
+K1, K4, K5 and KM1 predict that Expanse loses. K2 and K3 carry A2's result
+against the Rust `qp-trie` over to the C one, and what the call boundary and
+Knot's own layout do to that is the open part.
+
+**A3.5 What it decides.** Nothing in §6, whose decision stands on the two
+original twins. The ceiling of §6 is extended by one implementation and no
+further: these synthetic names, Knot's trie at this version called through
+the C ABI, one host, single-threaded reads. It is not a claim about Knot DNS
+as a server, about its query path, or about qp-tries in general.
+
+**A3.6 Not in A3.** BIND 9's qp-trie (`lib/dns/qp.c`). It is not a standalone
+file: it builds inside BIND's `libisc` and `libdns`, which need development
+headers the reference host does not have. It is left to a later amendment.
