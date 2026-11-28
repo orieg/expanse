@@ -1,0 +1,38 @@
+# Detached from the root workspace on purpose, as `expanse-hot-bench` is.
+#
+# This crate compiles C from a pinned submodule (`third_party/knot`, Knot DNS,
+# GPL-2.0-or-later) and links it into benchmark binaries that are never
+# published. The root workspace's `cargo check --workspace --all-targets` must
+# not reach it, or every contributor and every CI lane would need the
+# submodule for a benchmark they are not running. The suite runner builds it
+# explicitly with `--manifest-path`.
+#
+# It is a crate of its own, not a feature of `expanse-hot-bench`: that crate
+# compiles HOT at `-march=haswell` and interposes the C allocator family for
+# the whole binary, and neither belongs in the DNS cells
+# (docs/benchmarks/dns_names/METHODOLOGY.md, amendment A3).
+[package]
+name = "expanse-dns-bench"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "C qp-trie comparison arms for the DNS-shaped key suite; bench-only, not published"
+
+[workspace]
+
+[dependencies]
+expanse-trie = { path = "../expanse" }
+qp-trie = "=0.8.2"
+serde_json = "1.0"
+
+[build-dependencies]
+cc = "1"
+
+# The root workspace's bench profile, which the suite's other harnesses are
+# built with (`cargo bench`): thin LTO, one codegen unit, unwinding panics.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

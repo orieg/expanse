@@ -60,7 +60,7 @@ GROUP_TITLES = {
     4: "Group 4: Workloads & Domain Suites (`crates/expanse/benches/`)",
     5: "Group 5: Standalone Examples & Profile Drivers (`crates/expanse/examples/`)",
     6: "Group 6: WebAssembly Instruments (`crates/expanse-wasm-fuel/`, `crates/expanse-wasm/tests/`)",
-    7: "Group 7: Comparative FFI Suites (`crates/expanse-hot-bench/src/bin/`)",
+    7: "Group 7: Comparative FFI Suites (`crates/expanse-hot-bench/src/bin/`, `crates/expanse-dns-bench/src/bin/`)",
     8: "Group 8: RocksDB MemTable Integration (`integrations/rocksdb/benches/`)",
 }
 
@@ -136,6 +136,9 @@ def discover_harnesses(repo_root: Path) -> Tuple[List[Path], List[Path]]:
     # only — which is the wrong place for the gate to stop, since these are the
     # harnesses that carry a competitor arm (#726).
     ffi_bins = glob.glob(str(repo_root / "crates" / "expanse-hot-bench" / "src" / "bin" / "*.rs"))
+    # The DNS suite's C qp-trie arm has a detached crate of its own (it links
+    # Knot DNS's trie and must not inherit the HOT crate's build).
+    ffi_bins += glob.glob(str(repo_root / "crates" / "expanse-dns-bench" / "src" / "bin" / "*.rs"))
     # The RocksDB integration's benches are C++ and sat outside every glob above,
     # so their declarations held by convention only -- the same place #726 found
     # the FFI bins, and `bench_memtable.cc` had no table at all (#802).
@@ -479,6 +482,8 @@ def not_enumerable_reason(relpath: str, source: str) -> str:
         return "criterion: arm ids are built at run time"
     if "/expanse-hot-bench/src/bin/" in relpath:
         return "FFI suite binary: arms are selected by CLI arguments"
+    if "/expanse-dns-bench/src/bin/" in relpath:
+        return "FFI suite binary: arm names are built at run time"
     if "fn main" in source or "int main" in source:
         return "standalone driver: no declared arms"
     return ""

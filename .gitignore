@@ -6,6 +6,8 @@
 crates/expanse-hot-bench/target/
 crates/expanse-hot-bench/target-rowex/
 crates/expanse-hot-bench/target-occ-stats/
+# expanse-dns-bench is detached from the workspace too.
+crates/expanse-dns-bench/target/
 bindings/java/target/
 bindings/java/build/
 bindings/java/.gradle/

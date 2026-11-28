@@ -141,6 +141,9 @@ jobs:
               # over a crate none of them compile. When the HOT suite gains a
               # job, that job gates on its own filter (#660).
               - '!crates/expanse-hot-bench/**'
+              # `expanse-dns-bench` is detached the same way and links a C
+              # trie from a submodule no job here checks out.
+              - '!crates/expanse-dns-bench/**'
               - 'include/**'
               - 'tests/cpp/**'
               - 'fuzz/**'
@@ -217,6 +220,9 @@ jobs:
               # submodule, so compiling it is a separate decision with its own
               # checkout cost.
               - 'crates/expanse-hot-bench/**'
+              # Same scope, same reason: the DNS suite's C-arm binaries carry
+              # shape tables `lint` checks and nothing here compiles.
+              - 'crates/expanse-dns-bench/**'
               # The committed snapshot `public-api` diffs the live Rust surface
               # against. Without this a PR that edits only the snapshot -- the
               # `--write` regeneration a reviewer is meant to see -- skips the

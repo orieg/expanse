@@ -3,6 +3,8 @@
 # 1-command reproduction runner for the DNS-shaped key suite.
 # Compares ExpanseOrderedBytesMap against std BTreeMap and qp-trie on domain
 # names stored as reversed-label keys (docs/benchmarks/dns_names/METHODOLOGY.md).
+# `run.sh --c-arms` runs the C qp-trie arm of amendment A3 instead; it needs
+# `git submodule update --init --depth 1 third_party/knot`.
 # ==============================================================================
 set -euo pipefail
 

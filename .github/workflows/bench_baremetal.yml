@@ -133,6 +133,7 @@ on:
           - art_small_payload
           - patricia_comparison
           - dns_names
+          - dns_names_c
           - hashbrown_comparison
           - patricia_d2_paging
           - hot_string_memory
@@ -1315,6 +1316,36 @@ jobs:
                 # through run.sh. Fatal on failure: the runner IS the
                 # measurement (AGENTS.md section 8.1).
                 python3 docs/benchmarks/dns_names/scripts/run_all.py \
+                  --host-desc "$HOST_DESC" \
+                  --run-id "$RUN_URL" \
+                  | tee bench-output.txt
+                ;;
+              "dns_names_c")
+                # The DNS suite's C qp-trie arm (#1800, METHODOLOGY amendment
+                # A3): Knot DNS's qp-trie from the pinned `third_party/knot`
+                # submodule, linked by the detached crate
+                # `crates/expanse-dns-bench`. Every missing prerequisite is
+                # fatal and named (AGENTS.md section 8.1): nothing is
+                # installed on the host. The checkout above persisted no
+                # credentials, so the submodule fetch carries none. This step
+                # already holds the bench lock and the pin, so the runner is
+                # invoked directly rather than through run.sh.
+                MISSING=""
+                for tool in git python3 "${CC:-cc}"; do
+                  command -v "$tool" >/dev/null 2>&1 || MISSING="$MISSING $tool"
+                done
+                if [ -n "$MISSING" ]; then
+                  echo "::error::suite '$SUITE' needs, and this runner lacks:$MISSING. No benchmark was run."
+                  echo "fail_reason=missing_prerequisite:$SUITE" >> "$GITHUB_OUTPUT"
+                  exit 1
+                fi
+                if ! git submodule update --init --depth 1 third_party/knot; then
+                  echo "::error::could not fetch the pinned submodule (third_party/knot) for suite '$SUITE'. No benchmark was run."
+                  echo "fail_reason=missing_prerequisite:$SUITE:submodules" >> "$GITHUB_OUTPUT"
+                  exit 1
+                fi
+                python3 docs/benchmarks/dns_names/scripts/run_all.py \
+                  --c-arms \
                   --host-desc "$HOST_DESC" \
                   --run-id "$RUN_URL" \
                   | tee bench-output.txt

@@ -521,10 +521,27 @@ pub fn cli() -> Cli {
 
 /// Prints the payload: JSON with `--json`, otherwise one line per row.
 pub fn emit(workload_id: &str, cli: &Cli, cell_key: &str, cells: Vec<Value>) {
+    emit_with_twins(
+        workload_id,
+        cli,
+        cell_key,
+        cells,
+        &["std BTreeMap", "qp-trie 0.8.2"],
+    );
+}
+
+/// [`emit`] for a harness whose twins are not the suite's original two.
+pub fn emit_with_twins(
+    workload_id: &str,
+    cli: &Cli,
+    cell_key: &str,
+    cells: Vec<Value>,
+    twins: &[&str],
+) {
     let out = json!({
         "benchmark": workload_id,
         "workload_id": workload_id,
-        "twins": ["std BTreeMap", "qp-trie 0.8.2"],
+        "twins": twins,
         "quick": cli.quick,
         "round": cli.round,
         "min_window_ns": MIN_WINDOW.as_nanos() as u64,

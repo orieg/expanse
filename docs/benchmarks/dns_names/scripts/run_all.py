@@ -22,6 +22,17 @@ with its interval. The memory census is exact and has no interval; after the
 last timed process the runner adds to it the bounds
 `scripts/dns_name_bounds.py` derives for the same names (prediction E1).
 
+`--c-arms` runs amendment A3's four binaries instead
+(`crates/expanse-dns-bench/src/bin/dns_c_*.rs`, a detached crate that links
+Knot DNS's qp-trie from the `third_party/knot` submodule), and nothing else:
+
+  dns_c_get                   12 round processes   results/baseline_c_get.json
+  dns_c_predecessor           12 round processes   results/baseline_c_predecessor.json
+  dns_c_closest_encloser      12 round processes   results/baseline_c_closest_encloser.json
+  dns_c_memory                 1 process           results/baseline_c_memory.json
+
+Their paired ratios are each arm over `knot_qp`.
+
 `--quick` writes to the gitignored results/quick/ and never touches a
 committed artifact (section 8.5). Its processes are too short for a load
 window each, so one window spans them all.
@@ -31,7 +42,7 @@ and a finding fails the run. Two entry points hold the host-wide benchmark
 lock and the core pin before calling this file: the bare-metal workflow and
 ../run.sh. Running this file directly skips both.
 
-  run_all.py [--quick] [--rounds N] [--host-desc D] [--run-id URL]
+  run_all.py [--c-arms] [--quick] [--rounds N] [--host-desc D] [--run-id URL]
   run_all.py --self-test
 """
 
@@ -97,6 +108,26 @@ CONCURRENT_ARMS = ("clone_per_reader", "sync_locked", "sync_get", "sync_reader_g
 READERS = (1, 2, 4, 8)
 MEMORY = ("dns_memory", "baseline_memory.json")
 ARTIFACTS = [f for f, _ in TIMED.values()] + [CONCURRENT[1], MEMORY[1]]
+
+#: Amendment A3: the C qp-trie arm, in a detached crate of its own.
+C_CRATE = REPO_ROOT / "crates" / "expanse-dns-bench" / "Cargo.toml"
+KNOT_DIR = REPO_ROOT / "third_party" / "knot"
+KNOT = "knot_qp"
+C_TIMED = {
+    "dns_c_get": ("baseline_c_get.json",
+                  ("expanse_ordered", "expanse_ordered_pre_encoded", "expanse_direct",
+                   "qp_trie", KNOT)),
+    "dns_c_predecessor": ("baseline_c_predecessor.json",
+                          ("expanse_ordered", "expanse_direct", "btreemap", KNOT)),
+    "dns_c_closest_encloser": ("baseline_c_closest_encloser.json",
+                               ("expanse_ordered", "expanse_direct", "qp_trie", KNOT)),
+}
+C_MEMORY = ("dns_c_memory", "baseline_c_memory.json")
+C_ARTIFACTS = [f for f, _ in C_TIMED.values()] + [C_MEMORY[1]]
+#: K0 (A3.4): the suite's own subject-over-`qp_trie` ratio, re-read in this build.
+C_CONTROL = (SUBJECT, "qp_trie")
+ALL_TIMED = {**TIMED, **C_TIMED}
+MEMORIES = (MEMORY[0], C_MEMORY[0])
 
 ESTIMATOR_RATIO = (
     "paired per round: the first-named arm's ns per operation over the second's, so a "
@@ -187,12 +218,16 @@ def merge_cells(runs: list, list_key: str, key_fields: tuple) -> list[dict]:
 
 def annotate_timed(bench: str, cells: list[dict]) -> None:
     """Per-arm medians and the paired ratios of one timed harness's cells, in place."""
-    arms = TIMED[bench][1]
+    arms = ALL_TIMED[bench][1]
     for cell in cells:
         series = {a: by_round(cell["rounds_raw"], a, "ns_per_op") for a in arms}
         cell["ns_per_op"] = {a: statistics.median(series[a].values()) for a in arms}
-        pairs = ([(SUBJECT, a) for a in arms if a not in (SUBJECT, PRE)]
-                 + list(EXTRA_PAIRS.get(bench, ())))
+        if bench in C_TIMED:
+            pairs = [(a, KNOT) for a in arms if a != KNOT]
+            pairs += [C_CONTROL] if C_CONTROL[1] in arms else []
+        else:
+            pairs = ([(SUBJECT, a) for a in arms if a not in (SUBJECT, PRE)]
+                     + list(EXTRA_PAIRS.get(bench, ())))
         cell["ratios"] = {f"{n}_over_{d}": paired(series[n], series[d], f"{bench} {n}/{d}", True)
                           for n, d in pairs}
         cell["rounds"] = len(series[SUBJECT])
@@ -217,7 +252,7 @@ def build_artifact(bench: str, runs: list, prov: dict) -> dict:
     """Merges and annotates one harness's `(payload, window)` runs into its artifact."""
     head = {k: v for k, v in runs[0][0].items()
             if k not in ("cells", "throughput", "memory", "round")}
-    if bench in TIMED:
+    if bench in ALL_TIMED:
         cells = merge_cells(runs, "cells", ("population", "order", "probe_class"))
         annotate_timed(bench, cells)
         return attach({**head, "rounds": len(runs), "cells": cells}, prov)
@@ -261,7 +296,7 @@ def parse_payload(bench: str, stdout: str) -> dict:
 
 def harness_args(bench: str, quick: bool, rnd: int) -> list[str]:
     args = (["--quick"] if quick else []) + ["--json"]
-    return args if bench == MEMORY[0] else args + ["--round", str(rnd)]
+    return args if bench in MEMORIES else args + ["--round", str(rnd)]
 
 
 def plan(quick: bool, rounds: int | None) -> list[tuple[str, int]]:
@@ -272,10 +307,83 @@ def plan(quick: bool, rounds: int | None) -> list[tuple[str, int]]:
             + [(MEMORY[0], 1)])
 
 
+def plan_c(quick: bool, rounds: int | None) -> list[tuple[str, int]]:
+    """A3's (binary, round processes), the timed ones first and the census last."""
+    n = rounds if rounds is not None else (ROUNDS_QUICK if quick else ROUNDS)
+    return [(b, n) for b in C_TIMED] + [(C_MEMORY[0], 1)]
+
+
 def artifact_name(bench: str) -> str:
-    if bench in TIMED:
-        return TIMED[bench][0]
+    if bench in ALL_TIMED:
+        return ALL_TIMED[bench][0]
+    if bench == C_MEMORY[0]:
+        return C_MEMORY[1]
     return CONCURRENT[1] if bench == CONCURRENT[0] else MEMORY[1]
+
+
+def build_c(benches: list[str]) -> dict[str, Path]:
+    """Builds A3's binaries in their detached crate; `{binary: executable}`.
+
+    The crate's build script fails when `third_party/knot` is not checked out,
+    so a missing competitor stops the run here and never yields a run without
+    the arm (AGENTS.md section 8.1).
+    """
+    cmd = ["cargo", "build", "--release", "--manifest-path", str(C_CRATE),
+           "--message-format=json-render-diagnostics"]
+    for b in benches:
+        cmd += ["--bin", b]
+    out = subprocess.run(cmd, cwd=REPO_ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+    built = {}
+    for b in benches:
+        found = bench_windowed.pick_executable(out, "bin", b)
+        if found is None:
+            sys.exit(f"`{' '.join(cmd)}` named no executable for {b!r}")
+        built[b] = found[0]
+    return built
+
+
+def c_arm_facts() -> dict:
+    """What the C arm was built from, for the artifact."""
+    def out(cmd, cwd=None):
+        res = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True)
+        if res.returncode != 0:
+            sys.exit(f"`{' '.join(cmd)}` failed:\n{res.stdout}")
+        return res.stdout.strip()
+    return {"knot_qp": {"source": "third_party/knot, src/contrib/qp-trie/trie.c, unmodified",
+                        "commit": out(["git", "rev-parse", "HEAD"], KNOT_DIR),
+                        "describe": out(["git", "describe", "--tags", "--always"], KNOT_DIR),
+                        "cflags": "-O3 -DNDEBUG -std=gnu11, no -march",
+                        "cc": out([os.environ.get("CC", "cc"), "--version"]).splitlines()[0]}}
+
+
+def run_c(prov: dict, steps: list[tuple[str, int]], built: dict[str, Path], quick: bool) -> dict:
+    """A3's binaries: one load window per process, or under `quick` one window over them all."""
+    out = {b: [] for b, _ in steps}
+    label = "quick/c-arms"
+    start = begin_cell(prov, f"cell:{label}") if quick else None
+    for bench, n in steps:
+        print(f"==> {bench} ({n} process(es){', quick' if quick else ''})", flush=True)
+        for r in range(n):
+            if not quick:
+                label = f"{bench}/round={r}"
+                start = begin_cell(prov, f"cell:{label}")
+            res = subprocess.run([str(built[bench]), *harness_args(bench, quick, r)],
+                                 cwd=REPO_ROOT, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True)
+            window = None if quick else end_cell(start)
+            if res.returncode != 0:
+                print(f"{bench} round {r} failed:\n{res.stderr}", file=sys.stderr)
+                sys.exit(1)
+            if not quick:
+                prov.setdefault("windows", []).append({"id": label, "load": window})
+            out[bench].append((parse_payload(bench, res.stdout), window))
+    if quick:
+        window = end_cell(start)
+        prov.setdefault("windows", []).append({"id": label, "load": window})
+        out = {b: [(p, window) for p, _ in ps] for b, ps in out.items()}
+    prov["load_windows"] = True
+    return out
 
 
 def run_full(prov: dict, steps: list[tuple[str, int]]) -> dict:
@@ -360,9 +468,9 @@ def add_bounds(out_dir: Path) -> None:
     path.write_text(json.dumps(art, indent=2) + "\n", encoding="utf-8")
 
 
-def judge_written(out_dir: Path) -> list[str]:
+def judge_written(out_dir: Path, artifacts: list[str]) -> list[str]:
     written = [(f, json.loads((out_dir / f).read_text(encoding="utf-8")))
-               for f in ARTIFACTS if (out_dir / f).is_file()]
+               for f in artifacts if (out_dir / f).is_file()]
     return bench_windowed.judge(SUITE, written)
 
 
@@ -374,8 +482,8 @@ def _synthetic(bench: str, rd: int) -> dict:
     """What one round process of `bench` prints: round `rd` alone."""
     head = {"benchmark": bench, "workload_id": bench, "quick": True, "round": rd,
             "min_window_ns": 20_000_000}
-    if bench in TIMED:
-        arms = TIMED[bench][1]
+    if bench in ALL_TIMED:
+        arms = ALL_TIMED[bench][1]
         rows = [{"round": rd, "arm": a, "ns_per_op": 100.0 * (k + 1) + rd * (k + 1),
                  "reps": 3, "position": k} for k, a in enumerate(arms)]
         return {**head, "cells": [{"population": 1000, "order": "sorted",
@@ -388,7 +496,8 @@ def _synthetic(bench: str, rd: int) -> dict:
                                   "ops_per_s": (1e6 + rd) * (w if a != "sync_locked" else 1)}]}
                  for a in CONCURRENT_ARMS for w in READERS]
         return {**head, "throughput": cells}
-    return {**head, "memory": [{"population": 1000, "order": "sorted", "arm": "btreemap",
+    arm = KNOT if bench == C_MEMORY[0] else "btreemap"
+    return {**head, "memory": [{"population": 1000, "order": "sorted", "arm": arm,
                                 "requested_bytes": 80000, "allocations": 1100,
                                 "bytes_per_name": 80.0}]}
 
@@ -440,6 +549,29 @@ def self_test() -> int:
     assert abs(ratio["point"] - 8.0) < 1e-9, ratio
     assert "load" in arts[MEMORY[0]], "the census carries its one window"
 
+    # A3: every arm is paired over `knot_qp`, and K0's control pair rides along
+    # where `qp_trie` is an arm. Arm k reads (100 + rd)(k + 1), so the subject
+    # (first) over `knot_qp` (fifth on get) is exactly 1/5 each round.
+    c_benches = [b for b, _ in plan_c(True, None)]
+    assert [artifact_name(b) for b in c_benches] == C_ARTIFACTS, "every A3 binary has its artifact"
+    assert not set(C_ARTIFACTS) & set(ARTIFACTS), "A3 never overwrites a suite artifact"
+    for bench in c_benches:
+        n = 1 if bench == C_MEMORY[0] else 3
+        art = build_artifact(bench, [(_synthetic(bench, rd), window) for rd in range(n)], prov)
+        got = bench_windowed.judge(SUITE, [(artifact_name(bench), art)])
+        assert got == [], f"{bench}: the binary's shape must pass the gate: {got}"
+        arts[bench] = art
+    c_cell = arts["dns_c_get"]["cells"][0]
+    assert abs(c_cell["ratios"]["expanse_ordered_over_knot_qp"]["point"] - 1 / 5) < 1e-12
+    assert set(c_cell["ratios"]) == {
+        "expanse_ordered_over_knot_qp", "expanse_ordered_pre_encoded_over_knot_qp",
+        "expanse_direct_over_knot_qp", "qp_trie_over_knot_qp",
+        "expanse_ordered_over_qp_trie"}, c_cell["ratios"].keys()
+    pred = arts["dns_c_predecessor"]["cells"][0]["ratios"]
+    assert set(pred) == {"expanse_ordered_over_knot_qp", "expanse_direct_over_knot_qp",
+                         "btreemap_over_knot_qp"}, pred.keys()
+    assert arts[C_MEMORY[0]]["memory"][0]["arm"] == KNOT and "load" in arts[C_MEMORY[0]]
+
     # Fewer than three rounds carry no interval and say why.
     short = interval([1.0, 2.0], True)
     assert short["ci_lower"] is None and "why_no_interval" in short, short
@@ -479,6 +611,8 @@ def self_test() -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    ap.add_argument("--c-arms", action="store_true",
+                    help="run amendment A3's C qp-trie binaries instead of the suite's harnesses")
     ap.add_argument("--quick", action="store_true", help="smoke run into results/quick/ (gitignored)")
     ap.add_argument("--rounds", type=int, help="round processes per timed harness")
     ap.add_argument("--host-desc", default="", help="anonymized host description (never a hostname)")
@@ -491,7 +625,9 @@ def main() -> None:
         sys.exit("--rounds takes a positive integer")
     quick = args.quick
     out_dir = RESULTS_DIR / "quick" if quick else RESULTS_DIR
-    steps = plan(quick, args.rounds)
+    c_arms = args.c_arms
+    steps = plan_c(quick, args.rounds) if c_arms else plan(quick, args.rounds)
+    artifacts = C_ARTIFACTS if c_arms else ARTIFACTS
 
     pin = os.environ.get("EXPANSE_BENCH_PIN_APPLIED", "unset")
     prov = {
@@ -509,20 +645,27 @@ def main() -> None:
     }
     # Build every harness before the first snapshot, so compilation is not
     # running beside, or immediately before, a timed process.
-    for bench, _ in steps:
-        bench_windowed.build("expanse-trie", "bench", bench)
-    add_load(prov, "start")
-    runs = run_quick(prov, steps) if quick else run_full(prov, steps)
+    if c_arms:
+        built = build_c([b for b, _ in steps])
+        prov["c_arms"] = c_arm_facts()
+        add_load(prov, "start")
+        runs = run_c(prov, steps, built, quick)
+    else:
+        for bench, _ in steps:
+            bench_windowed.build("expanse-trie", "bench", bench)
+        add_load(prov, "start")
+        runs = run_quick(prov, steps) if quick else run_full(prov, steps)
     add_load(prov, "end")
     write_all(runs, prov, out_dir)
-    # Python CPU, so only after the last timed process and the closing snapshot.
-    add_bounds(out_dir)
+    if not c_arms:
+        # Python CPU, so only after the last timed process and the closing snapshot.
+        add_bounds(out_dir)
     # Each artifact was stamped before the bounds step; re-stamp so the
-    # provenance block is the same object in all five.
-    rewrite((out_dir / f for f in ARTIFACTS), prov)
+    # provenance block is the same object in every artifact of the run.
+    rewrite((out_dir / f for f in artifacts), prov)
 
-    findings = judge_written(out_dir)
-    print(f"==> check_bench_provenance: {len(ARTIFACTS)} artifact(s), {len(findings)} finding(s)")
+    findings = judge_written(out_dir, artifacts)
+    print(f"==> check_bench_provenance: {len(artifacts)} artifact(s), {len(findings)} finding(s)")
     if findings and platform.system() != "Linux":
         # Off Linux there is no /proc, so no load window can be measured and
         # the gate's findings say exactly that. A run there is a smoke run.
