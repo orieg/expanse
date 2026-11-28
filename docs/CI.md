@@ -510,16 +510,16 @@ role account, not a person. With a root-owned `$HOME` the file never exists.
 
 **Toolchain parity.** The toolchain is part of the instrument: Callgrind counts
 are exact for a given compiler, valgrind and binary, and a stock-libjudy
-comparison is a comparison against one particular `.so`. The account's install
-therefore reproduces the versions the published figures were measured with —
-never "latest":
+comparison is a comparison against one particular `.so`. The install is
+therefore pinned — never "latest" — and the stock library and valgrind are the
+ones the hosted Callgrind jobs use:
 
 | Component | Installed as | Must match |
 |---|---|---|
 | Rust | `RUSTUP_HOME=/opt/expanse-toolchain/rustup`, installed by root with `--no-modify-path`, each toolchain by explicit version or dated nightly, with the components the suites use (the `wasm` suite's `rust-src`) | `rustc -Vv` of every toolchain the previous account had |
 | `iai-callgrind-runner` | `cargo install --locked --version <v> --root /opt/expanse-toolchain` | the `iai-callgrind` version in `Cargo.lock` |
 | valgrind | a root-owned build under `/opt/expanse-toolchain`, from the release and checksum `.github/actions/valgrind` pins for the hosted Callgrind jobs | `valgrind --version`, at or above the 3.24.0 floor `bench_baremetal.yml` enforces |
-| stock libjudy | the distribution package, or a root-owned build registered in `/etc/ld.so.conf.d/` rather than through `LD_LIBRARY_PATH` | `sha256sum` of the `.so` that `dlopen("libJudy.so.1")` resolved |
+| stock libjudy | the `.so` of Ubuntu 24.04's `libjudydebian1` 1.0.5-5.1build1, the package `instruction-counts` installs, extracted from the archive's `.deb` at pinned hashes | `sha256sum` of the `.so` that `dlopen("libJudy.so.1")` resolved; `scripts/stock_libjudy.py` checks it before every `vs_stock`, `vs_libjudy`, `all` and `extended` run and refuses any other |
 | `perf` | the kernel's tools package, no file capabilities | `perf version` |
 | Python | system `python3` and its `venv` module; packages go into the per-run venv the workflow builds | `python3 -V` |
 

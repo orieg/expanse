@@ -525,6 +525,9 @@ jobs:
           # The self-hosted runners' isolation tripwire: warning vs fatal by
           # EXPANSE_TOOLCHAIN, and $HOME redacted from the public log.
           bash scripts/bench_host/runner_check.sh --self-test
+          # The stock library every vs-stock ratio divides by: the pin parses,
+          # and a library with any other hash is refused.
+          python3 scripts/stock_libjudy.py --self-test
           shellcheck -x scripts/bench_host/*.sh
           # warmup_ramp.py likewise needs the reference host's PMUs to measure;
           # its perf-CSV and criterion parsers and its window summary are not.
