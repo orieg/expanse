@@ -970,6 +970,14 @@
       "suite": "dns_names"
     },
     {
+      "name": "dns_names_c_bind",
+      "available": true,
+      "kind": "wallclock",
+      "runner": "builtin",
+      "summary": "The DNS-shaped key suite's BIND 9 qp-trie arm (METHODOLOGY amendment A4) through `docs/benchmarks/dns_names/scripts/run_all.py --c-arms --bind`: the `dns_names_c` binaries built with the `bind` feature, after `scripts/fetch_bind.sh` downloads a pinned BIND release and the -dev packages its build needs and builds libisc and libdns under the crate's target directory (nothing is installed); adds `bind_qp`, its pre-keyed lookup and BIND's one-call closest-ancestor lookup; writes `results/baseline_c_bind_*.json`.",
+      "suite": "dns_names"
+    },
+    {
       "name": "hashbrown_comparison",
       "available": true,
       "kind": "wallclock",

@@ -12,6 +12,9 @@
 #[path = "../../expanse/benches/dns_common/mod.rs"]
 pub mod dns_common;
 
+#[cfg(feature = "bind")]
+pub mod bind;
+
 use std::os::raw::{c_int, c_void};
 
 const _: () = assert!(
@@ -20,10 +23,19 @@ const _: () = assert!(
 );
 
 /// The twins named in every payload of this crate's harnesses.
+#[cfg(not(feature = "bind"))]
 pub const TWINS: [&str; 3] = [
     "std BTreeMap",
     "qp-trie 0.8.2",
     "Knot DNS 3.6.2 qp-trie (a6dada04)",
+];
+/// The twins named in every payload of this crate's harnesses.
+#[cfg(feature = "bind")]
+pub const TWINS: [&str; 4] = [
+    "std BTreeMap",
+    "qp-trie 0.8.2",
+    "Knot DNS 3.6.2 qp-trie (a6dada04)",
+    "BIND 9.20.31 qp-trie (libdns)",
 ];
 
 /// Knot's `KNOT_ENOENT`: `-ENOENT`, which is 2 on Linux and macOS.
@@ -152,6 +164,39 @@ fn key_len(key: &[u8]) -> u32 {
     u32::try_from(key.len()).expect("key length fits Knot's u32")
 }
 
+/// The wire form of the name a `key_nul` key encodes: each label behind its
+/// length octet, leftmost label first, closed by the root label. `key` may be
+/// a whole key or a prefix that ends on a label boundary.
+///
+/// Panics on a label longer than 63 octets or a name longer than 255, which
+/// the wire form cannot hold.
+pub fn wire_from_key_nul(key: &[u8]) -> Vec<u8> {
+    let mut labels: Vec<Vec<u8>> = Vec::new();
+    let mut label = Vec::new();
+    let mut bytes = key.iter();
+    while let Some(&b) = bytes.next() {
+        match b {
+            0 => labels.push(std::mem::take(&mut label)),
+            1 => match bytes.next() {
+                Some(1) => label.push(0),
+                Some(2) => label.push(1),
+                other => panic!("bad key_nul escape: {other:?}"),
+            },
+            b => label.push(b),
+        }
+    }
+    assert!(label.is_empty(), "key_nul does not end on a label boundary");
+    let mut wire = Vec::with_capacity(key.len() + 1);
+    for l in labels.iter().rev() {
+        assert!(!l.is_empty() && l.len() <= 63, "label length {}", l.len());
+        wire.push(l.len() as u8);
+        wire.extend_from_slice(l);
+    }
+    wire.push(0);
+    assert!(wire.len() <= 255, "name of {} wire octets", wire.len());
+    wire
+}
+
 /// Requested bytes of the allocations a counted trie holds live.
 pub fn counted_bytes() -> usize {
     // SAFETY: reads a process-global counter; no preconditions.
@@ -212,6 +257,20 @@ mod tests {
             }
         }
         assert!(answered > 0);
+    }
+
+    #[test]
+    fn wire_form_reverses_the_labels() {
+        // "www.example.com": key_nul is com\0example\0www\0.
+        let key = dns_common::key_nul(&[b"www".to_vec(), b"example".to_vec(), b"com".to_vec()]);
+        assert_eq!(key, b"com\0example\0www\0");
+        assert_eq!(wire_from_key_nul(&key), b"\x03www\x07example\x03com\0");
+        // A prefix on a label boundary is the parent name.
+        assert_eq!(wire_from_key_nul(&key[..12]), b"\x07example\x03com\0");
+        // Escaped octets come back.
+        let odd = dns_common::key_nul(&[vec![0, 1, b'a'], b"com".to_vec()]);
+        assert_eq!(wire_from_key_nul(&odd), b"\x03\x00\x01a\x03com\0");
+        assert_eq!(wire_from_key_nul(b""), b"\0");
     }
 
     #[test]

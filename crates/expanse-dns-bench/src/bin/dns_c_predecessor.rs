@@ -8,6 +8,13 @@
 //! `knot_qp` arm reads the key from the harness's own table of names through
 //! the index it stored as the value.
 //!
+//! Built with the crate's `bind` feature (amendment A4) the binary also times
+//! BIND 9's qp-trie: `bind_qp` calls `dns_qp_lookup` with an iterator and
+//! reads the leaf the iterator rests on, the key again through the index. A
+//! probe below the smallest name has no predecessor; BIND's iterator then
+//! rests on another leaf, whose value the arm folds where the other arms fold
+//! nothing. Those probes are counted per cell (`no_predecessor`).
+//!
 //! One process times one round (`--round K`): every arm once, arm order
 //! rotated by `K`. The suite runner starts one process per round.
 //!
@@ -24,10 +31,12 @@
 //! | `miss_gen_method` | `miss_new_sld`: the continuation of the population's generator stream. `miss_under_sld`: a generator-rule label in front of a uniformly drawn present two-label name, rejected on membership |
 //! | `value_dereference` | `black_box` of value + returned key length + the key's last byte |
 //! | `measured_region` | Probe passes only; generation, encoding, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order and probe order; `u64` payload on every arm. The arms differ in how the key reaches the sink, which is what the row measures: the Expanse arms rebuild it into a 512-byte stack buffer, `btreemap` returns a borrowed key, and `knot_qp` returns the value alone, the key being read from the harness's table of names through it; `knot_qp` is reached through one C call per lookup with no cross-language inlining |
+//! | `arm_symmetry` | Identical names, values, build order and probe order; `u64` payload on every arm. The arms differ in how the key reaches the sink, which is what the row measures: the Expanse arms rebuild it into a 512-byte stack buffer, `btreemap` returns a borrowed key, and `knot_qp` returns the value alone, the key being read from the harness's table of names through it; `knot_qp` is reached through one C call per lookup with no cross-language inlining; with the `bind` feature, `bind_qp` returns the index alone through two calls per lookup and its key is read the same way, and on the `no_predecessor` probes it folds a leaf where the other arms fold nothing |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region, every arm's answer checked against `BTreeMap`'s before timing. |
 
+#[cfg(feature = "bind")]
+use expanse_dns_bench::bind::{BindNames, build_bind, population_wires};
 use expanse_dns_bench::dns_common::{
     Arm, ORDERS, World, assert_nul_free, build_btree, build_direct, build_ordered, cli,
     emit_with_twins, key_direct, key_nul, nul_free, time_round,
@@ -108,11 +117,26 @@ fn knot_pred(t: &KnotTrie, names: &[Vec<u8>], k: &[u8]) -> u64 {
     }
 }
 
+/// One timed pass of an arm that answers a probe by its position.
+#[cfg(feature = "bind")]
+#[inline(never)]
+fn pass_idx<F: Fn(usize) -> u64>(n: usize, reps: usize, pred: F) -> Duration {
+    let start = Instant::now();
+    for _ in 0..reps {
+        for i in 0..n {
+            black_box(pred(black_box(i)));
+        }
+    }
+    start.elapsed()
+}
+
 fn main() {
     let cli = cli();
     let mut cells = Vec::new();
     for &n in &cli.pops {
         let w = World::new(n);
+        #[cfg(feature = "bind")]
+        let wires = population_wires(&w);
         for order in ORDERS {
             let build = w.build_order(order);
             let mut ordered = None;
@@ -129,6 +153,8 @@ fn main() {
             }
             let (ordered, direct) = (ordered.expect("built"), direct.expect("built"));
             let (btree, knot) = (btree.expect("built"), knot.expect("built"));
+            #[cfg(feature = "bind")]
+            let bind = build_bind(&w, &wires, &build);
 
             for (class, misses) in [
                 ("miss_new_sld", &w.new_sld),
@@ -173,9 +199,28 @@ fn main() {
                     answered += usize::from(want.is_some());
                 }
 
+                #[cfg(feature = "bind")]
+                let bnames = BindNames::from_keys_nul(&probes);
+                #[cfg(feature = "bind")]
+                for (i, k) in probes.iter().enumerate() {
+                    let want = btree
+                        .range::<[u8], _>((Bound::Unbounded, Bound::Included(k.as_slice())))
+                        .next_back();
+                    // Where no predecessor exists BIND's iterator rests on
+                    // another leaf; that answer is counted, not checked.
+                    if let Some((_, v)) = want {
+                        assert_eq!(
+                            bind.predecessor(bnames.get(i)),
+                            Some(*v),
+                            "{class}: bind_qp disagrees with btreemap"
+                        );
+                    }
+                }
+
                 let mut buf_o = [0u8; BUF];
                 let mut buf_d = [0u8; BUF];
-                let arms = vec![
+                #[allow(unused_mut)]
+                let mut arms = vec![
                     Arm {
                         name: "expanse_ordered",
                         pass: Box::new(|r| {
@@ -199,16 +244,34 @@ fn main() {
                         }),
                     },
                 ];
+                #[cfg(feature = "bind")]
+                arms.push(Arm {
+                    name: "bind_qp",
+                    pass: Box::new(|r| {
+                        pass_idx(probes.len(), r, |i| match bind.predecessor(bnames.get(i)) {
+                            Some(v) => fold(v, &w.keys_nul[v as usize]),
+                            None => 0,
+                        })
+                    }),
+                });
                 let rows = time_round(arms, probes.len(), cli.round);
-                cells.push(json!({
+                #[allow(unused_mut)]
+                let mut cell = json!({
                     "population": n,
                     "order": order,
                     "probe_class": class,
                     "probes": probes.len(),
                     "answered": answered,
                     "rounds_raw": rows,
-                }));
+                });
+                #[cfg(feature = "bind")]
+                cell.as_object_mut()
+                    .expect("cell object")
+                    .insert("no_predecessor".into(), json!(probes.len() - answered));
+                cells.push(cell);
             }
+            #[cfg(feature = "bind")]
+            drop(bind);
             drop((ordered, direct, btree, knot));
         }
     }

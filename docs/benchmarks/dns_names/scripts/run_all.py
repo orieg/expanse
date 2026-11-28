@@ -33,6 +33,13 @@ Knot DNS's qp-trie from the `third_party/knot` submodule), and nothing else:
 
 Their paired ratios are each arm over `knot_qp`.
 
+`--c-arms --bind` runs the same four binaries built with the crate's `bind`
+feature (amendment A4), which adds BIND 9's qp-trie. It first runs
+`fetch_bind.sh`, which downloads a pinned BIND release and the -dev packages
+its build needs and builds libisc and libdns under the crate's target
+directory; nothing is installed. The artifacts are
+`results/baseline_c_bind_*.json`, with every arm also paired over `bind_qp`.
+
 `--quick` writes to the gitignored results/quick/ and never touches a
 committed artifact (section 8.5). Its processes are too short for a load
 window each, so one window spans them all.
@@ -42,7 +49,7 @@ and a finding fails the run. Two entry points hold the host-wide benchmark
 lock and the core pin before calling this file: the bare-metal workflow and
 ../run.sh. Running this file directly skips both.
 
-  run_all.py [--c-arms] [--quick] [--rounds N] [--host-desc D] [--run-id URL]
+  run_all.py [--c-arms [--bind]] [--quick] [--rounds N] [--host-desc D] [--run-id URL]
   run_all.py --self-test
 """
 
@@ -126,8 +133,29 @@ C_MEMORY = ("dns_c_memory", "baseline_c_memory.json")
 C_ARTIFACTS = [f for f, _ in C_TIMED.values()] + [C_MEMORY[1]]
 #: K0 (A3.4): the suite's own subject-over-`qp_trie` ratio, re-read in this build.
 C_CONTROL = (SUBJECT, "qp_trie")
+#: Amendment A4: the same binaries with the `bind` feature, and their arms.
+BIND = "bind_qp"
+BIND_FETCH = BASE_DIR / "scripts" / "fetch_bind.sh"
+BIND_DIR = C_CRATE.parent / "target" / "bind"
+BIND_ARMS = {
+    "dns_c_get": (BIND, "bind_qp_keyed"),
+    "dns_c_predecessor": (BIND,),
+    "dns_c_closest_encloser": (BIND, "bind_qp_lookup"),
+}
+#: Pairs beside every non-BIND arm over `bind_qp`: the arms that skip a
+#: conversion against each other, and each arm against the one-call lookup.
+BIND_EXTRA_PAIRS = {
+    "dns_c_get": ((PRE, "bind_qp_keyed"), ("expanse_direct", "bind_qp_keyed")),
+    "dns_c_closest_encloser": tuple(
+        (a, "bind_qp_lookup") for a in ("expanse_ordered", "expanse_direct", "qp_trie", KNOT)),
+}
+C_BIND_ARTIFACTS = [f.replace("baseline_c_", "baseline_c_bind_") for f in C_ARTIFACTS]
 ALL_TIMED = {**TIMED, **C_TIMED}
 MEMORIES = (MEMORY[0], C_MEMORY[0])
+
+
+def timed_arms(bench: str, bind: bool) -> tuple:
+    return ALL_TIMED[bench][1] + (BIND_ARMS[bench] if bind else ())
 
 ESTIMATOR_RATIO = (
     "paired per round: the first-named arm's ns per operation over the second's, so a "
@@ -216,15 +244,18 @@ def merge_cells(runs: list, list_key: str, key_fields: tuple) -> list[dict]:
     return cells
 
 
-def annotate_timed(bench: str, cells: list[dict]) -> None:
+def annotate_timed(bench: str, cells: list[dict], bind: bool = False) -> None:
     """Per-arm medians and the paired ratios of one timed harness's cells, in place."""
-    arms = ALL_TIMED[bench][1]
+    arms = timed_arms(bench, bind)
     for cell in cells:
         series = {a: by_round(cell["rounds_raw"], a, "ns_per_op") for a in arms}
         cell["ns_per_op"] = {a: statistics.median(series[a].values()) for a in arms}
         if bench in C_TIMED:
             pairs = [(a, KNOT) for a in arms if a != KNOT]
             pairs += [C_CONTROL] if C_CONTROL[1] in arms else []
+            if bind:
+                pairs += [(a, BIND) for a in arms if not a.startswith("bind_")]
+                pairs += list(BIND_EXTRA_PAIRS.get(bench, ()))
         else:
             pairs = ([(SUBJECT, a) for a in arms if a not in (SUBJECT, PRE)]
                      + list(EXTRA_PAIRS.get(bench, ())))
@@ -248,13 +279,13 @@ def annotate_concurrent(cells: list[dict]) -> dict:
             for w in sorted({c["readers"] for c in cells})}
 
 
-def build_artifact(bench: str, runs: list, prov: dict) -> dict:
+def build_artifact(bench: str, runs: list, prov: dict, bind: bool = False) -> dict:
     """Merges and annotates one harness's `(payload, window)` runs into its artifact."""
     head = {k: v for k, v in runs[0][0].items()
             if k not in ("cells", "throughput", "memory", "round")}
     if bench in ALL_TIMED:
         cells = merge_cells(runs, "cells", ("population", "order", "probe_class"))
-        annotate_timed(bench, cells)
+        annotate_timed(bench, cells, bind)
         return attach({**head, "rounds": len(runs), "cells": cells}, prov)
     if bench == CONCURRENT[0]:
         cells = merge_cells(runs, "throughput", ("arm", "readers"))
@@ -313,7 +344,9 @@ def plan_c(quick: bool, rounds: int | None) -> list[tuple[str, int]]:
     return [(b, n) for b in C_TIMED] + [(C_MEMORY[0], 1)]
 
 
-def artifact_name(bench: str) -> str:
+def artifact_name(bench: str, bind: bool = False) -> str:
+    if bind:
+        return artifact_name(bench).replace("baseline_c_", "baseline_c_bind_")
     if bench in ALL_TIMED:
         return ALL_TIMED[bench][0]
     if bench == C_MEMORY[0]:
@@ -321,7 +354,29 @@ def artifact_name(bench: str) -> str:
     return CONCURRENT[1] if bench == CONCURRENT[0] else MEMORY[1]
 
 
-def build_c(benches: list[str]) -> dict[str, Path]:
+def fetch_bind() -> dict:
+    """Builds BIND's libisc and libdns under the crate's target directory (A4.1).
+
+    Returns the facts the artifact records. Fatal on any failure: the script
+    names what failed, and a `--bind` run without BIND must not exist.
+    """
+    print(f"==> fetch_bind.sh into {BIND_DIR.relative_to(REPO_ROOT)}", flush=True)
+    env = dict(os.environ)
+    env.setdefault("FETCH_BIND_JOBS", "8")
+    res = subprocess.run(["bash", str(BIND_FETCH), str(BIND_DIR)], env=env)
+    if res.returncode != 0:
+        sys.exit("fetch_bind.sh failed; no benchmark was run")
+    facts = dict(line.split("=", 1) for line in
+                 (BIND_DIR / "bind.env").read_text(encoding="utf-8").splitlines() if "=" in line)
+    # Paths stay out of the artifact: only what identifies the build.
+    cflags = " ".join(t for t in facts["BIND_CFLAGS"].split() if not t.startswith("-I"))
+    return {"source": "BIND release tarball, lib/dns/qp.c through libdns, unmodified",
+            "version": facts["BIND_VERSION"], "tarball_sha256": facts["BIND_SHA256"],
+            "recipe_sha256": facts["BIND_RECIPE"], "cflags": cflags,
+            "checks": "REQUIRE / INSIST on", "variant": "dns_qp_t, compacted after the load"}
+
+
+def build_c(benches: list[str], bind: bool = False) -> dict[str, Path]:
     """Builds A3's binaries in their detached crate; `{binary: executable}`.
 
     The crate's build script fails when `third_party/knot` is not checked out,
@@ -330,9 +385,14 @@ def build_c(benches: list[str]) -> dict[str, Path]:
     """
     cmd = ["cargo", "build", "--release", "--manifest-path", str(C_CRATE),
            "--message-format=json-render-diagnostics"]
+    env = dict(os.environ)
+    if bind:
+        cmd += ["--features", "bind"]
+        env["EXPANSE_BIND_ENV"] = str(BIND_DIR / "bind.env")
     for b in benches:
         cmd += ["--bin", b]
-    out = subprocess.run(cmd, cwd=REPO_ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+    out = subprocess.run(cmd, cwd=REPO_ROOT, check=True, stdout=subprocess.PIPE, text=True,
+                         env=env).stdout
     built = {}
     for b in benches:
         found = bench_windowed.pick_executable(out, "bin", b)
@@ -449,12 +509,12 @@ def summarize(bench: str, art: dict) -> None:
               f"{r['bytes_per_name']:8.2f} B/name requested")
 
 
-def write_all(runs: dict, prov: dict, out_dir: Path) -> None:
+def write_all(runs: dict, prov: dict, out_dir: Path, bind: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for bench, pairs in runs.items():
-        art = build_artifact(bench, pairs, prov)
+        art = build_artifact(bench, pairs, prov, bind)
         summarize(bench, art)
-        path = out_dir / artifact_name(bench)
+        path = out_dir / artifact_name(bench, bind)
         path.write_text(json.dumps(art, indent=2) + "\n", encoding="utf-8")
         print(f"    wrote {path}")
 
@@ -478,12 +538,12 @@ def judge_written(out_dir: Path, artifacts: list[str]) -> list[str]:
 # self-test
 # --------------------------------------------------------------------------
 
-def _synthetic(bench: str, rd: int) -> dict:
+def _synthetic(bench: str, rd: int, bind: bool = False) -> dict:
     """What one round process of `bench` prints: round `rd` alone."""
     head = {"benchmark": bench, "workload_id": bench, "quick": True, "round": rd,
             "min_window_ns": 20_000_000}
     if bench in ALL_TIMED:
-        arms = ALL_TIMED[bench][1]
+        arms = timed_arms(bench, bind)
         rows = [{"round": rd, "arm": a, "ns_per_op": 100.0 * (k + 1) + rd * (k + 1),
                  "reps": 3, "position": k} for k, a in enumerate(arms)]
         return {**head, "cells": [{"population": 1000, "order": "sorted",
@@ -572,6 +632,30 @@ def self_test() -> int:
                          "btreemap_over_knot_qp"}, pred.keys()
     assert arts[C_MEMORY[0]]["memory"][0]["arm"] == KNOT and "load" in arts[C_MEMORY[0]]
 
+    # A4: the `bind` build adds arms and pairs every non-BIND arm over
+    # `bind_qp`; its artifacts have names of their own.
+    assert not set(C_BIND_ARTIFACTS) & set(C_ARTIFACTS + ARTIFACTS)
+    assert [artifact_name(b, True) for b in c_benches] == C_BIND_ARTIFACTS
+    for bench in c_benches:
+        n = 1 if bench == C_MEMORY[0] else 3
+        art = build_artifact(bench, [(_synthetic(bench, rd, True), window) for rd in range(n)],
+                             prov, True)
+        got = bench_windowed.judge(SUITE, [(artifact_name(bench, True), art)])
+        assert got == [], f"{bench} --bind: the binary's shape must pass the gate: {got}"
+        arts[bench + "+bind"] = art
+    b_get = arts["dns_c_get+bind"]["cells"][0]["ratios"]
+    # Subject (first arm) over bind_qp (sixth): exactly 1/6 each round.
+    assert abs(b_get["expanse_ordered_over_bind_qp"]["point"] - 1 / 6) < 1e-12, b_get
+    assert {"knot_qp_over_bind_qp", "expanse_ordered_pre_encoded_over_bind_qp_keyed",
+            "expanse_direct_over_bind_qp_keyed", "expanse_ordered_over_knot_qp",
+            "expanse_ordered_over_qp_trie"} <= set(b_get), b_get.keys()
+    # The two servers' tries against each other ride along, BIND's over Knot's.
+    assert "bind_qp_over_knot_qp" in b_get and "bind_qp_over_bind_qp" not in b_get, b_get.keys()
+    b_enc = arts["dns_c_closest_encloser+bind"]["cells"][0]["ratios"]
+    assert {"expanse_ordered_over_bind_qp_lookup", "knot_qp_over_bind_qp_lookup",
+            "expanse_ordered_over_bind_qp"} <= set(b_enc), b_enc.keys()
+    assert "expanse_ordered_over_bind_qp" in arts["dns_c_predecessor+bind"]["cells"][0]["ratios"]
+
     # Fewer than three rounds carry no interval and say why.
     short = interval([1.0, 2.0], True)
     assert short["ci_lower"] is None and "why_no_interval" in short, short
@@ -613,6 +697,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     ap.add_argument("--c-arms", action="store_true",
                     help="run amendment A3's C qp-trie binaries instead of the suite's harnesses")
+    ap.add_argument("--bind", action="store_true",
+                    help="with --c-arms: add BIND 9's qp-trie (A4); fetches and builds BIND first")
     ap.add_argument("--quick", action="store_true", help="smoke run into results/quick/ (gitignored)")
     ap.add_argument("--rounds", type=int, help="round processes per timed harness")
     ap.add_argument("--host-desc", default="", help="anonymized host description (never a hostname)")
@@ -625,9 +711,11 @@ def main() -> None:
         sys.exit("--rounds takes a positive integer")
     quick = args.quick
     out_dir = RESULTS_DIR / "quick" if quick else RESULTS_DIR
-    c_arms = args.c_arms
+    c_arms, bind = args.c_arms, args.bind
+    if bind and not c_arms:
+        sys.exit("--bind is a mode of --c-arms")
     steps = plan_c(quick, args.rounds) if c_arms else plan(quick, args.rounds)
-    artifacts = C_ARTIFACTS if c_arms else ARTIFACTS
+    artifacts = C_BIND_ARTIFACTS if bind else C_ARTIFACTS if c_arms else ARTIFACTS
 
     pin = os.environ.get("EXPANSE_BENCH_PIN_APPLIED", "unset")
     prov = {
@@ -646,8 +734,11 @@ def main() -> None:
     # Build every harness before the first snapshot, so compilation is not
     # running beside, or immediately before, a timed process.
     if c_arms:
-        built = build_c([b for b, _ in steps])
+        bind_facts = fetch_bind() if bind else None
+        built = build_c([b for b, _ in steps], bind)
         prov["c_arms"] = c_arm_facts()
+        if bind:
+            prov["c_arms"][BIND] = bind_facts
         add_load(prov, "start")
         runs = run_c(prov, steps, built, quick)
     else:
@@ -656,7 +747,7 @@ def main() -> None:
         add_load(prov, "start")
         runs = run_quick(prov, steps) if quick else run_full(prov, steps)
     add_load(prov, "end")
-    write_all(runs, prov, out_dir)
+    write_all(runs, prov, out_dir, bind)
     if not c_arms:
         # Python CPU, so only after the last timed process and the closing snapshot.
         add_bounds(out_dir)

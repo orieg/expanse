@@ -9,6 +9,13 @@
 //! same quantity. The context's counters must be zero before the build and
 //! zero again after `trie_free`, or the run fails.
 //!
+//! Built with the crate's `bind` feature (amendment A4) the census adds
+//! `bind_qp`: BIND 9's trie holds no key bytes, so the arm is charged what
+//! its memory context holds after the load and the compaction, which is the
+//! trie's chunks and metadata and one name record per leaf, as the sizes
+//! requested of the context. The context must hold nothing once the trie
+//! and the records are freed, or the run fails.
+//!
 //! Nothing is timed. The counts are exact and identical on every run.
 //!
 //! # Workload shape
@@ -24,10 +31,12 @@
 //! | `miss_gen_method` | n/a (no lookup) |
 //! | `value_dereference` | n/a; every key is read back once after the census, outside it |
 //! | `measured_region` | Nothing is timed. The byte window opens on an empty structure and closes when the last insert returns; names, keys and the build order exist before it opens and are not counted |
-//! | `arm_symmetry` | Identical names, values and build order; `u64` payload on every arm. Each arm is charged the keys it stores: `BTreeMap` and `qp-trie` own one `Vec<u8>` per key, cloned at its exact length; `knot_qp` copies each key itself; the Expanse arms store key bytes in their nodes. Requested bytes on every arm: `Layout::size` for the Rust arms, the `len` Knot passes its allocator for `knot_qp`; the 16-byte size header the counting context puts in front of each Knot block is not counted |
+//! | `arm_symmetry` | Identical names, values and build order; `u64` payload on every arm. Each arm is charged the keys it stores: `BTreeMap` and `qp-trie` own one `Vec<u8>` per key, cloned at its exact length; `knot_qp` copies each key itself; the Expanse arms store key bytes in their nodes. Requested bytes on every arm: `Layout::size` for the Rust arms, the `len` Knot passes its allocator for `knot_qp`; the 16-byte size header the counting context puts in front of each Knot block is not counted; with the `bind` feature, `bind_qp` is charged `isc_mem_inuse` of its own context, which holds the trie and the per-leaf name records it needs in place of key bytes |
 //! | `statistics` | Exact byte and allocation counts, one per cell, no interval |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: requested bytes of the build alone, per arm, in both orders; the Knot counters are checked to return to zero. |
 
+#[cfg(feature = "bind")]
+use expanse_dns_bench::bind::{BindTrie, fill_bind, population_wires};
 use expanse_dns_bench::dns_common::{ORDERS, QpTrie, World, cli, emit_with_twins, nul_free};
 use expanse_dns_bench::{KnotTrie, TWINS, counted_allocs, counted_bytes, fill_knot};
 use expanse_trie::ExpanseOrderedBytesMap;
@@ -104,6 +113,8 @@ fn main() {
     for &n in &cli.pops {
         let w = World::new(n);
         let stored: usize = w.keys_nul.iter().map(Vec::len).sum();
+        #[cfg(feature = "bind")]
+        let wires = population_wires(&w);
         for order in ORDERS {
             let build = w.build_order(order);
             let first = rows.len();
@@ -175,6 +186,29 @@ fn main() {
                 (0, 0),
                 "knot_qp: bytes outstanding after trie_free"
             );
+
+            #[cfg(feature = "bind")]
+            {
+                let mut t = BindTrie::new();
+                let empty = t.inuse();
+                fill_bind(&mut t, &w, &wires, &build);
+                let bytes = t.inuse();
+                let wire_bytes: usize = wires.iter().map(Vec::len).sum();
+                assert!(
+                    bytes > wire_bytes,
+                    "bind_qp: fewer bytes than its name records"
+                );
+                let mut r = row(n, order, "bind_qp", bytes, n + t.chunks());
+                let o = r.as_object_mut().expect("row object");
+                // `allocations` is the name records plus the trie's chunks;
+                // the context's own bookkeeping allocations are not in it.
+                o.insert("trie_bytes".into(), json!(t.trie_bytes()));
+                o.insert("chunks".into(), json!(t.chunks()));
+                o.insert("empty_context_bytes".into(), json!(empty));
+                o.insert("wire_name_bytes".into(), json!(wire_bytes));
+                rows.push(r);
+                assert_eq!(t.free(), 0, "bind_qp: bytes outstanding after the free");
+            }
 
             for r in &mut rows[first..] {
                 r.as_object_mut()

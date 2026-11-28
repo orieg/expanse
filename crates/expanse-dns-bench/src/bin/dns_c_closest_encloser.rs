@@ -7,6 +7,12 @@
 //! labels below a present two-label name, k uniform in 1..=3, so it costs
 //! k + 1 lookups and only the last one hits.
 //!
+//! Built with the crate's `bind` feature (amendment A4) the binary also times
+//! BIND 9's qp-trie twice: `bind_qp` runs the same loop with one
+//! `dns_qp_getname` per label, and `bind_qp_lookup` makes one `dns_qp_lookup`
+//! on the full name, which returns the closest ancestor itself. The second is
+//! the one arm that does not run the loop.
+//!
 //! One process times one round (`--round K`): every arm once, arm order
 //! rotated by `K`. The suite runner starts one process per round.
 //!
@@ -23,10 +29,12 @@
 //! | `miss_gen_method` | Generator-rule labels in front of a uniformly drawn present two-label name; the name one label below the present one is rejected on membership, and deeper names cannot be present (the population holds no name of four labels) |
 //! | `value_dereference` | `black_box` of the encloser's value |
 //! | `measured_region` | Probe passes only; generation, encoding, cut offsets, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order, probe order and loop on every arm; `u64` payload on all four; `knot_qp` is reached through one C call per lookup with no cross-language inlining, and its wildcard-aware lookup is not used; `expanse_direct` reads the NUL-free key form, validated once outside the window |
+//! | `arm_symmetry` | Identical names, values, build order, probe order and loop on every arm; `u64` payload on all four; `knot_qp` is reached through one C call per lookup with no cross-language inlining, and its wildcard-aware lookup is not used; `expanse_direct` reads the NUL-free key form, validated once outside the window; with the `bind` feature, `bind_qp` runs the loop over `dns_name_t`s prepared for every cut and `bind_qp_lookup` replaces the loop by BIND's single closest-ancestor call, both through two calls per lookup |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region; every arm's encloser and lookup count checked before timing. |
 
+#[cfg(feature = "bind")]
+use expanse_dns_bench::bind::{BindNames, build_bind, population_wires};
 use expanse_dns_bench::dns_common::{
     Arm, EncloserProbe, ORDERS, World, build_direct, build_ordered, build_qp, cli, emit_with_twins,
     key_direct, key_nul, nul_free, time_round,
@@ -65,6 +73,19 @@ fn pass_encloser<F: Fn(&[u8]) -> Option<u64>>(
     start.elapsed()
 }
 
+/// One timed pass of an arm that answers a probe by its position.
+#[cfg(feature = "bind")]
+#[inline(never)]
+fn pass_idx<F: Fn(usize) -> u64>(n: usize, reps: usize, answer: F) -> Duration {
+    let start = Instant::now();
+    for _ in 0..reps {
+        for j in 0..n {
+            black_box(answer(black_box(j)));
+        }
+    }
+    start.elapsed()
+}
+
 /// Checks that an arm finds every probe's encloser at its last cut; returns
 /// the lookups one pass makes.
 fn check<F: Fn(&[u8]) -> Option<u64>>(arm: &str, probes: &[EncloserProbe], get: F) -> usize {
@@ -91,6 +112,17 @@ fn main() {
                 .all(|p| NulFreeStr::new(&p.key).is_some()),
             "a key_direct probe holds a NUL"
         );
+        // One prepared name per cut, the cuts of probe `j` at `base[j]..`.
+        #[cfg(feature = "bind")]
+        let (wires, bnames, base) = {
+            let mut cuts: Vec<&[u8]> = Vec::new();
+            let mut base = Vec::with_capacity(probes.len());
+            for p in &probes {
+                base.push(cuts.len());
+                cuts.extend(p.cuts[..p.tries].iter().map(|&c| &p.key[..c as usize]));
+            }
+            (population_wires(&w), BindNames::from_keys_nul(&cuts), base)
+        };
         for order in ORDERS {
             let build = w.build_order(order);
             let mut ordered = None;
@@ -118,8 +150,34 @@ fn main() {
             ] {
                 assert_eq!(got, lookups, "arms disagree on the lookup count");
             }
+            #[cfg(feature = "bind")]
+            let bind = build_bind(&w, &wires, &build);
+            #[cfg(feature = "bind")]
+            let bind_loop = |j: usize| -> (u64, usize) {
+                for t in 0..probes[j].tries {
+                    if let Some(v) = bind.get(bnames.get(base[j] + t)) {
+                        return (v, t + 1);
+                    }
+                }
+                (u64::MAX, probes[j].tries)
+            };
+            #[cfg(feature = "bind")]
+            {
+                let mut made = 0;
+                for (j, p) in probes.iter().enumerate() {
+                    assert_eq!(bind_loop(j), (p.answer, p.tries), "bind_qp: wrong encloser");
+                    assert_eq!(
+                        bind.ancestor(bnames.get(base[j])),
+                        Some(p.answer),
+                        "bind_qp_lookup: wrong closest ancestor"
+                    );
+                    made += p.tries;
+                }
+                assert_eq!(made, lookups, "bind_qp disagrees on the lookup count");
+            }
 
-            let arms = vec![
+            #[allow(unused_mut)]
+            let mut arms = vec![
                 Arm {
                     name: "expanse_ordered",
                     pass: Box::new(|r| pass_encloser(&probes, r, |k| ordered.get(k))),
@@ -139,6 +197,21 @@ fn main() {
                     pass: Box::new(|r| pass_encloser(&probes, r, |k| knot.get(k))),
                 },
             ];
+            #[cfg(feature = "bind")]
+            arms.extend([
+                Arm {
+                    name: "bind_qp",
+                    pass: Box::new(|r| pass_idx(probes.len(), r, |j| bind_loop(j).0)),
+                },
+                Arm {
+                    name: "bind_qp_lookup",
+                    pass: Box::new(|r| {
+                        pass_idx(probes.len(), r, |j| {
+                            bind.ancestor(bnames.get(base[j])).unwrap_or(u64::MAX)
+                        })
+                    }),
+                },
+            ]);
             let rows = time_round(arms, probes.len(), cli.round);
             cells.push(json!({
                 "population": n,
@@ -148,6 +221,8 @@ fn main() {
                 "lookups_per_pass": lookups,
                 "rounds_raw": rows,
             }));
+            #[cfg(feature = "bind")]
+            drop(bind);
             drop((ordered, direct, qp, knot));
         }
     }

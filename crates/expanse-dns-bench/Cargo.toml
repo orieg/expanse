@@ -22,6 +22,13 @@ description = "C qp-trie comparison arms for the DNS-shaped key suite; bench-onl
 
 [workspace]
 
+[features]
+# The `bind_qp` arm (METHODOLOGY amendment A4): BIND 9's qp-trie through
+# libdns. Off by default: it links the libisc and libdns that
+# `docs/benchmarks/dns_names/scripts/fetch_bind.sh` builds, named by the
+# `EXPANSE_BIND_ENV` variable, and the Knot arm needs neither.
+bind = []
+
 [dependencies]
 expanse-trie = { path = "../expanse" }
 qp-trie = "=0.8.2"

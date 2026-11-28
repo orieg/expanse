@@ -134,6 +134,7 @@ on:
           - patricia_comparison
           - dns_names
           - dns_names_c
+          - dns_names_c_bind
           - hashbrown_comparison
           - patricia_d2_paging
           - hot_string_memory
@@ -1320,11 +1321,15 @@ jobs:
                   --run-id "$RUN_URL" \
                   | tee bench-output.txt
                 ;;
-              "dns_names_c")
-                # The DNS suite's C qp-trie arm (#1800, METHODOLOGY amendment
-                # A3): Knot DNS's qp-trie from the pinned `third_party/knot`
-                # submodule, linked by the detached crate
-                # `crates/expanse-dns-bench`. Every missing prerequisite is
+              "dns_names_c"|"dns_names_c_bind")
+                # The DNS suite's C qp-trie arms (#1800, METHODOLOGY amendments
+                # A3 and A4): Knot DNS's qp-trie from the pinned
+                # `third_party/knot` submodule, linked by the detached crate
+                # `crates/expanse-dns-bench`, and under `dns_names_c_bind` also
+                # BIND 9's, which the runner's fetch_bind.sh downloads (a
+                # release tarball pinned by SHA-256, and four -dev packages
+                # through `apt-get download`) and builds under the crate's
+                # target directory. Every missing prerequisite is
                 # fatal and named (AGENTS.md section 8.1): nothing is
                 # installed on the host. The checkout above persisted no
                 # credentials, so the submodule fetch carries none. This step
@@ -1344,8 +1349,11 @@ jobs:
                   echo "fail_reason=missing_prerequisite:$SUITE:submodules" >> "$GITHUB_OUTPUT"
                   exit 1
                 fi
+                C_MODE="--c-arms"
+                if [ "$SUITE" = "dns_names_c_bind" ]; then C_MODE="--c-arms --bind"; fi
+                # shellcheck disable=SC2086
                 python3 docs/benchmarks/dns_names/scripts/run_all.py \
-                  --c-arms \
+                  $C_MODE \
                   --host-desc "$HOST_DESC" \
                   --run-id "$RUN_URL" \
                   | tee bench-output.txt
