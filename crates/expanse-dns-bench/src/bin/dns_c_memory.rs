@@ -202,7 +202,8 @@ fn main() {
                 let o = r.as_object_mut().expect("row object");
                 // `allocations` is the name records plus the trie's chunks;
                 // the context's own bookkeeping allocations are not in it.
-                o.insert("trie_bytes".into(), json!(t.trie_bytes()));
+                o.insert("name_record_bytes".into(), json!(t.record_bytes()));
+                o.insert("qp_memusage_bytes".into(), json!(t.trie_bytes()));
                 o.insert("chunks".into(), json!(t.chunks()));
                 o.insert("empty_context_bytes".into(), json!(empty));
                 o.insert("wire_name_bytes".into(), json!(wire_bytes));

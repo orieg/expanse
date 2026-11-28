@@ -29,6 +29,9 @@ typedef struct exp_leaf {
 	uint8_t data[]; /* wire bytes, then one offset per label */
 } exp_leaf_t;
 
+/* The record is allocated to its last byte, not to the struct's padded size. */
+#define EXP_LEAF_HEADER offsetof(exp_leaf_t, data)
+
 typedef struct exp_bind {
 	isc_mem_t *mctx;
 	dns_qp_t *qp;
@@ -118,7 +121,7 @@ exp_bind_insert(exp_bind_t *t, const uint8_t *wire, size_t len, uint32_t index) 
 	uint8_t offsets[DNS_NAME_MAXLABELS];
 	INSIST(len >= 1 && len <= DNS_NAME_MAXWIRE);
 	uint8_t labels = wire_offsets(wire, len, offsets);
-	size_t size = sizeof(exp_leaf_t) + len + labels;
+	size_t size = EXP_LEAF_HEADER + len + labels;
 	exp_leaf_t *leaf = isc_mem_get(t->mctx, size);
 	leaf->index = index;
 	leaf->length = (uint8_t)len;
@@ -163,6 +166,17 @@ exp_bind_trie_bytes(exp_bind_t *t) {
 	return dns_qp_memusage(t->qp).bytes;
 }
 
+/* Bytes requested of the context for the name records alone. */
+size_t
+exp_bind_record_bytes(exp_bind_t *t) {
+	size_t total = 0;
+	for (size_t i = 0; i < t->count; i++) {
+		total += EXP_LEAF_HEADER + t->leaves[i]->length +
+			 t->leaves[i]->labels;
+	}
+	return total;
+}
+
 /* Chunks the trie has allocated. */
 size_t
 exp_bind_chunks(exp_bind_t *t) {
@@ -177,7 +191,7 @@ exp_bind_free(exp_bind_t *t) {
 	for (size_t i = 0; i < t->count; i++) {
 		exp_leaf_t *leaf = t->leaves[i];
 		isc_mem_put(t->mctx, leaf,
-			    sizeof(exp_leaf_t) + leaf->length + leaf->labels);
+			    EXP_LEAF_HEADER + leaf->length + leaf->labels);
 	}
 	size_t left = isc_mem_inuse(t->mctx);
 	isc_mem_destroy(&t->mctx);

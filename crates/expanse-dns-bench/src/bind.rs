@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn exp_bind_inuse(t: *mut c_void) -> usize;
     fn exp_bind_trie_bytes(t: *mut c_void) -> usize;
     fn exp_bind_chunks(t: *mut c_void) -> usize;
+    fn exp_bind_record_bytes(t: *mut c_void) -> usize;
     fn exp_bind_free(t: *mut c_void) -> usize;
 
     fn exp_names_new(n: usize, wire_bytes: usize) -> *mut c_void;
@@ -196,6 +197,13 @@ impl BindTrie {
         unsafe { exp_bind_trie_bytes(self.0) }
     }
 
+    /// Bytes requested of the context for the name records alone; the rest
+    /// of [`BindTrie::inuse`] is the trie.
+    pub fn record_bytes(&self) -> usize {
+        // SAFETY: `self.0` is live.
+        unsafe { exp_bind_record_bytes(self.0) }
+    }
+
     /// Chunks the trie has allocated.
     pub fn chunks(&self) -> usize {
         // SAFETY: `self.0` is live.
@@ -363,8 +371,7 @@ mod tests {
         let mut t = BindTrie::new();
         fill_bind(&mut t, &w, &wires, &w.build_order("sorted"));
         let stored: usize = wires.iter().map(Vec::len).sum();
-        assert!(t.inuse() > stored && t.trie_bytes() > 0);
-        assert!(t.inuse() > t.trie_bytes());
+        assert!(t.inuse() > t.record_bytes() && t.record_bytes() > stored);
         assert_eq!(t.free(), 0);
     }
 }
