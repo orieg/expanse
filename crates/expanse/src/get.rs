@@ -1443,6 +1443,17 @@ unsafe fn locate_slot_popcnt(
     unsafe { locate_slot_impl(edge, key, level) }
 }
 
+/// The lowest slot of a [`BranchL3`]'s three whose digit is `digit`, or 2
+/// when neither of the first two is; computed without a branch. The caller
+/// compares `digits[slot]`. Slots at or above the count take part: a live
+/// digit is always found first, since the live digits come first.
+#[inline(always)]
+fn lowest_match_l3(digits: &[u8; 8], digit: u8) -> usize {
+    let not0 = digits[0] != digit;
+    let not1 = digits[1] != digit;
+    usize::from(not0) + usize::from(not0 & not1)
+}
+
 /// The portable body — see [`locate_slot`].
 ///
 /// # Safety
@@ -1473,7 +1484,19 @@ unsafe fn locate_slot_impl(
                         return None;
                     }
                     let d = digit(key, bl);
-                    let slot = (*b).hdr.find(d)?;
+                    // The x86-64 form (#1759) retires more on AArch64.
+                    let slot = if cfg!(target_arch = "x86_64") {
+                        // A slot at or above `num` holds a null edge (the
+                        // validator checks it), which the next step answers
+                        // as a miss, so the count is not read.
+                        let slot = lowest_match_l3(&(*b).hdr.digits, d);
+                        if (*b).hdr.digits[slot] != d {
+                            return None;
+                        }
+                        slot
+                    } else {
+                        (*b).hdr.find(d)?
+                    };
                     edge = &raw mut (*b).edges[slot];
                     level = bl - 1;
                 }
@@ -1512,6 +1535,25 @@ unsafe fn locate_slot_impl(
                 }
             }
 
+            #[cfg(target_arch = "x86_64")]
+            0x04 => {
+                // Two steps in line and no inner loop (#1759): a loop here is
+                // aligned by the compiler, and the padding runs once per lookup.
+                // SAFETY: pointer-tagged edge → live BranchU with 256 edges;
+                // the second step runs only on a child tagged BranchU.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchU>();
+                    edge = &raw mut (*b).edges[digit(key, level) as usize];
+                    level -= 1;
+                    if (*edge).tag_byte() == 0x04 {
+                        let b = (*edge).node_ptr().cast::<BranchU>();
+                        edge = &raw mut (*b).edges[digit(key, level) as usize];
+                        level -= 1;
+                    }
+                }
+            }
+
+            #[cfg(not(target_arch = "x86_64"))]
             0x04 => {
                 // SAFETY: pointer-tagged edge → live BranchU.
                 let mut b_ptr = unsafe { (*edge).node_ptr().cast::<BranchU>() };
@@ -1657,6 +1699,34 @@ mod tests {
             leaf.bitmap.set(k);
         }
         leaf
+    }
+
+    /// Against the live digits' own order for every count, every probe digit
+    /// and stale values above the count, zero and duplicates included.
+    #[test]
+    fn lowest_match_l3_finds_the_live_slot_or_a_dead_one() {
+        for (live, num) in [
+            ([0u8, 0, 0], 1usize),
+            ([7, 0, 0], 1),
+            ([7, 7, 7], 1),
+            ([0, 9, 0], 2),
+            ([3, 9, 3], 2),
+            ([3, 9, 9], 2),
+            ([0, 1, 255], 3),
+            ([16, 32, 48], 3),
+        ] {
+            let mut digits = [0u8; 8];
+            digits[..3].copy_from_slice(&live);
+            for d in 0..=255u8 {
+                let slot = super::lowest_match_l3(&digits, d);
+                assert!(slot < 3);
+                match live[..num].iter().position(|&x| x == d) {
+                    Some(want) => assert_eq!(slot, want, "{live:?}/{num} d={d}"),
+                    // Absent: the compare fails, or the slot is dead.
+                    None => assert!(digits[slot] != d || slot >= num, "{live:?}/{num} d={d}"),
+                }
+            }
+        }
     }
 
     #[test]
