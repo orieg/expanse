@@ -42,8 +42,9 @@ directory; nothing is installed. The artifacts are
 
 `--c-arms --dns` is that build's three timed binaries read for amendment A5:
 the arm `expanse_dns` (`ExpanseDnsMap` on wire names) paired over each twin.
-It writes `results/baseline_c_dns_a6_*.json` (amendment A6; A5's
-`baseline_c_dns_*.json` are records of the harness before it) and runs no census.
+It writes `results/baseline_c_dns_a7_*.json` (amendment A7; A5's
+`baseline_c_dns_*.json` and A6's `baseline_c_dns_a6_*.json` are records of the
+harness and of the map before it) and runs no census.
 
 `--quick` writes to the gitignored results/quick/ and never touches a
 committed artifact (section 8.5). Its processes are too short for a load
@@ -162,7 +163,7 @@ DNS_PAIRS = {
     "dns_c_predecessor": (BIND, KNOT, "expanse_direct", "btreemap"),
     "dns_c_closest_encloser": ("bind_qp_lookup", KNOT, "expanse_direct", BIND, "qp_trie"),
 }
-C_DNS_ARTIFACTS = [f.replace("baseline_c_", "baseline_c_dns_a6_") for f, _ in C_TIMED.values()]
+C_DNS_ARTIFACTS = [f.replace("baseline_c_", "baseline_c_dns_a7_") for f, _ in C_TIMED.values()]
 ALL_TIMED = {**TIMED, **C_TIMED}
 MEMORIES = (MEMORY[0], C_MEMORY[0])
 
@@ -363,7 +364,7 @@ def plan_c(quick: bool, rounds: int | None) -> list[tuple[str, int]]:
 
 def artifact_name(bench: str, bind: bool = False, dns: bool = False) -> str:
     if dns:
-        return artifact_name(bench).replace("baseline_c_", "baseline_c_dns_a6_")
+        return artifact_name(bench).replace("baseline_c_", "baseline_c_dns_a7_")
     if bind:
         return artifact_name(bench).replace("baseline_c_", "baseline_c_bind_")
     if bench in ALL_TIMED:

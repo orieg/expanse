@@ -743,3 +743,63 @@ lookups" is read on A6's artifacts and requires E1 to E4 all PASS. A5's
 reading on A5's harness is not withdrawn; it is the same claim on a harness
 with the defect above, and both are published. Nothing here concerns
 memory. The ceiling is A4.6's.
+
+### A7 (2026-11-29): the DNS name map's key assembled in whole words, after A6
+
+Written after A6's verdicts were published. Nothing in §1 to §7 or A1 to A6
+is edited, and A5's and A6's verdicts stand as recorded.
+
+**Why.** A6's E0 was REFUTED: probe storage was not what the wire-name
+conversion costs in a large map. A scratch probe on the reference host then
+read counters per lookup, at n = 1,000,000 on `hit+miss_under_sld` probes,
+one process, arms interleaved, best of ten passes, uncommitted and unsourced
+as a published figure. `cpu_core/ld_blocks.store_forward/` was about 0.04
+per lookup with a prepared key, 6.9 with the key copied to the stack in
+overlapping 16-byte stores before the lookup, 0.2 with the same copy in
+aligned 8-byte stores, and 10.6 through `ExpanseDnsMap::get`; the two arms
+with blocked loads were about 80 ns slower than the prepared key and the
+aligned copy about 6 ns slower. The map loads the key eight bytes at a
+time, and the encoder wrote it as overlapping 16-byte stores.
+
+**A7.1 The change.** `ExpanseDnsMap` at commit `cf59edc2`: a name with
+nothing to escape is converted in one pass, each label moved to its place by
+a byte shuffle and merged into sixteen-byte words that are loaded and stored
+whole (SSSE3 found at run time on x86-64, NEON on AArch64). The harness is
+A6's, unchanged. The `--dns` mode of the runner writes
+`baseline_c_dns_a7_*.json`; A5's and A6's artifacts are not replaced. The
+dispatch token stays `dns_names_c_dns`.
+
+**A7.2 What had been seen when A7 was written.** Everything A6 published,
+and the probe above. On the same probe, the changed map: `ExpanseDnsMap::get`
+about 189 ns per lookup on `hit+miss_under_sld` and 143 ns on
+`hit+miss_new_sld` against 158 and 124 for the prepared key, with blocked
+loads at the prepared key's level. The probe holds no BIND or Knot arm, no
+predecessor and no closest-encloser lookup, and one build order. No run of
+the suite's harness at this commit on any host.
+
+**A7.3 Predictions.** Ratios and the PASS rule as in A3.4, read on A7's
+artifacts only.
+- F0: `expanse_dns` over `expanse_direct`, exact lookup, is below 1.30 in
+  the four cells at n = 1,000,000 (A6: 1.46 to 1.54).
+- F1: `expanse_dns` over `bind_qp`, exact lookup, is below 1.0 in the four
+  cells at n = 1,000,000.
+- F2: `expanse_dns` over `knot_qp`, exact lookup, is below 1.0 in the same
+  four cells.
+- F3: `expanse_dns` over `bind_qp_lookup` and over `knot_qp`, closest
+  encloser, is below 1.0 in the four cells at n ∈ {100,000, 1,000,000},
+  eight ratios in all.
+- F4: `expanse_dns` over `bind_qp`, predecessor, is below 1.0 in the four
+  cells at n = 1,000,000.
+- F5: `expanse_dns` over `knot_qp`, predecessor, is below 1.0 in the same
+  four cells.
+- No prediction, reported: every other ratio A5 reported.
+
+F1 on the shuffled `hit+miss_under_sld` cell and F5 on the sorted
+`miss_new_sld` cell are the least certain. On the first, A6 has `bind_qp`
+at 187 ns and the probe puts the map within a few nanoseconds of that. On
+the second, A6 has `knot_qp` at 347 ns and the map at 420 ns, and the
+conversion was at most about 80 ns of that.
+
+**A7.4 What it decides.** "Faster than both name-server tries on the three
+lookups" is read on A7's artifacts and requires F1 to F5 all PASS. Nothing
+here concerns memory. The ceiling is A4.6's.
