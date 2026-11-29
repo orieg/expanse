@@ -1,0 +1,2750 @@
+{
+  "schema": "expanse.baseline.v1",
+  "kind": "callgrind_counts",
+  "suite": "vs_stock",
+  "provenance": {
+    "host_description": "12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic)",
+    "commit": "31d493dac9a827fc79a3f538f42dd5e42e917e75",
+    "run_id": "https://github.com/orieg/expanse/actions/runs/46172054502",
+    "generated_by": "scripts/perf_report.py --emit-json",
+    "source": "iai-callgrind stdout, parsed by perf_report.parse_full"
+  },
+  "statistics": {
+    "estimator": "exact counts retired under Valgrind/Callgrind",
+    "method": "deterministic instrumentation, not sampling",
+    "interval": null,
+    "why_no_interval": "Callgrind counts are exact integers with zero run-to-run variance. AGENTS.md \u00a78.4 scopes CI requirements to continuous and sampling metrics; an interval here would be wrong, not missing."
+  },
+  "arms": [
+    {
+      "id": "judy1_by_count_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 172502736,
+        "Instructions": 138348090,
+        "L1 Hits": 168983731,
+        "LL Hits": 703402,
+        "RAM Hits": 57,
+        "Total read+write": 169687190
+      }
+    },
+    {
+      "id": "judy1_by_count_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 171680270,
+        "Instructions": 138378090,
+        "L1 Hits": 169226870,
+        "LL Hits": 490260,
+        "RAM Hits": 60,
+        "Total read+write": 169717190
+      }
+    },
+    {
+      "id": "judy1_by_count_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 331313096,
+        "Instructions": 267093449,
+        "L1 Hits": 328808266,
+        "LL Hits": 500686,
+        "RAM Hits": 40,
+        "Total read+write": 329308992
+      }
+    },
+    {
+      "id": "judy1_colour_expanse/n100k",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 337999778,
+        "Instructions": 251063461,
+        "L1 Hits": 329513358,
+        "LL Hits": 629154,
+        "RAM Hits": 152590,
+        "Total read+write": 330295102
+      }
+    },
+    {
+      "id": "judy1_colour_expanse/n10k",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 29310041,
+        "Instructions": 21999186,
+        "L1 Hits": 29189166,
+        "LL Hits": 16839,
+        "RAM Hits": 1048,
+        "Total read+write": 29207053
+      }
+    },
+    {
+      "id": "judy1_colour_expanse_dl/n100k",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 337427658,
+        "Instructions": 251468666,
+        "L1 Hits": 328903703,
+        "LL Hits": 636115,
+        "RAM Hits": 152668,
+        "Total read+write": 329692486
+      }
+    },
+    {
+      "id": "judy1_colour_expanse_dl/n10k",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 29126241,
+        "Instructions": 21931664,
+        "L1 Hits": 29002151,
+        "LL Hits": 16929,
+        "RAM Hits": 1127,
+        "Total read+write": 29020207
+      }
+    },
+    {
+      "id": "judy1_colour_stock/n100k",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 464931178,
+        "Instructions": 336280737,
+        "L1 Hits": 457121563,
+        "LL Hits": 508542,
+        "RAM Hits": 150483,
+        "Total read+write": 457780588
+      }
+    },
+    {
+      "id": "judy1_colour_stock/n10k",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 38150808,
+        "Instructions": 28187447,
+        "L1 Hits": 38059683,
+        "LL Hits": 15789,
+        "RAM Hits": 348,
+        "Total read+write": 38075820
+      }
+    },
+    {
+      "id": "judy1_count_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 141907035,
+        "Instructions": 116523757,
+        "L1 Hits": 137012865,
+        "LL Hits": 977749,
+        "RAM Hits": 155,
+        "Total read+write": 137990769
+      }
+    },
+    {
+      "id": "judy1_count_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 140582725,
+        "Instructions": 116430079,
+        "L1 Hits": 136945985,
+        "LL Hits": 726277,
+        "RAM Hits": 153,
+        "Total read+write": 137672415
+      }
+    },
+    {
+      "id": "judy1_count_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 357512777,
+        "Instructions": 283729500,
+        "L1 Hits": 355937317,
+        "LL Hits": 313909,
+        "RAM Hits": 169,
+        "Total read+write": 356251395
+      }
+    },
+    {
+      "id": "judy1_first_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 149104,
+        "Instructions": 115259,
+        "L1 Hits": 144769,
+        "LL Hits": 643,
+        "RAM Hits": 32,
+        "Total read+write": 145444
+      }
+    },
+    {
+      "id": "judy1_first_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 147779,
+        "Instructions": 114321,
+        "L1 Hits": 143349,
+        "LL Hits": 655,
+        "RAM Hits": 33,
+        "Total read+write": 144037
+      }
+    },
+    {
+      "id": "judy1_first_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 257106,
+        "Instructions": 194008,
+        "L1 Hits": 252786,
+        "LL Hits": 563,
+        "RAM Hits": 43,
+        "Total read+write": 253392
+      }
+    },
+    {
+      "id": "judy1_first_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14728064,
+        "Instructions": 11698211,
+        "L1 Hits": 14331549,
+        "LL Hits": 79009,
+        "RAM Hits": 42,
+        "Total read+write": 14410600
+      }
+    },
+    {
+      "id": "judy1_first_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 15118626,
+        "Instructions": 11968221,
+        "L1 Hits": 14721406,
+        "LL Hits": 79164,
+        "RAM Hits": 40,
+        "Total read+write": 14800610
+      }
+    },
+    {
+      "id": "judy1_first_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 24075505,
+        "Instructions": 19366264,
+        "L1 Hits": 23732135,
+        "LL Hits": 67932,
+        "RAM Hits": 106,
+        "Total read+write": 23800173
+      }
+    },
+    {
+      "id": "judy1_free_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 645581,
+        "Instructions": 462662,
+        "L1 Hits": 588381,
+        "LL Hits": 11083,
+        "RAM Hits": 51,
+        "Total read+write": 599515
+      }
+    },
+    {
+      "id": "judy1_free_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 650626,
+        "Instructions": 466204,
+        "L1 Hits": 593146,
+        "LL Hits": 11097,
+        "RAM Hits": 57,
+        "Total read+write": 604300
+      }
+    },
+    {
+      "id": "judy1_free_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 1498551,
+        "Instructions": 1040589,
+        "L1 Hits": 1399171,
+        "LL Hits": 19722,
+        "RAM Hits": 22,
+        "Total read+write": 1418915
+      }
+    },
+    {
+      "id": "judy1_last_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 144654,
+        "Instructions": 111227,
+        "L1 Hits": 140394,
+        "LL Hits": 642,
+        "RAM Hits": 30,
+        "Total read+write": 141066
+      }
+    },
+    {
+      "id": "judy1_last_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 142612,
+        "Instructions": 110163,
+        "L1 Hits": 138252,
+        "LL Hits": 655,
+        "RAM Hits": 31,
+        "Total read+write": 138938
+      }
+    },
+    {
+      "id": "judy1_last_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 254332,
+        "Instructions": 190315,
+        "L1 Hits": 250012,
+        "LL Hits": 563,
+        "RAM Hits": 43,
+        "Total read+write": 250618
+      }
+    },
+    {
+      "id": "judy1_last_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 12434252,
+        "Instructions": 9950174,
+        "L1 Hits": 12036272,
+        "LL Hits": 79225,
+        "RAM Hits": 53,
+        "Total read+write": 12115550
+      }
+    },
+    {
+      "id": "judy1_last_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 13264371,
+        "Instructions": 10493376,
+        "L1 Hits": 12865671,
+        "LL Hits": 79376,
+        "RAM Hits": 52,
+        "Total read+write": 12945099
+      }
+    },
+    {
+      "id": "judy1_last_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 23160891,
+        "Instructions": 18634419,
+        "L1 Hits": 22817926,
+        "LL Hits": 67851,
+        "RAM Hits": 106,
+        "Total read+write": 22885883
+      }
+    },
+    {
+      "id": "judy1_next_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 150439,
+        "Instructions": 116604,
+        "L1 Hits": 146104,
+        "LL Hits": 643,
+        "RAM Hits": 32,
+        "Total read+write": 146779
+      }
+    },
+    {
+      "id": "judy1_next_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 150487,
+        "Instructions": 116604,
+        "L1 Hits": 146092,
+        "LL Hits": 655,
+        "RAM Hits": 32,
+        "Total read+write": 146779
+      }
+    },
+    {
+      "id": "judy1_next_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 158675,
+        "Instructions": 121355,
+        "L1 Hits": 154990,
+        "LL Hits": 562,
+        "RAM Hits": 25,
+        "Total read+write": 155577
+      }
+    },
+    {
+      "id": "judy1_next_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14175602,
+        "Instructions": 11488502,
+        "L1 Hits": 14132647,
+        "LL Hits": 8262,
+        "RAM Hits": 47,
+        "Total read+write": 14140956
+      }
+    },
+    {
+      "id": "judy1_next_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14535472,
+        "Instructions": 11758518,
+        "L1 Hits": 14492682,
+        "LL Hits": 8250,
+        "RAM Hits": 44,
+        "Total read+write": 14500976
+      }
+    },
+    {
+      "id": "judy1_next_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 15402184,
+        "Instructions": 12844651,
+        "L1 Hits": 15352679,
+        "LL Hits": 9250,
+        "RAM Hits": 93,
+        "Total read+write": 15362022
+      }
+    },
+    {
+      "id": "judy1_prev_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 146455,
+        "Instructions": 113035,
+        "L1 Hits": 142195,
+        "LL Hits": 642,
+        "RAM Hits": 30,
+        "Total read+write": 142867
+      }
+    },
+    {
+      "id": "judy1_prev_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 145820,
+        "Instructions": 113378,
+        "L1 Hits": 141460,
+        "LL Hits": 655,
+        "RAM Hits": 31,
+        "Total read+write": 142146
+      }
+    },
+    {
+      "id": "judy1_prev_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 155867,
+        "Instructions": 117662,
+        "L1 Hits": 152217,
+        "LL Hits": 562,
+        "RAM Hits": 24,
+        "Total read+write": 152803
+      }
+    },
+    {
+      "id": "judy1_prev_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 11940779,
+        "Instructions": 9800394,
+        "L1 Hits": 11897499,
+        "LL Hits": 8264,
+        "RAM Hits": 56,
+        "Total read+write": 11905819
+      }
+    },
+    {
+      "id": "judy1_prev_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 12680260,
+        "Instructions": 10283617,
+        "L1 Hits": 12637090,
+        "LL Hits": 8256,
+        "RAM Hits": 54,
+        "Total read+write": 12645400
+      }
+    },
+    {
+      "id": "judy1_prev_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14508910,
+        "Instructions": 12128982,
+        "L1 Hits": 14459375,
+        "LL Hits": 9263,
+        "RAM Hits": 92,
+        "Total read+write": 14468730
+      }
+    },
+    {
+      "id": "judy1_set_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 9418353,
+        "Instructions": 6871450,
+        "L1 Hits": 9339358,
+        "LL Hits": 4116,
+        "RAM Hits": 1669,
+        "Total read+write": 9345143
+      }
+    },
+    {
+      "id": "judy1_set_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 20371648,
+        "Instructions": 14268974,
+        "L1 Hits": 19447233,
+        "LL Hits": 87814,
+        "RAM Hits": 13867,
+        "Total read+write": 19548914
+      }
+    },
+    {
+      "id": "judy1_set_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 9286361,
+        "Instructions": 6792525,
+        "L1 Hits": 9207296,
+        "LL Hits": 4102,
+        "RAM Hits": 1673,
+        "Total read+write": 9213071
+      }
+    },
+    {
+      "id": "judy1_set_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 20168915,
+        "Instructions": 14168063,
+        "L1 Hits": 19242120,
+        "LL Hits": 88255,
+        "RAM Hits": 13872,
+        "Total read+write": 19344247
+      }
+    },
+    {
+      "id": "judy1_set_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 16430604,
+        "Instructions": 11899560,
+        "L1 Hits": 16397434,
+        "LL Hits": 3988,
+        "RAM Hits": 378,
+        "Total read+write": 16401800
+      }
+    },
+    {
+      "id": "judy1_set_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 25131932,
+        "Instructions": 17259597,
+        "L1 Hits": 24313302,
+        "LL Hits": 90058,
+        "RAM Hits": 10524,
+        "Total read+write": 24413884
+      }
+    },
+    {
+      "id": "judy1_test_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5336663,
+        "Instructions": 3881552,
+        "L1 Hits": 4989753,
+        "LL Hits": 69088,
+        "RAM Hits": 42,
+        "Total read+write": 5058883
+      }
+    },
+    {
+      "id": "judy1_test_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5336825,
+        "Instructions": 3881555,
+        "L1 Hits": 4989710,
+        "LL Hits": 69136,
+        "RAM Hits": 41,
+        "Total read+write": 5058887
+      }
+    },
+    {
+      "id": "judy1_test_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 7621544,
+        "Instructions": 5770227,
+        "L1 Hits": 7333169,
+        "LL Hits": 57472,
+        "RAM Hits": 29,
+        "Total read+write": 7390670
+      }
+    },
+    {
+      "id": "judy1_unset_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 11138024,
+        "Instructions": 8354383,
+        "L1 Hits": 11105084,
+        "LL Hits": 4173,
+        "RAM Hits": 345,
+        "Total read+write": 11109602
+      }
+    },
+    {
+      "id": "judy1_unset_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 18737546,
+        "Instructions": 14004884,
+        "L1 Hits": 18193351,
+        "LL Hits": 106214,
+        "RAM Hits": 375,
+        "Total read+write": 18299940
+      }
+    },
+    {
+      "id": "judy1_unset_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 11328493,
+        "Instructions": 8529586,
+        "L1 Hits": 11295313,
+        "LL Hits": 4165,
+        "RAM Hits": 353,
+        "Total read+write": 11299831
+      }
+    },
+    {
+      "id": "judy1_unset_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 18818199,
+        "Instructions": 14103328,
+        "L1 Hits": 18269999,
+        "LL Hits": 106574,
+        "RAM Hits": 438,
+        "Total read+write": 18377011
+      }
+    },
+    {
+      "id": "judy1_unset_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 22065614,
+        "Instructions": 16397144,
+        "L1 Hits": 21947789,
+        "LL Hits": 17622,
+        "RAM Hits": 849,
+        "Total read+write": 21966260
+      }
+    },
+    {
+      "id": "judy1_unset_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 27946244,
+        "Instructions": 20575779,
+        "L1 Hits": 27376204,
+        "LL Hits": 112860,
+        "RAM Hits": 164,
+        "Total read+write": 27489228
+      }
+    },
+    {
+      "id": "judyhs_del_expanse/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 26515276,
+        "Instructions": 19696414,
+        "L1 Hits": 25875871,
+        "LL Hits": 111711,
+        "RAM Hits": 2310,
+        "Total read+write": 25989892
+      }
+    },
+    {
+      "id": "judyhs_del_expanse_dl/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 28041599,
+        "Instructions": 20736195,
+        "L1 Hits": 27401639,
+        "LL Hits": 111689,
+        "RAM Hits": 2329,
+        "Total read+write": 27515657
+      }
+    },
+    {
+      "id": "judyhs_del_stock/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 60437146,
+        "Instructions": 44863600,
+        "L1 Hits": 59811401,
+        "LL Hits": 123658,
+        "RAM Hits": 213,
+        "Total read+write": 59935272
+      }
+    },
+    {
+      "id": "judyhs_get_expanse/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 17872873,
+        "Instructions": 13164599,
+        "L1 Hits": 17115733,
+        "LL Hits": 151344,
+        "RAM Hits": 12,
+        "Total read+write": 17267089
+      }
+    },
+    {
+      "id": "judyhs_get_expanse_dl/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 17633536,
+        "Instructions": 12984603,
+        "L1 Hits": 16875566,
+        "LL Hits": 151517,
+        "RAM Hits": 11,
+        "Total read+write": 17027094
+      }
+    },
+    {
+      "id": "judyhs_get_stock/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 32962482,
+        "Instructions": 25402212,
+        "L1 Hits": 32240177,
+        "LL Hits": 144272,
+        "RAM Hits": 27,
+        "Total read+write": 32384476
+      }
+    },
+    {
+      "id": "judyhs_insert_expanse/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 34754696,
+        "Instructions": 24724991,
+        "L1 Hits": 33513861,
+        "LL Hits": 129587,
+        "RAM Hits": 16940,
+        "Total read+write": 33660388
+      }
+    },
+    {
+      "id": "judyhs_insert_expanse_dl/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 35498680,
+        "Instructions": 25201009,
+        "L1 Hits": 34257055,
+        "LL Hits": 129423,
+        "RAM Hits": 16986,
+        "Total read+write": 34403464
+      }
+    },
+    {
+      "id": "judyhs_insert_stock/fixed8",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 41066816,
+        "Instructions": 28921167,
+        "L1 Hits": 40174166,
+        "LL Hits": 120563,
+        "RAM Hits": 8281,
+        "Total read+write": 40303010
+      }
+    },
+    {
+      "id": "judyhs_long_del_expanse/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 52653113,
+        "Instructions": 37766645,
+        "L1 Hits": 49874313,
+        "LL Hits": 545050,
+        "RAM Hits": 1530,
+        "Total read+write": 50420893
+      }
+    },
+    {
+      "id": "judyhs_long_del_expanse_dl/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 53166854,
+        "Instructions": 38160483,
+        "L1 Hits": 50216844,
+        "LL Hits": 579488,
+        "RAM Hits": 1502,
+        "Total read+write": 50797834
+      }
+    },
+    {
+      "id": "judyhs_long_del_stock/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 98653298,
+        "Instructions": 75983841,
+        "L1 Hits": 97046808,
+        "LL Hits": 313360,
+        "RAM Hits": 1134,
+        "Total read+write": 97361302
+      }
+    },
+    {
+      "id": "judyhs_long_get_expanse/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 41871919,
+        "Instructions": 29372903,
+        "L1 Hits": 37488694,
+        "LL Hits": 365190,
+        "RAM Hits": 73065,
+        "Total read+write": 37926949
+      }
+    },
+    {
+      "id": "judyhs_long_get_expanse_dl/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 42024617,
+        "Instructions": 29380991,
+        "L1 Hits": 37429752,
+        "LL Hits": 438178,
+        "RAM Hits": 68685,
+        "Total read+write": 37936615
+      }
+    },
+    {
+      "id": "judyhs_long_get_stock/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 58648862,
+        "Instructions": 45428906,
+        "L1 Hits": 56111922,
+        "LL Hits": 367108,
+        "RAM Hits": 20040,
+        "Total read+write": 56499070
+      }
+    },
+    {
+      "id": "judyhs_long_insert_expanse/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 50753917,
+        "Instructions": 35311204,
+        "L1 Hits": 47556247,
+        "LL Hits": 206178,
+        "RAM Hits": 61908,
+        "Total read+write": 47824333
+      }
+    },
+    {
+      "id": "judyhs_long_insert_expanse_dl/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 54162684,
+        "Instructions": 37789506,
+        "L1 Hits": 50972914,
+        "LL Hits": 204969,
+        "RAM Hits": 61855,
+        "Total read+write": 51239738
+      }
+    },
+    {
+      "id": "judyhs_long_insert_stock/routes",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 61430207,
+        "Instructions": 45037631,
+        "L1 Hits": 59609032,
+        "LL Hits": 92544,
+        "RAM Hits": 38813,
+        "Total read+write": 59740389
+      }
+    },
+    {
+      "id": "judyl_by_count_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 171027911,
+        "Instructions": 136799773,
+        "L1 Hits": 167204576,
+        "LL Hits": 764247,
+        "RAM Hits": 60,
+        "Total read+write": 167968883
+      }
+    },
+    {
+      "id": "judyl_by_count_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 169359975,
+        "Instructions": 136889773,
+        "L1 Hits": 167771545,
+        "LL Hits": 317280,
+        "RAM Hits": 58,
+        "Total read+write": 168088883
+      }
+    },
+    {
+      "id": "judyl_by_count_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 312702435,
+        "Instructions": 247831593,
+        "L1 Hits": 310127305,
+        "LL Hits": 514767,
+        "RAM Hits": 37,
+        "Total read+write": 310642109
+      }
+    },
+    {
+      "id": "judyl_churn_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 50546101,
+        "Instructions": 36719564,
+        "L1 Hits": 49911251,
+        "LL Hits": 91935,
+        "RAM Hits": 5005,
+        "Total read+write": 50008191
+      }
+    },
+    {
+      "id": "judyl_churn_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 52903742,
+        "Instructions": 38351318,
+        "L1 Hits": 52265222,
+        "LL Hits": 92137,
+        "RAM Hits": 5081,
+        "Total read+write": 52362440
+      }
+    },
+    {
+      "id": "judyl_churn_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 77716636,
+        "Instructions": 56299746,
+        "L1 Hits": 77316371,
+        "LL Hits": 79521,
+        "RAM Hits": 76,
+        "Total read+write": 77395968
+      }
+    },
+    {
+      "id": "judyl_count_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 134030327,
+        "Instructions": 108533705,
+        "L1 Hits": 129009517,
+        "LL Hits": 1003119,
+        "RAM Hits": 149,
+        "Total read+write": 130012785
+      }
+    },
+    {
+      "id": "judyl_count_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 131170738,
+        "Instructions": 108440154,
+        "L1 Hits": 129326638,
+        "LL Hits": 367770,
+        "RAM Hits": 150,
+        "Total read+write": 129694558
+      }
+    },
+    {
+      "id": "judyl_count_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 340761783,
+        "Instructions": 265859169,
+        "L1 Hits": 339128408,
+        "LL Hits": 325653,
+        "RAM Hits": 146,
+        "Total read+write": 339454207
+      }
+    },
+    {
+      "id": "judyl_del_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 16159656,
+        "Instructions": 11868872,
+        "L1 Hits": 15603296,
+        "LL Hits": 91343,
+        "RAM Hits": 2847,
+        "Total read+write": 15697486
+      }
+    },
+    {
+      "id": "judyl_del_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 19112346,
+        "Instructions": 13979935,
+        "L1 Hits": 18486911,
+        "LL Hits": 119571,
+        "RAM Hits": 788,
+        "Total read+write": 18607270
+      }
+    },
+    {
+      "id": "judyl_del_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 16533676,
+        "Instructions": 12187406,
+        "L1 Hits": 15977816,
+        "LL Hits": 91544,
+        "RAM Hits": 2804,
+        "Total read+write": 16072164
+      }
+    },
+    {
+      "id": "judyl_del_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 19480252,
+        "Instructions": 14307622,
+        "L1 Hits": 18852067,
+        "LL Hits": 120016,
+        "RAM Hits": 803,
+        "Total read+write": 18972886
+      }
+    },
+    {
+      "id": "judyl_del_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 27010499,
+        "Instructions": 19920272,
+        "L1 Hits": 26362769,
+        "LL Hits": 127292,
+        "RAM Hits": 322,
+        "Total read+write": 26490383
+      }
+    },
+    {
+      "id": "judyl_del_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 32911296,
+        "Instructions": 23968855,
+        "L1 Hits": 32009381,
+        "LL Hits": 179032,
+        "RAM Hits": 193,
+        "Total read+write": 32188606
+      }
+    },
+    {
+      "id": "judyl_first_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 498794,
+        "Instructions": 352089,
+        "L1 Hits": 490994,
+        "LL Hits": 888,
+        "RAM Hits": 96,
+        "Total read+write": 491978
+      }
+    },
+    {
+      "id": "judyl_first_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 531346,
+        "Instructions": 377175,
+        "L1 Hits": 523601,
+        "LL Hits": 870,
+        "RAM Hits": 97,
+        "Total read+write": 524568
+      }
+    },
+    {
+      "id": "judyl_first_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 952197,
+        "Instructions": 825109,
+        "L1 Hits": 946717,
+        "LL Hits": 767,
+        "RAM Hits": 47,
+        "Total read+write": 947531
+      }
+    },
+    {
+      "id": "judyl_first_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 16405179,
+        "Instructions": 12337102,
+        "L1 Hits": 15921744,
+        "LL Hits": 96365,
+        "RAM Hits": 46,
+        "Total read+write": 16018155
+      }
+    },
+    {
+      "id": "judyl_first_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 16675372,
+        "Instructions": 12606129,
+        "L1 Hits": 16190502,
+        "LL Hits": 96631,
+        "RAM Hits": 49,
+        "Total read+write": 16287182
+      }
+    },
+    {
+      "id": "judyl_first_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 25650488,
+        "Instructions": 20518505,
+        "L1 Hits": 25210038,
+        "LL Hits": 87418,
+        "RAM Hits": 96,
+        "Total read+write": 25297552
+      }
+    },
+    {
+      "id": "judyl_free_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 1169785,
+        "Instructions": 853655,
+        "L1 Hits": 1089455,
+        "LL Hits": 15695,
+        "RAM Hits": 53,
+        "Total read+write": 1105203
+      }
+    },
+    {
+      "id": "judyl_free_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 1174907,
+        "Instructions": 857174,
+        "L1 Hits": 1094182,
+        "LL Hits": 15711,
+        "RAM Hits": 62,
+        "Total read+write": 1109955
+      }
+    },
+    {
+      "id": "judyl_free_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 3744853,
+        "Instructions": 2481224,
+        "L1 Hits": 3505248,
+        "LL Hits": 47774,
+        "RAM Hits": 21,
+        "Total read+write": 3553043
+      }
+    },
+    {
+      "id": "judyl_get_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5050338,
+        "Instructions": 3631156,
+        "L1 Hits": 4840748,
+        "LL Hits": 41855,
+        "RAM Hits": 9,
+        "Total read+write": 4882612
+      }
+    },
+    {
+      "id": "judyl_get_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5367510,
+        "Instructions": 3824534,
+        "L1 Hits": 4963655,
+        "LL Hits": 80694,
+        "RAM Hits": 11,
+        "Total read+write": 5044360
+      }
+    },
+    {
+      "id": "judyl_get_expanse/random_big",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 493933170,
+        "Instructions": 303770302,
+        "L1 Hits": 368916420,
+        "LL Hits": 3080526,
+        "RAM Hits": 3131832,
+        "Total read+write": 375128778
+      }
+    },
+    {
+      "id": "judyl_get_expanse/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5954608,
+        "Instructions": 4350100,
+        "L1 Hits": 5749108,
+        "LL Hits": 41030,
+        "RAM Hits": 10,
+        "Total read+write": 5790148
+      }
+    },
+    {
+      "id": "judyl_get_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 4720870,
+        "Instructions": 3481159,
+        "L1 Hits": 4510620,
+        "LL Hits": 41987,
+        "RAM Hits": 9,
+        "Total read+write": 4552616
+      }
+    },
+    {
+      "id": "judyl_get_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5038536,
+        "Instructions": 3674537,
+        "L1 Hits": 4633411,
+        "LL Hits": 80941,
+        "RAM Hits": 12,
+        "Total read+write": 4714364
+      }
+    },
+    {
+      "id": "judyl_get_expanse_dl/random_big",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 477350220,
+        "Instructions": 296270305,
+        "L1 Hits": 352416740,
+        "LL Hits": 3082933,
+        "RAM Hits": 3129109,
+        "Total read+write": 358628782
+      }
+    },
+    {
+      "id": "judyl_get_expanse_dl/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 5625146,
+        "Instructions": 4200103,
+        "L1 Hits": 5418971,
+        "LL Hits": 41172,
+        "RAM Hits": 9,
+        "Total read+write": 5460152
+      }
+    },
+    {
+      "id": "judyl_get_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 7589562,
+        "Instructions": 5861565,
+        "L1 Hits": 7382017,
+        "LL Hits": 41334,
+        "RAM Hits": 25,
+        "Total read+write": 7423376
+      }
+    },
+    {
+      "id": "judyl_get_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 8909934,
+        "Instructions": 6769783,
+        "L1 Hits": 8548249,
+        "LL Hits": 72162,
+        "RAM Hits": 25,
+        "Total read+write": 8620436
+      }
+    },
+    {
+      "id": "judyl_get_stock/random_big",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 728444915,
+        "Instructions": 478172566,
+        "L1 Hits": 604013860,
+        "LL Hits": 3050509,
+        "RAM Hits": 3119386,
+        "Total read+write": 610183755
+      }
+    },
+    {
+      "id": "judyl_get_stock/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 8673346,
+        "Instructions": 6690103,
+        "L1 Hits": 8481996,
+        "LL Hits": 38137,
+        "RAM Hits": 19,
+        "Total read+write": 8520152
+      }
+    },
+    {
+      "id": "judyl_insert_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14570504,
+        "Instructions": 10744468,
+        "L1 Hits": 14328524,
+        "LL Hits": 5430,
+        "RAM Hits": 6138,
+        "Total read+write": 14340092
+      }
+    },
+    {
+      "id": "judyl_insert_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 24087200,
+        "Instructions": 16668237,
+        "L1 Hits": 22939890,
+        "LL Hits": 113815,
+        "RAM Hits": 16521,
+        "Total read+write": 23070226
+      }
+    },
+    {
+      "id": "judyl_insert_expanse/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 8105714,
+        "Instructions": 5997877,
+        "L1 Hits": 7870339,
+        "LL Hits": 4914,
+        "RAM Hits": 6023,
+        "Total read+write": 7881276
+      }
+    },
+    {
+      "id": "judyl_insert_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 15040856,
+        "Instructions": 11053657,
+        "L1 Hits": 14804051,
+        "LL Hits": 4423,
+        "RAM Hits": 6134,
+        "Total read+write": 14814608
+      }
+    },
+    {
+      "id": "judyl_insert_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 24699466,
+        "Instructions": 17105139,
+        "L1 Hits": 23560961,
+        "LL Hits": 111935,
+        "RAM Hits": 16538,
+        "Total read+write": 23689434
+      }
+    },
+    {
+      "id": "judyl_insert_expanse_dl/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 8316903,
+        "Instructions": 6138550,
+        "L1 Hits": 8084788,
+        "LL Hits": 4290,
+        "RAM Hits": 6019,
+        "Total read+write": 8095097
+      }
+    },
+    {
+      "id": "judyl_insert_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 18399562,
+        "Instructions": 13367598,
+        "L1 Hits": 18223902,
+        "LL Hits": 4052,
+        "RAM Hits": 4440,
+        "Total read+write": 18232394
+      }
+    },
+    {
+      "id": "judyl_insert_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 27768280,
+        "Instructions": 18979639,
+        "L1 Hits": 26743860,
+        "LL Hits": 110825,
+        "RAM Hits": 13437,
+        "Total read+write": 26868122
+      }
+    },
+    {
+      "id": "judyl_insert_stock/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 20355331,
+        "Instructions": 14707090,
+        "L1 Hits": 20178491,
+        "LL Hits": 3910,
+        "RAM Hits": 4494,
+        "Total read+write": 20186895
+      }
+    },
+    {
+      "id": "judyl_last_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 515449,
+        "Instructions": 366246,
+        "L1 Hits": 507564,
+        "LL Hits": 877,
+        "RAM Hits": 100,
+        "Total read+write": 508541
+      }
+    },
+    {
+      "id": "judyl_last_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 543660,
+        "Instructions": 390792,
+        "L1 Hits": 535840,
+        "LL Hits": 892,
+        "RAM Hits": 96,
+        "Total read+write": 536828
+      }
+    },
+    {
+      "id": "judyl_last_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 1061918,
+        "Instructions": 935693,
+        "L1 Hits": 1056393,
+        "LL Hits": 762,
+        "RAM Hits": 49,
+        "Total read+write": 1057204
+      }
+    },
+    {
+      "id": "judyl_last_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14586995,
+        "Instructions": 11086123,
+        "L1 Hits": 14102605,
+        "LL Hits": 96472,
+        "RAM Hits": 58,
+        "Total read+write": 14199135
+      }
+    },
+    {
+      "id": "judyl_last_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14998520,
+        "Instructions": 11357525,
+        "L1 Hits": 14513870,
+        "LL Hits": 96552,
+        "RAM Hits": 54,
+        "Total read+write": 14610476
+      }
+    },
+    {
+      "id": "judyl_last_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 24480101,
+        "Instructions": 19637668,
+        "L1 Hits": 24040801,
+        "LL Hits": 87188,
+        "RAM Hits": 96,
+        "Total read+write": 24128085
+      }
+    },
+    {
+      "id": "judyl_next_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 500653,
+        "Instructions": 353353,
+        "L1 Hits": 492183,
+        "LL Hits": 889,
+        "RAM Hits": 115,
+        "Total read+write": 493187
+      }
+    },
+    {
+      "id": "judyl_next_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 533122,
+        "Instructions": 378424,
+        "L1 Hits": 524777,
+        "LL Hits": 871,
+        "RAM Hits": 114,
+        "Total read+write": 525762
+      }
+    },
+    {
+      "id": "judyl_next_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 827849,
+        "Instructions": 728068,
+        "L1 Hits": 822999,
+        "LL Hits": 767,
+        "RAM Hits": 29,
+        "Total read+write": 823795
+      }
+    },
+    {
+      "id": "judyl_next_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 15800115,
+        "Instructions": 12157419,
+        "L1 Hits": 15736060,
+        "LL Hits": 12468,
+        "RAM Hits": 49,
+        "Total read+write": 15748577
+      }
+    },
+    {
+      "id": "judyl_next_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 16069319,
+        "Instructions": 12426451,
+        "L1 Hits": 16005094,
+        "LL Hits": 12460,
+        "RAM Hits": 55,
+        "Total read+write": 16017609
+      }
+    },
+    {
+      "id": "judyl_next_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 15961970,
+        "Instructions": 13185307,
+        "L1 Hits": 15880045,
+        "LL Hits": 15755,
+        "RAM Hits": 90,
+        "Total read+write": 15895890
+      }
+    },
+    {
+      "id": "judyl_prev_empty_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 517597,
+        "Instructions": 367880,
+        "L1 Hits": 509067,
+        "LL Hits": 880,
+        "RAM Hits": 118,
+        "Total read+write": 510065
+      }
+    },
+    {
+      "id": "judyl_prev_empty_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 545898,
+        "Instructions": 392407,
+        "L1 Hits": 537328,
+        "LL Hits": 895,
+        "RAM Hits": 117,
+        "Total read+write": 538340
+      }
+    },
+    {
+      "id": "judyl_prev_empty_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 937532,
+        "Instructions": 838652,
+        "L1 Hits": 932677,
+        "LL Hits": 761,
+        "RAM Hits": 30,
+        "Total read+write": 933468
+      }
+    },
+    {
+      "id": "judyl_prev_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 11200024,
+        "Instructions": 8625809,
+        "L1 Hits": 11176924,
+        "LL Hits": 4298,
+        "RAM Hits": 46,
+        "Total read+write": 11181268
+      }
+    },
+    {
+      "id": "judyl_prev_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 13981543,
+        "Instructions": 10906427,
+        "L1 Hits": 13916998,
+        "LL Hits": 12475,
+        "RAM Hits": 62,
+        "Total read+write": 13929535
+      }
+    },
+    {
+      "id": "judyl_prev_expanse/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14448108,
+        "Instructions": 11100149,
+        "L1 Hits": 14426043,
+        "LL Hits": 4126,
+        "RAM Hits": 41,
+        "Total read+write": 14430210
+      }
+    },
+    {
+      "id": "judyl_prev_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 11019348,
+        "Instructions": 8458493,
+        "L1 Hits": 10996328,
+        "LL Hits": 4289,
+        "RAM Hits": 45,
+        "Total read+write": 11000662
+      }
+    },
+    {
+      "id": "judyl_prev_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14392763,
+        "Instructions": 11177835,
+        "L1 Hits": 14328358,
+        "LL Hits": 12468,
+        "RAM Hits": 59,
+        "Total read+write": 14340885
+      }
+    },
+    {
+      "id": "judyl_prev_expanse_dl/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 14268099,
+        "Instructions": 10890149,
+        "L1 Hits": 14246044,
+        "LL Hits": 4124,
+        "RAM Hits": 41,
+        "Total read+write": 14250209
+      }
+    },
+    {
+      "id": "judyl_prev_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 7025103,
+        "Instructions": 5409932,
+        "L1 Hits": 7001903,
+        "LL Hits": 4136,
+        "RAM Hits": 72,
+        "Total read+write": 7006111
+      }
+    },
+    {
+      "id": "judyl_prev_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 15066516,
+        "Instructions": 12521167,
+        "L1 Hits": 14984586,
+        "LL Hits": 15763,
+        "RAM Hits": 89,
+        "Total read+write": 15000438
+      }
+    },
+    {
+      "id": "judyl_prev_stock/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 8364419,
+        "Instructions": 6455894,
+        "L1 Hits": 8342344,
+        "LL Hits": 4002,
+        "RAM Hits": 59,
+        "Total read+write": 8346405
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse/k1",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 13342777,
+        "Instructions": 7618151,
+        "L1 Hits": 13317247,
+        "LL Hits": 339,
+        "RAM Hits": 681,
+        "Total read+write": 13318267
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse/k10",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 61253477,
+        "Instructions": 35148855,
+        "L1 Hits": 61087477,
+        "LL Hits": 20593,
+        "RAM Hits": 1801,
+        "Total read+write": 61109871
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse/k20",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 71935020,
+        "Instructions": 43325499,
+        "L1 Hits": 71636470,
+        "LL Hits": 49217,
+        "RAM Hits": 1499,
+        "Total read+write": 71687186
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse/k31",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 83270438,
+        "Instructions": 51917887,
+        "L1 Hits": 82718443,
+        "LL Hits": 99801,
+        "RAM Hits": 1514,
+        "Total read+write": 82819758
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse/k32",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 159746138,
+        "Instructions": 100682061,
+        "L1 Hits": 155519313,
+        "LL Hits": 826682,
+        "RAM Hits": 2669,
+        "Total read+write": 156348664
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse/k64",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 221000798,
+        "Instructions": 143097995,
+        "L1 Hits": 215324638,
+        "LL Hits": 1115303,
+        "RAM Hits": 2847,
+        "Total read+write": 216442788
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse_dl/k1",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 13568913,
+        "Instructions": 7778961,
+        "L1 Hits": 13542953,
+        "LL Hits": 341,
+        "RAM Hits": 693,
+        "Total read+write": 13543987
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse_dl/k10",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 61337708,
+        "Instructions": 35336832,
+        "L1 Hits": 61262913,
+        "LL Hits": 5124,
+        "RAM Hits": 1405,
+        "Total read+write": 61269442
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse_dl/k20",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 72084032,
+        "Instructions": 43609827,
+        "L1 Hits": 71820272,
+        "LL Hits": 39914,
+        "RAM Hits": 1834,
+        "Total read+write": 71862020
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse_dl/k31",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 83056161,
+        "Instructions": 52097562,
+        "L1 Hits": 82659021,
+        "LL Hits": 69733,
+        "RAM Hits": 1385,
+        "Total read+write": 82730139
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse_dl/k32",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 160849329,
+        "Instructions": 101871181,
+        "L1 Hits": 156519814,
+        "LL Hits": 848067,
+        "RAM Hits": 2548,
+        "Total read+write": 157370429
+      }
+    },
+    {
+      "id": "judyl_small_array_expanse_dl/k64",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 221592912,
+        "Instructions": 144271878,
+        "L1 Hits": 215919202,
+        "LL Hits": 1115646,
+        "RAM Hits": 2728,
+        "Total read+write": 217037576
+      }
+    },
+    {
+      "id": "judyl_small_array_stock/k1",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 1091880,
+        "Instructions": 779863,
+        "L1 Hits": 1088890,
+        "LL Hits": 73,
+        "RAM Hits": 75,
+        "Total read+write": 1089038
+      }
+    },
+    {
+      "id": "judyl_small_array_stock/k10",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 9927657,
+        "Instructions": 7499501,
+        "L1 Hits": 9911222,
+        "LL Hits": 2552,
+        "RAM Hits": 105,
+        "Total read+write": 9913879
+      }
+    },
+    {
+      "id": "judyl_small_array_stock/k20",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 19361636,
+        "Instructions": 14863989,
+        "L1 Hits": 19332771,
+        "LL Hits": 5059,
+        "RAM Hits": 102,
+        "Total read+write": 19337932
+      }
+    },
+    {
+      "id": "judyl_small_array_stock/k31",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 29647591,
+        "Instructions": 22924842,
+        "L1 Hits": 29604681,
+        "LL Hits": 7812,
+        "RAM Hits": 110,
+        "Total read+write": 29612603
+      }
+    },
+    {
+      "id": "judyl_small_array_stock/k32",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 59497933,
+        "Instructions": 46193392,
+        "L1 Hits": 59442878,
+        "LL Hits": 8260,
+        "RAM Hits": 393,
+        "Total read+write": 59451531
+      }
+    },
+    {
+      "id": "judyl_small_array_stock/k64",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 125043231,
+        "Instructions": 96403574,
+        "L1 Hits": 124938266,
+        "LL Hits": 17920,
+        "RAM Hits": 439,
+        "Total read+write": 124956625
+      }
+    },
+    {
+      "id": "judysl_del_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 52570079,
+        "Instructions": 38448516,
+        "L1 Hits": 50934369,
+        "LL Hits": 324902,
+        "RAM Hits": 320,
+        "Total read+write": 51259591
+      }
+    },
+    {
+      "id": "judysl_del_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 53843480,
+        "Instructions": 39514854,
+        "L1 Hits": 52267180,
+        "LL Hits": 312999,
+        "RAM Hits": 323,
+        "Total read+write": 52580502
+      }
+    },
+    {
+      "id": "judysl_del_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 79563394,
+        "Instructions": 57758843,
+        "L1 Hits": 77476804,
+        "LL Hits": 409912,
+        "RAM Hits": 1058,
+        "Total read+write": 77887774
+      }
+    },
+    {
+      "id": "judysl_first_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 36937063,
+        "Instructions": 26130392,
+        "L1 Hits": 35245023,
+        "LL Hits": 337358,
+        "RAM Hits": 150,
+        "Total read+write": 35582531
+      }
+    },
+    {
+      "id": "judysl_first_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 37187087,
+        "Instructions": 26318889,
+        "L1 Hits": 35412062,
+        "LL Hits": 353962,
+        "RAM Hits": 149,
+        "Total read+write": 35766173
+      }
+    },
+    {
+      "id": "judysl_first_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 66440735,
+        "Instructions": 50712256,
+        "L1 Hits": 64907955,
+        "LL Hits": 305443,
+        "RAM Hits": 159,
+        "Total read+write": 65213557
+      }
+    },
+    {
+      "id": "judysl_free_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 12697410,
+        "Instructions": 8842712,
+        "L1 Hits": 12062335,
+        "LL Hits": 125685,
+        "RAM Hits": 190,
+        "Total read+write": 12188210
+      }
+    },
+    {
+      "id": "judysl_free_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 12710589,
+        "Instructions": 8852082,
+        "L1 Hits": 12074284,
+        "LL Hits": 125728,
+        "RAM Hits": 219,
+        "Total read+write": 12200231
+      }
+    },
+    {
+      "id": "judysl_free_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 31342509,
+        "Instructions": 23551843,
+        "L1 Hits": 30774009,
+        "LL Hits": 112783,
+        "RAM Hits": 131,
+        "Total read+write": 30886923
+      }
+    },
+    {
+      "id": "judysl_get_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 27100703,
+        "Instructions": 20102408,
+        "L1 Hits": 25572648,
+        "LL Hits": 305506,
+        "RAM Hits": 15,
+        "Total read+write": 25878169
+      }
+    },
+    {
+      "id": "judysl_get_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 19690779,
+        "Instructions": 14138478,
+        "L1 Hits": 18191099,
+        "LL Hits": 299803,
+        "RAM Hits": 19,
+        "Total read+write": 18490921
+      }
+    },
+    {
+      "id": "judysl_get_expanse/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 21320113,
+        "Instructions": 15588378,
+        "L1 Hits": 20126613,
+        "LL Hits": 238525,
+        "RAM Hits": 25,
+        "Total read+write": 20365163
+      }
+    },
+    {
+      "id": "judysl_get_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 27931020,
+        "Instructions": 20674433,
+        "L1 Hits": 26380405,
+        "LL Hits": 309997,
+        "RAM Hits": 18,
+        "Total read+write": 26690420
+      }
+    },
+    {
+      "id": "judysl_get_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 20225392,
+        "Instructions": 14566919,
+        "L1 Hits": 18782377,
+        "LL Hits": 288470,
+        "RAM Hits": 19,
+        "Total read+write": 19070866
+      }
+    },
+    {
+      "id": "judysl_get_expanse_dl/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 22141262,
+        "Instructions": 16160487,
+        "L1 Hits": 20936767,
+        "LL Hits": 240717,
+        "RAM Hits": 26,
+        "Total read+write": 21177510
+      }
+    },
+    {
+      "id": "judysl_get_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 35526298,
+        "Instructions": 27207434,
+        "L1 Hits": 34058128,
+        "LL Hits": 293375,
+        "RAM Hits": 37,
+        "Total read+write": 34351540
+      }
+    },
+    {
+      "id": "judysl_get_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 22628440,
+        "Instructions": 16633398,
+        "L1 Hits": 21321190,
+        "LL Hits": 261114,
+        "RAM Hits": 48,
+        "Total read+write": 21582352
+      }
+    },
+    {
+      "id": "judysl_get_stock/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 26718116,
+        "Instructions": 20364757,
+        "L1 Hits": 25681036,
+        "LL Hits": 207185,
+        "RAM Hits": 33,
+        "Total read+write": 25888254
+      }
+    },
+    {
+      "id": "judysl_insert_expanse/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 38906579,
+        "Instructions": 28343842,
+        "L1 Hits": 38029029,
+        "LL Hits": 104740,
+        "RAM Hits": 10110,
+        "Total read+write": 38143879
+      }
+    },
+    {
+      "id": "judysl_insert_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 55522243,
+        "Instructions": 39476583,
+        "L1 Hits": 53325673,
+        "LL Hits": 238925,
+        "RAM Hits": 28627,
+        "Total read+write": 53593225
+      }
+    },
+    {
+      "id": "judysl_insert_expanse/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 34679548,
+        "Instructions": 25108630,
+        "L1 Hits": 34041433,
+        "LL Hits": 59989,
+        "RAM Hits": 9662,
+        "Total read+write": 34111084
+      }
+    },
+    {
+      "id": "judysl_insert_expanse_dl/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 41301723,
+        "Instructions": 30041847,
+        "L1 Hits": 40413163,
+        "LL Hits": 106809,
+        "RAM Hits": 10129,
+        "Total read+write": 40530101
+      }
+    },
+    {
+      "id": "judysl_insert_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 57380943,
+        "Instructions": 40802730,
+        "L1 Hits": 55216383,
+        "LL Hits": 232397,
+        "RAM Hits": 28645,
+        "Total read+write": 55477425
+      }
+    },
+    {
+      "id": "judysl_insert_expanse_dl/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 36772005,
+        "Instructions": 26579400,
+        "L1 Hits": 36141875,
+        "LL Hits": 58476,
+        "RAM Hits": 9650,
+        "Total read+write": 36210001
+      }
+    },
+    {
+      "id": "judysl_insert_stock/clustered",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 56593967,
+        "Instructions": 41249450,
+        "L1 Hits": 55906137,
+        "LL Hits": 70163,
+        "RAM Hits": 9629,
+        "Total read+write": 55985929
+      }
+    },
+    {
+      "id": "judysl_insert_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 61975751,
+        "Instructions": 43779850,
+        "L1 Hits": 60110511,
+        "LL Hits": 195136,
+        "RAM Hits": 25416,
+        "Total read+write": 60331063
+      }
+    },
+    {
+      "id": "judysl_insert_stock/sequential",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 47024488,
+        "Instructions": 33835057,
+        "L1 Hits": 46272093,
+        "LL Hits": 54887,
+        "RAM Hits": 13656,
+        "Total read+write": 46340636
+      }
+    },
+    {
+      "id": "judysl_last_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 36792967,
+        "Instructions": 25988732,
+        "L1 Hits": 35105752,
+        "LL Hits": 336379,
+        "RAM Hits": 152,
+        "Total read+write": 35442283
+      }
+    },
+    {
+      "id": "judysl_last_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 37808238,
+        "Instructions": 26754775,
+        "L1 Hits": 36033163,
+        "LL Hits": 354035,
+        "RAM Hits": 140,
+        "Total read+write": 36387338
+      }
+    },
+    {
+      "id": "judysl_last_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 65812236,
+        "Instructions": 50301667,
+        "L1 Hits": 64280626,
+        "LL Hits": 305237,
+        "RAM Hits": 155,
+        "Total read+write": 64586018
+      }
+    },
+    {
+      "id": "judysl_next_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 34463071,
+        "Instructions": 25110710,
+        "L1 Hits": 33923631,
+        "LL Hits": 106740,
+        "RAM Hits": 164,
+        "Total read+write": 34030535
+      }
+    },
+    {
+      "id": "judysl_next_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 34629673,
+        "Instructions": 25285657,
+        "L1 Hits": 34090393,
+        "LL Hits": 106757,
+        "RAM Hits": 157,
+        "Total read+write": 34197307
+      }
+    },
+    {
+      "id": "judysl_next_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 47367591,
+        "Instructions": 36453621,
+        "L1 Hits": 46820396,
+        "LL Hits": 108326,
+        "RAM Hits": 159,
+        "Total read+write": 46928881
+      }
+    },
+    {
+      "id": "judysl_prev_expanse/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 34322085,
+        "Instructions": 24968796,
+        "L1 Hits": 33783270,
+        "LL Hits": 106678,
+        "RAM Hits": 155,
+        "Total read+write": 33890103
+      }
+    },
+    {
+      "id": "judysl_prev_expanse_dl/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 35250540,
+        "Instructions": 25721717,
+        "L1 Hits": 34711845,
+        "LL Hits": 106731,
+        "RAM Hits": 144,
+        "Total read+write": 34818720
+      }
+    },
+    {
+      "id": "judysl_prev_stock/random",
+      "bench_target": "vs_stock",
+      "group_id": "vs_stock",
+      "unit": "count",
+      "metrics": {
+        "Estimated Cycles": 46745113,
+        "Instructions": 36046846,
+        "L1 Hits": 46196973,
+        "LL Hits": 108536,
+        "RAM Hits": 156,
+        "Total read+write": 46305665
+      }
+    }
+  ]
+}
