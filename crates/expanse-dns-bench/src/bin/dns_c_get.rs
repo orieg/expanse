@@ -28,7 +28,7 @@
 //! | `miss_gen_method` | `miss_new_sld`: the continuation of the population's generator stream, whose second-level names the population does not hold. `miss_under_sld`: a generator-rule label in front of a uniformly drawn present two-label name, rejected on membership |
 //! | `value_dereference` | `black_box` of the returned value or 0 |
 //! | `measured_region` | Probe passes only; name generation, key encoding, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order and probe order on every arm, `u64` payload on all five; `knot_qp` and `qp_trie` read `key_nul`, and `knot_qp` copies its keys as `qp_trie` owns them; `knot_qp` is reached through one C call per lookup with no cross-language inlining, where a Rust arm's lookup may be inlined; `expanse_direct` and `expanse_ordered_pre_encoded` as in `dns_get`; with the `bind` feature, `bind_qp` and `bind_qp_keyed` read the same names as prepared `dns_name_t`s or as precomputed trie keys, through two calls per lookup, from a trie that holds no key bytes and keeps one name record per leaf, and `expanse_dns` reads the same names in wire form and converts each to its stored key inside the window, where `knot_qp` is handed its key and `bind_qp` a prepared `dns_name_t`; all arms built before any is timed, the BIND trie last |
+//! | `arm_symmetry` | Identical names, values, build order and probe order on every arm, `u64` payload on all five; `knot_qp` and `qp_trie` read `key_nul`, and `knot_qp` copies its keys as `qp_trie` owns them; `knot_qp` is reached through one C call per lookup with no cross-language inlining, where a Rust arm's lookup may be inlined; `expanse_direct` and `expanse_ordered_pre_encoded` as in `dns_get`; with the `bind` feature, `bind_qp` and `bind_qp_keyed` read the same names as prepared `dns_name_t`s or as precomputed trie keys, through two calls per lookup, from a trie that holds no key bytes and keeps one name record per leaf, and `expanse_dns` reads the same names in wire form and converts each to its stored key inside the window, where `knot_qp` is handed its key and `bind_qp` a prepared `dns_name_t`; all arms built before any is timed, the BIND trie last; every timed pass reads its probes from one contiguous buffer (`Block`, amendment A6), as the BIND arms read their names from one shared block |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region, same-generator misses rejected on membership, both insertion orders, every arm's hits and value sum checked before timing. |
 
@@ -38,7 +38,7 @@ use expanse_dns_bench::dns_common::{
     Arm, ORDERS, World, assert_nul_free, build_direct, build_ordered, build_qp, cli,
     emit_with_twins, nul_free, time_round,
 };
-use expanse_dns_bench::{TWINS, build_knot};
+use expanse_dns_bench::{Block, TWINS, build_knot};
 #[cfg(feature = "bind")]
 use expanse_dns_bench::{build_dns, wire_from_key_nul};
 use expanse_trie::domain::escape_encode;
@@ -48,10 +48,10 @@ use std::time::{Duration, Instant};
 
 /// One timed pass: `reps` repetitions of a lookup of every probe.
 #[inline(never)]
-fn pass_get<F: Fn(&[u8]) -> Option<u64>>(probes: &[Vec<u8>], reps: usize, get: F) -> Duration {
+fn pass_get<F: Fn(&[u8]) -> Option<u64>>(probes: &Block, reps: usize, get: F) -> Duration {
     let start = Instant::now();
     for _ in 0..reps {
-        for k in probes {
+        for k in probes.iter() {
             black_box(get(black_box(k)).unwrap_or(0));
         }
     }
@@ -127,6 +127,10 @@ fn main() {
                 let probes_pre: Vec<Vec<u8>> = probes.iter().map(|k| escape_encode(k)).collect();
                 assert_nul_free(&probes_pre);
                 let stored = ordered.as_inner();
+                // What the timed passes read (A6): each probe set in one buffer.
+                let blk_probes = Block::new(&probes);
+                let blk_probes_direct = Block::new(&probes_direct);
+                let blk_probes_pre = Block::new(&probes_pre);
 
                 let want = census(&probes, |k| ordered.get(k));
                 assert_eq!(want.0, w.hit_idx.len(), "{class}: hit count");
@@ -164,6 +168,8 @@ fn main() {
                 let probes_wire: Vec<Vec<u8>> =
                     probes.iter().map(|k| wire_from_key_nul(k)).collect();
                 #[cfg(feature = "bind")]
+                let blk_probes_wire = Block::new(&probes_wire);
+                #[cfg(feature = "bind")]
                 assert_eq!(
                     census(&probes_wire, |k| dnsmap.get(k)),
                     want,
@@ -174,25 +180,27 @@ fn main() {
                 let mut arms = vec![
                     Arm {
                         name: "expanse_ordered",
-                        pass: Box::new(|r| pass_get(&probes, r, |k| ordered.get(k))),
+                        pass: Box::new(|r| pass_get(&blk_probes, r, |k| ordered.get(k))),
                     },
                     Arm {
                         name: "expanse_ordered_pre_encoded",
-                        pass: Box::new(|r| pass_get(&probes_pre, r, |k| stored.get(nul_free(k)))),
+                        pass: Box::new(|r| {
+                            pass_get(&blk_probes_pre, r, |k| stored.get(nul_free(k)))
+                        }),
                     },
                     Arm {
                         name: "expanse_direct",
                         pass: Box::new(|r| {
-                            pass_get(&probes_direct, r, |k| direct.get(nul_free(k)))
+                            pass_get(&blk_probes_direct, r, |k| direct.get(nul_free(k)))
                         }),
                     },
                     Arm {
                         name: "qp_trie",
-                        pass: Box::new(|r| pass_get(&probes, r, |k| qp.get(k).copied())),
+                        pass: Box::new(|r| pass_get(&blk_probes, r, |k| qp.get(k).copied())),
                     },
                     Arm {
                         name: "knot_qp",
-                        pass: Box::new(|r| pass_get(&probes, r, |k| knot.get(k))),
+                        pass: Box::new(|r| pass_get(&blk_probes, r, |k| knot.get(k))),
                     },
                 ];
                 #[cfg(feature = "bind")]
@@ -207,7 +215,7 @@ fn main() {
                     },
                     Arm {
                         name: "expanse_dns",
-                        pass: Box::new(|r| pass_get(&probes_wire, r, |k| dnsmap.get(k))),
+                        pass: Box::new(|r| pass_get(&blk_probes_wire, r, |k| dnsmap.get(k))),
                     },
                 ]);
                 let rows = time_round(arms, probes.len(), cli.round);

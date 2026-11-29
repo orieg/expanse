@@ -22,6 +22,54 @@ const _: () = assert!(
     "the arms store a u64 in Knot's pointer-sized value"
 );
 
+/// Probe byte strings in one contiguous buffer, in probe order (METHODOLOGY
+/// amendment A6). Every timed arm of this crate reads its probes from one of
+/// these, as BIND's arms read their names from one shared block, so no arm's
+/// time depends on where an allocator placed a million small vectors.
+pub struct Block {
+    bytes: Vec<u8>,
+    /// `ends[i]` is where probe `i` ends; it starts where `i - 1` ends.
+    ends: Vec<u32>,
+}
+
+impl Block {
+    /// Copies `probes` into one buffer, in order.
+    pub fn new<K: AsRef<[u8]>>(probes: &[K]) -> Self {
+        let total: usize = probes.iter().map(|k| k.as_ref().len()).sum();
+        assert!(total <= u32::MAX as usize, "probe block over 4 GiB");
+        let mut bytes = Vec::with_capacity(total);
+        let mut ends = Vec::with_capacity(probes.len());
+        for k in probes {
+            bytes.extend_from_slice(k.as_ref());
+            ends.push(bytes.len() as u32);
+        }
+        Self { bytes, ends }
+    }
+
+    /// Number of probes.
+    pub fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    /// Whether there is no probe.
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Probe `i`.
+    #[inline(always)]
+    pub fn get(&self, i: usize) -> &[u8] {
+        let start = if i == 0 { 0 } else { self.ends[i - 1] as usize };
+        &self.bytes[start..self.ends[i] as usize]
+    }
+
+    /// Every probe, in order.
+    #[inline(always)]
+    pub fn iter(&self) -> impl Iterator<Item = &[u8]> {
+        (0..self.len()).map(|i| self.get(i))
+    }
+}
+
 /// The twins named in every payload of this crate's harnesses.
 #[cfg(not(feature = "bind"))]
 pub const TWINS: [&str; 3] = [

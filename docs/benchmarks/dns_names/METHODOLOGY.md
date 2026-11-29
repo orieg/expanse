@@ -670,3 +670,76 @@ leads `bind_qp` by about 30 ns, and the conversion comes out of that.
 lookups" requires D1 to D5 all PASS. A5 says nothing about memory, where
 both tries hold fewer bytes per name (KM1, BM1) and nothing here changes
 that. The ceiling is A4.6's.
+
+### A6 (2026-11-29): every timed arm reads its probes from one buffer, after A5
+
+Written after A5's verdicts were published. Nothing in §1 to §7 or A1 to A5
+is edited, and A5's verdicts stand as recorded on A5's harness.
+
+**Why.** A5 reported `expanse_dns` over `expanse_direct` on exact lookup with
+no prediction, as what the wire-name conversion costs. It was about 20 ns at
+n = 1,000 and 57 to 84 ns at n = 1,000,000, and a conversion that touches
+only the probe and the stack has no reason to cost more in a larger map.
+The `dns_c_*` harnesses did not store every arm's probes alike:
+- `bind_qp`, `bind_qp_keyed` and `bind_qp_lookup` read their names from one
+  shared block (`BindNames`, A4);
+- every other arm read a `Vec<Vec<u8>>`, one heap allocation per probe;
+- `expanse_dns`'s vector was built by `wire_from_key_nul`, which allocates
+  and frees one vector per label before it allocates the name.
+Where an allocator puts a million small vectors is not part of any arm, and
+it was not the same for every arm. This is a defect of the harness's
+`arm_symmetry`, introduced with A3 and A5, and A6 removes it.
+
+**A6.1 The change.** In `dns_c_get`, `dns_c_predecessor` and
+`dns_c_closest_encloser`, every timed pass of every Rust-called arm reads its
+probes from a `Block` (`crates/expanse-dns-bench/src/lib.rs`): the probe
+byte strings copied into one buffer, in probe order, with an array of end
+offsets. Probe sets, probe order, builds, checks and the timed calls are
+unchanged, and the BIND arms are unchanged. `dns_c_memory` times nothing and
+is unchanged. The suite's group-4 harnesses under `crates/expanse/benches/`
+are not changed: they hold no arm that reads a block.
+
+From this commit the three binaries cannot reproduce A3's, A4's or A5's
+artifacts; those are records of the harness at their own commits. The
+`--dns` mode of the runner writes `baseline_c_dns_a6_*.json`, and A5's
+`baseline_c_dns_*.json` are not replaced. The dispatch token stays
+`dns_names_c_dns`.
+
+**A6.2 What had been seen when A6 was written.** Everything A5 published.
+Also a scratch diagnostic, one arm per process, on a 72-thread Xeon E5-2697
+v4 build host that is not the reference host, at n = 1,000,000, best of 20
+passes, uncommitted and unsourced as a published figure: the conversion
+alone at about 88 ns per name over the harness's vectors and about 31 ns
+over the same names in one buffer; the whole lookup about 40 ns faster from
+the buffer. A copy of the stored key in overlapping 16-byte stores against
+one in aligned 8-byte stores before the lookup showed no difference, so the
+diagnostic does not point at how the key is written. The cause of the
+difference between the two storages is unmeasured: no counter was read. No
+run of the changed harness on the reference host.
+
+**A6.3 Predictions.** Ratios and the PASS rule as in A3.4, read on A6's
+artifacts only.
+- E0: `expanse_dns` over `expanse_direct`, exact lookup, is below 1.35 in
+  the four cells at n = 1,000,000 (A5: 1.46 to 1.55). This is the test of
+  A6's reading of A5; if it is not PASS the storage was not the cost.
+- E1: `expanse_dns` over `bind_qp`, exact lookup, is below 1.0 in the four
+  cells at n = 1,000,000.
+- E2: `expanse_dns` over `knot_qp`, exact lookup, is below 1.0 in the same
+  four cells.
+- E3: `expanse_dns` over `bind_qp_lookup` and over `knot_qp`, closest
+  encloser, is below 1.0 in the four cells at n ∈ {100,000, 1,000,000},
+  eight ratios in all.
+- E4: `expanse_dns` over `bind_qp` and over `knot_qp`, predecessor, is below
+  1.0 in the four cells at n = 1,000,000, eight ratios in all.
+- No prediction, reported: every other ratio A5 reported.
+
+E1 on the two `hit+miss_under_sld` cells is the least certain: there
+`expanse_direct` and `bind_qp_keyed` were level in A5 and BIND's own
+conversion cost about 31 ns. E2 and E4 change both arms of the ratio, since
+`knot_qp` reads a block too.
+
+**A6.4 What it decides.** "Faster than both name-server tries on the three
+lookups" is read on A6's artifacts and requires E1 to E4 all PASS. A5's
+reading on A5's harness is not withdrawn; it is the same claim on a harness
+with the defect above, and both are published. Nothing here concerns
+memory. The ceiling is A4.6's.

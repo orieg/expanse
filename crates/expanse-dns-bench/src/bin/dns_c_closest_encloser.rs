@@ -31,7 +31,7 @@
 //! | `miss_gen_method` | Generator-rule labels in front of a uniformly drawn present two-label name; the name one label below the present one is rejected on membership, and deeper names cannot be present (the population holds no name of four labels) |
 //! | `value_dereference` | `black_box` of the encloser's value |
 //! | `measured_region` | Probe passes only; generation, encoding, cut offsets, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order, probe order and loop on every arm; `u64` payload on all four; `knot_qp` is reached through one C call per lookup with no cross-language inlining, and its wildcard-aware lookup is not used; `expanse_direct` reads the NUL-free key form, validated once outside the window; with the `bind` feature, `bind_qp` runs the loop over `dns_name_t`s prepared for every cut and `bind_qp_lookup` replaces the loop by BIND's single closest-ancestor call, both through two calls per lookup, and `expanse_dns` replaces the loop by one call on the wire name, which it parses and converts inside the window |
+//! | `arm_symmetry` | Identical names, values, build order, probe order and loop on every arm; `u64` payload on all four; `knot_qp` is reached through one C call per lookup with no cross-language inlining, and its wildcard-aware lookup is not used; `expanse_direct` reads the NUL-free key form, validated once outside the window; with the `bind` feature, `bind_qp` runs the loop over `dns_name_t`s prepared for every cut and `bind_qp_lookup` replaces the loop by BIND's single closest-ancestor call, both through two calls per lookup, and `expanse_dns` replaces the loop by one call on the wire name, which it parses and converts inside the window; every timed pass reads its probes from one contiguous buffer (`Block`, amendment A6), as the BIND arms read their names from one shared block |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region; every arm's encloser and lookup count checked before timing. |
 
@@ -41,7 +41,7 @@ use expanse_dns_bench::dns_common::{
     Arm, EncloserProbe, ORDERS, World, build_direct, build_ordered, build_qp, cli, emit_with_twins,
     key_direct, key_nul, nul_free, time_round,
 };
-use expanse_dns_bench::{TWINS, build_knot};
+use expanse_dns_bench::{Block, TWINS, build_knot};
 #[cfg(feature = "bind")]
 use expanse_dns_bench::{build_dns, wire_from_key_nul};
 use expanse_trie::strmap::NulFreeStr;
@@ -52,9 +52,9 @@ use std::time::{Duration, Instant};
 /// The value of the first name that is present, trying each cut in turn, and
 /// the number of lookups made.
 #[inline(always)]
-fn encloser<F: Fn(&[u8]) -> Option<u64>>(p: &EncloserProbe, get: &F) -> (u64, usize) {
+fn encloser<F: Fn(&[u8]) -> Option<u64>>(p: &EncloserProbe, key: &[u8], get: &F) -> (u64, usize) {
     for (i, &cut) in p.cuts[..p.tries].iter().enumerate() {
-        if let Some(v) = get(&p.key[..cut as usize]) {
+        if let Some(v) = get(&key[..cut as usize]) {
             return (v, i + 1);
         }
     }
@@ -65,13 +65,14 @@ fn encloser<F: Fn(&[u8]) -> Option<u64>>(p: &EncloserProbe, get: &F) -> (u64, us
 #[inline(never)]
 fn pass_encloser<F: Fn(&[u8]) -> Option<u64>>(
     probes: &[EncloserProbe],
+    keys: &Block,
     reps: usize,
     get: F,
 ) -> Duration {
     let start = Instant::now();
     for _ in 0..reps {
-        for p in probes {
-            black_box(encloser(black_box(p), &get).0);
+        for (j, p) in probes.iter().enumerate() {
+            black_box(encloser(black_box(p), black_box(keys.get(j)), &get).0);
         }
     }
     start.elapsed()
@@ -95,7 +96,7 @@ fn pass_idx<F: Fn(usize) -> u64>(n: usize, reps: usize, answer: F) -> Duration {
 fn check<F: Fn(&[u8]) -> Option<u64>>(arm: &str, probes: &[EncloserProbe], get: F) -> usize {
     let mut lookups = 0;
     for p in probes {
-        let (v, tries) = encloser(p, &get);
+        let (v, tries) = encloser(p, &p.key, &get);
         assert_eq!(v, p.answer, "{arm}: wrong closest encloser");
         assert_eq!(tries, p.tries, "{arm}: encloser found at the wrong label");
         lookups += tries;
@@ -139,6 +140,19 @@ fn main() {
                 (full, offset)
             })
             .collect();
+        // What the timed passes read (A6): each probe set's keys in one buffer.
+        let key_of = |ps: &[EncloserProbe]| -> Block {
+            Block::new(&ps.iter().map(|p| p.key.as_slice()).collect::<Vec<_>>())
+        };
+        let blk_probes = key_of(&probes);
+        let blk_probes_direct = key_of(&probes_direct);
+        #[cfg(feature = "bind")]
+        let blk_probes_wire = Block::new(
+            &probes_wire
+                .iter()
+                .map(|(full, _)| full.as_slice())
+                .collect::<Vec<_>>(),
+        );
         for order in ORDERS {
             let build = w.build_order(order);
             let mut ordered = None;
@@ -206,21 +220,25 @@ fn main() {
             let mut arms = vec![
                 Arm {
                     name: "expanse_ordered",
-                    pass: Box::new(|r| pass_encloser(&probes, r, |k| ordered.get(k))),
+                    pass: Box::new(|r| pass_encloser(&probes, &blk_probes, r, |k| ordered.get(k))),
                 },
                 Arm {
                     name: "expanse_direct",
                     pass: Box::new(|r| {
-                        pass_encloser(&probes_direct, r, |k| direct.get(nul_free(k)))
+                        pass_encloser(&probes_direct, &blk_probes_direct, r, |k| {
+                            direct.get(nul_free(k))
+                        })
                     }),
                 },
                 Arm {
                     name: "qp_trie",
-                    pass: Box::new(|r| pass_encloser(&probes, r, |k| qp.get(k).copied())),
+                    pass: Box::new(|r| {
+                        pass_encloser(&probes, &blk_probes, r, |k| qp.get(k).copied())
+                    }),
                 },
                 Arm {
                     name: "knot_qp",
-                    pass: Box::new(|r| pass_encloser(&probes, r, |k| knot.get(k))),
+                    pass: Box::new(|r| pass_encloser(&probes, &blk_probes, r, |k| knot.get(k))),
                 },
             ];
             #[cfg(feature = "bind")]
@@ -242,7 +260,7 @@ fn main() {
                     pass: Box::new(|r| {
                         pass_idx(probes.len(), r, |j| {
                             dnsmap
-                                .closest_encloser(&probes_wire[j].0)
+                                .closest_encloser(blk_probes_wire.get(j))
                                 .map_or(u64::MAX, |(_, v)| v)
                         })
                     }),
