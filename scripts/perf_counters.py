@@ -111,6 +111,19 @@ WORKLOADS: dict[str, dict] = {
         "pops": "10000,100000",
         "hit_pcts": "100",
     },
+    # `JudyLGet` through the same C ABI, on the keys and probes of the
+    # wall-clock harness (#1759). `--dist` picks the key distribution.
+    "judyl_get": {
+        "rel": "target/release/examples/bench_vs_libjudy",
+        "build": "cargo build --release -p expanse-capi --example bench_vs_libjudy",
+        "source": "crates/expanse-capi/examples/bench_vs_libjudy.rs",
+        "title": "JudyLGet against stock libjudy "
+        "([#1759](https://github.com/orieg/expanse/issues/1759))",
+        "arms": "stock,expanse_dl,expanse_rlib",
+        "pops": "100000",
+        "hit_pcts": "50,100,0",
+        "dists": ("sequential", "random", "clustered"),
+    },
 }
 
 # BCa needs a jackknife, so n >= 3 (bca_bootstrap.py raises below that).
@@ -982,11 +995,15 @@ def build_doc(
         "schema": "expanse.perfcounters.v1",
         "generated_by": "scripts/perf_counters.py",
         "workload": getattr(args, "workload", "point_lookup"),
+        "dist": getattr(args, "dist", None),
         "gates": False,
         "provenance": {
             "host_description": args.host_desc,
             "commit": args.commit or _git_commit(root),
             "run_id": args.run_id,
+            # The stock build a stock arm ran (scripts/stock_libjudy.py), as the
+            # caller exports it.
+            "stock_libjudy": os.environ.get("EXPANSE_STOCK_LIBJUDY"),
             "hugetlb": getattr(args, "hugetlb", False),
             "thp": read_thp_sysfs(),
             "kernel_perf_event_paranoid": paranoid_level(),
@@ -1166,6 +1183,8 @@ def main() -> int:
     ap.add_argument("--pops", default=None, help="comma-separated populations")
     ap.add_argument("--arms", default=None)
     ap.add_argument("--hit-pcts", default=None)
+    ap.add_argument("--dist", default=None,
+                    help="key distribution, for a workload that has one (judyl_get)")
     ap.add_argument("--passes", type=int, default=1)
     ap.add_argument("--runs", type=int, default=10, help=f"paired runs per cell (>= {MIN_RUNS})")
     ap.add_argument("--events", default=",".join(DEFAULT_EVENTS))
@@ -1208,6 +1227,14 @@ def main() -> int:
     for field in ("arms", "pops", "hit_pcts"):
         if getattr(args, field) is None:
             setattr(args, field, wl[field])
+    dists = wl.get("dists", ())
+    if (args.dist is not None) != bool(dists) or (dists and args.dist not in dists):
+        print(f"::error::--workload {args.workload} takes "
+              + (f"--dist, one of {', '.join(dists)}" if dists else "no --dist"),
+              file=sys.stderr)
+        return 1
+    if args.dist is not None:
+        os.environ["EXPANSE_PERF_DIST"] = args.dist
     args.events = [e.strip() for e in args.events.split(",") if e.strip()]
     pops = [int(p) for p in args.pops.split(",") if p.strip()]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]

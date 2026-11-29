@@ -1,0 +1,94 @@
+# #1759: attribute libexpanse's extra time per JudyLGet over stock libjudy on
+# the cells the wall-clock harness loses (AGENTS.md section 8.8, commit 2).
+# Written and committed before any run below; never reconciled in place with
+# the outcomes (8.7). Thresholds, method and sample size are fixed; a change
+# after data is seen relabels the result INTERMEDIATE and needs fresh runs.
+
+issue: 1759
+scope: >-
+  Diagnosis only. No engine change is made or proposed here; the verdict says
+  which lever the next pre-registration may test.
+workload_id: capi_bench_vs_libjudy
+workload: >-
+  The get loop of crates/expanse-capi/examples/bench_vs_libjudy.rs in counter
+  mode: the harness's own keys and probes, the array built in generator order,
+  the value read on a hit. At 50% hits the probes are the timed mode's; 100%
+  and 0% are its present and absent keys alone. The probe vector is run
+  `passes` times (20 at 100k, 3 at 1M); the timed mode runs it once, so a
+  fixed predictor or cache warm-up is a smaller share here (disclosed).
+
+prior_data_seen_before_this_file:
+  - what: results/baseline_vs_libjudy{,_run2}.json (a26609bb, Ubuntu 24.04 stock package)
+    values: >-
+      get, expanse_dl/stock: sequential 100k 1.225 and 1.214; random 100k 1.115
+      and 1.113; clustered 1M 1.044 and 1.041; sequential 1M 0.992 and 0.988;
+      random 1M 0.896 and 0.894. 1.5 to 2.5 ns per lookup on the losing cells.
+  - what: results/baseline_vs_stock.json (a26609bb)
+    values: JudyLGet retires fewer instructions than stock on every arm.
+  - what: "#1684 find counters on stress-ng's 1 Ki cell (diagnostic)"
+    values: >-
+      main's library retired 0.808x stock's instructions, 1.063x its cycles,
+      left 3.26x its front-end slots empty and mispredicted 0.24x its
+      branches, whole process, against another stock build.
+  - what: use of the above
+    values: the predictions are formed from these; none is re-used as data.
+
+reference_host: >-
+  12th Gen Intel Core i9-12900F, cpu_core PMU, workload pinned to the P-cores by
+  perf_counters.py; host-wide bench lock held for each run; no bare-metal job
+  running or queued; outside :17 past the hour and 17:39 UTC; free disk above
+  20 GB. Governor as found, recorded.
+stock_library: >-
+  Ubuntu 24.04 libjudydebian1 1.0.5-5.1build1, the pinned one
+  (scripts/stock_libjudy.py), its hash exported as EXPANSE_STOCK_LIBJUDY so
+  every artifact records it. A black box (AGENTS.md section 3).
+libexpanse: target/release/libexpanse.so from the measured commit, default flags.
+
+cells:
+  losing: [sequential/100000, random/100000, clustered/1000000]
+  control: [sequential/1000000, random/1000000]
+  arms: [stock, expanse_dl, expanse_rlib]
+  hit_pcts: [50, 100, 0]
+event_sets:   # cycles and instructions are fixed counters, added to every set
+  T: slots, topdown-fe-bound, topdown-bad-spec, topdown-be-bound, topdown-retiring,
+     topdown-fetch-lat, topdown-mem-bound, topdown-br-mispredict, topdown-heavy-ops,
+     br_misp_retired.all_branches
+  M: mem_load_retired.l1_miss, mem_load_retired.l2_miss, ld_blocks.store_forward,
+     dtlb_load_misses.stlb_hit
+  R: int_misc.clear_resteer_cycles, br_inst_retired.all_branches,
+     br_inst_retired.near_taken, baclears.any
+  U: idq.dsb_uops, idq.mite_uops, idq.ms_uops, uops_issued.any
+runs: >-
+  Three independent runs, each the full set of cells and event sets, 10 paired
+  build/probe processes per cell. Three, not two: the wall-clock study of
+  #1822 found run states two runs do not bound.
+driver: scripts/judyl_get_counters.sh <run label> <dir>, under the bench lock
+analysis: scripts/judyl_get_counters_analyze.py (committed with this file, with --self-test)
+
+derived:
+  category_cycles: topdown slots x (cycles / slots) / lookups, from set T
+  delta: arm - stock over paired run indices, BCa 95%, ci_method recorded
+gate: >-
+  Per losing cell at 50% hits, expanse_dl. The cell is NOT_REPRODUCED unless
+  ci_lower(delta cycles) > 0 in every run. Otherwise a level-1 category carries
+  it iff ci_lower(delta category) >= 0.5 x mean(delta cycles) in every run.
+  Exactly one carrier names the cell; none is SPLIT, more than one is MIXED.
+void: >-
+  A counter below 100% running, a withheld event, a missing cell, or foreign
+  load above 1.0 core-equivalent in a run voids that run; the only remedy is
+  re-running it whole, disclosed.
+
+predictions:
+  P0: delta cycles is above 0 on all three losing cells in every run.
+  P1: topdown-fe-bound carries sequential/100000 and random/100000.
+  P2: topdown-be-bound carries none of the three.
+  P3: expanse_dl mispredicts no more branches than stock on every losing cell (point, every run).
+  P4: on sequential/100000 the loss is present at 100% hits and at 0% hits.
+falsifiers: each prediction by its own negation in any run.
+
+next_step_by_verdict:   # what may be pre-registered next, not done here
+  topdown-fe-bound: code layout or fewer taken branches on the get path
+  topdown-bad-spec: the branch that mispredicts, located first
+  topdown-be-bound: the dependent-load chain or the node's touched lines
+  topdown-retiring: instruction count on the path (contradicts Callgrind; re-check first)
+  SPLIT, MIXED, NOT_REPRODUCED: owner decision
