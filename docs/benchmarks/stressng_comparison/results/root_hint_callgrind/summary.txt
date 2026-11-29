@@ -1,0 +1,88 @@
+Instruction counts per arm of crates/expanse/benches/instructions.rs, head against main 36d66b66f.
+Whole-arm Ir totals from instructions_per_arm.tsv; percent = (head - main) / main. Generated, not hand-edited.
+
+head	arms	above +0.1%	above +0.5%	below -0.1%	equal
+f6bbaca03	315	63	35	46	147
+0206c069a	315	65	30	23	175
+ff30e3cc1	315	54	21	42	150
+
+K2 arms present in this bench (bound: +0.1%, or +0.5% under the owner's exemption)
+arm	f6bbaca03	0206c069a	ff30e3cc1
+map_get.random	+0.80%	+0.00%	+0.80%
+set_contains.random	+0.00%	+0.00%	+0.00%
+map_insert.random	+0.80%	+0.59%	-0.00%
+set_insert.random	+0.00%	+0.00%	+0.00%
+map_remove.random	+0.44%	-0.22%	+0.44%
+set_remove.random	+0.00%	+0.00%	+0.00%
+short_bytesmap_insert.zmap	-4.16%	-3.92%	-3.80%
+short_bytesmap_get.zmap	-4.10%	-4.78%	-3.76%
+short_bytesmap_remove.zmap	+0.00%	-8.64%	+0.00%
+
+f6bbaca03: ten largest rises
++9.20%	map_oscillate.random	3806026	4156019
++2.40%	strmap_oscillate.routes	27085169	27735168
++1.79%	strmap_churn.routes	117275513	119375514
++1.67%	strmap_refill_small.routes	85680567	87111118
++1.45%	map_regrow_after_shrink.random60	66318452	67280952
++1.10%	map_insert.clustered	17224209	17413902
++1.04%	strmap_refill.routes	100834566	101882973
++1.02%	blobmap_overwrite.random	19587351	19787350
++0.98%	strmap_clear_refill.routes	51984377	52494510
++0.94%	sync_strmap_update.routes	73744094	74440969
+f6bbaca03: ten largest falls
+-8.63%	map_get.sequential	6950214	6350213
+-7.46%	map_insert.small	24235256	22428240
+-7.00%	map_get_slot_ptr.sm_1m	457177921	425177921
+-6.96%	map_get_slot_ptr.sm_10k	4597794	4277794
+-5.74%	map_get.sm_1m	418176252	394176251
+-5.71%	map_get.sm_10k	4206245	3966244
+-4.16%	short_bytesmap_insert.zmap	41622581	39889730
+-4.10%	short_bytesmap_get.zmap	29274712	28074715
+-3.27%	blobmap_get.random	10695234	10345234
+-2.18%	map_collect.sequential	8553086	8366316
+
+0206c069a: ten largest rises
++5.25%	map_oscillate.random	3806026	4006016
++3.19%	map_clone.sequential	9834160	10148189
++3.14%	map_collect.sequential	8553086	8821466
++3.13%	strmap_prefix_bounded.paths_dense	3752390	3869745
++2.79%	strmap_prefix_seek.paths_dense	151382	155610
++2.66%	strmap_prefix_seek.paths	149315	153283
++2.54%	map_prev.sequential	19649843	20149835
++2.38%	map_nav.sequential	21050213	21550213
++2.28%	sync_strmap_scan_locked.paths_dense	13644669	13956143
++2.27%	strmap_cursor_scan.paths_dense	13694378	14005852
+0206c069a: ten largest falls
+-10.23%	map_remove_revgen.gen_1k	592424	531827
+-9.54%	map_remove_revgen.gen_256k	167614011	151625094
+-9.49%	map_remove_revgen.gen_4m	2696295110	2440444433
+-9.35%	map_get.sequential	6950214	6300214
+-8.64%	short_bytesmap_remove.zmap	36449159	33301204
+-7.87%	map_get_slot_ptr.sm_1m	457177921	421177920
+-7.83%	map_get_slot_ptr.sm_10k	4597794	4237793
+-6.64%	map_insert.small	24235256	22626862
+-6.22%	map_get.sm_1m	418176252	392176252
+-6.18%	map_get.sm_10k	4206245	3946245
+
+ff30e3cc1: ten largest rises
++9.20%	map_oscillate.random	3806026	4156018
++3.51%	strmap_oscillate.routes	27085169	28035170
++1.45%	map_regrow_after_shrink.random60	66318452	67280953
++1.44%	strmap_refill_small.routes	85680567	86917018
++1.32%	sync_map_get.leaf	7554525	7654525
++1.32%	strmap_churn.routes	117275513	118825514
++1.28%	blobmap_overwrite.random	19587351	19837352
++1.11%	blobmap_insert.random	31482593	31831456
++1.10%	strmap_refill.routes	100834566	101948170
++1.03%	sync_blobmap_insert_reclaiming.random	703994	711247
+ff30e3cc1: ten largest falls
+-8.63%	map_get.sequential	6950214	6350213
+-8.29%	map_insert.small	24235256	22227211
+-7.22%	map_get_slot_ptr.sm_1m	457177921	424177921
+-7.18%	map_get_slot_ptr.sm_10k	4597794	4267794
+-5.74%	map_get.sm_1m	418176252	394176251
+-5.71%	map_get.sm_10k	4206245	3966244
+-3.80%	short_bytesmap_insert.zmap	41622581	40040178
+-3.76%	short_bytesmap_get.zmap	29274712	28174714
+-3.27%	blobmap_get.random	10695234	10345234
+-1.44%	map_collect.sequential	8553086	8430319
