@@ -1,0 +1,75 @@
+# #1759: a branch-free BranchL3 step in get::locate_slot, the walk behind
+# JudyLGet (AGENTS.md section 8.8, commit 2). Written and committed before the
+# change is compiled or counted; never reconciled in place (8.7). A bound
+# changed after data is seen relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+cell_targeted: sequential/100000 (JudyLGet)
+
+prior_data_seen_before_this_file:
+  - >-
+    results/judyl_get_counters_6362f3376.json: on sequential/100000 at 50% hits
+    libexpanse mispredicts 0.327-0.329 more branches per lookup than stock and
+    spends 12.7-13.3 more cycles; at 0% hits it mispredicts about as often and
+    is still 8.5-8.8 cycles slower.
+  - >-
+    The branch-site samples of PR 1825 (diagnostic, same commit): every
+    mispredict of a sequential hit is the BranchL3 digits[0] compare,
+    0.395-0.399 per lookup at 100% hits.
+  - >-
+    PR 1711 (closed, measured negative): a computed BranchL3 select in the set
+    walk cost +5.0% to +8.3% on the colouring arms. That walk had already
+    dropped the presence filter; locate_slot still tests it.
+
+change: >-
+  In locate_slot_impl's BranchL3 arm only: drop the presence filter, compute the
+  slot of the lowest matching digit among the three without a branch, then take
+  one branch on digits[slot] == digit. A slot at or above num holds a null edge,
+  which the next step answers as a miss; the validator gains that invariant.
+  No other walk and no node layout changes.
+derived_by_hand: >-
+  From libexpanse's own disassembly at 6362f3376: 5 instructions of presence
+  test plus 13 (digit 0) or 17 (digit 1) to the child edge today; about 13 for
+  the proposed form. A lookup rejected by the presence filter today leaves
+  after those 5 and would run about 9. Unmeasured.
+
+gate:
+  K1_other_arms: >-
+    instruction-counts and callgrind-smoke on the PR, against main: no arm of any
+    harness above +0.1%, JudyLGet arms included, on either architecture CI
+    measures. No allow-regression line, no exemption.
+  K2_wasm: the wasm-fuel gate passes.
+  K3_target: >-
+    the expanse_dl JudyLGet sequential arm of vs_stock does not rise (<= 0.0%).
+  verdict: >-
+    K1, K2 and K3 all hold -> K-PASS, and the host stage below may be asked for.
+    Any fails -> FAIL; the code is not merged and the negative is recorded.
+increments: >-
+  At most one further form may be tried on this gate, only if it is a smaller
+  instance of the same change (for example keeping the presence test), and it
+  is reported with the first. A second form that fails ends the study.
+
+host_stage:   # needs the owner's approval for host use; nothing below is run on K-PASS alone
+  counters: >-
+    scripts/judyl_get_counters.sh at the base and at the head, three runs each,
+    expanse_dl, sets T and R read. H1: on sequential/100000 at 50% and 100% hits
+    the head's br_misp_retired per lookup is below the base's in every pair of
+    runs, by at least 0.2. H2: there head minus base cycles per lookup has a BCa
+    95% upper bound below 0 in every run.
+  harm: >-
+    H3: on every other counter cell, including the 0% ones, head minus base
+    cycles does not have a lower bound above 0 in all three runs.
+  wall_clock: >-
+    H4: two vs_libjudy suite runs of the head against two of the base: the head's
+    sequential 100k get ratio interval lies below the base's in both, and no
+    other cell's get interval lies above the base's in both.
+  merge_rule: H1, H2, H3 and H4 all hold; otherwise FAIL.
+
+predictions:
+  P1: K1, K2 and K3 hold.
+  P2: the sequential JudyLGet arm falls.
+  P3: H1 holds; H2 holds for hits; the 0% cell does not improve by more than 2 cycles.
+  P4: >-
+    the change does not by itself turn the sequential 100k loss (1.21-1.23x) into
+    a win.
