@@ -41,6 +41,10 @@ C_FILES = {"dns_c_get": "c_get", "dns_c_predecessor": "c_predecessor",
            "dns_c_closest_encloser": "c_closest_encloser", "dns_c_memory": "c_memory"}
 #: Amendment A4: the same binaries with BIND 9's qp-trie, on their own artifacts.
 B_FILES = {wid: stem.replace("c_", "c_bind_", 1) for wid, stem in C_FILES.items()}
+#: Amendment A5: the `expanse_dns` arm, read in the BIND build's timed binaries.
+D_FILES = {wid: stem.replace("c_", "c_dns_", 1) for wid, stem in C_FILES.items()
+           if wid != "dns_c_memory"}
+DNS = run_all.DNS
 KNOT = run_all.KNOT
 BIND = run_all.BIND
 BIG = (1_000_000,)
@@ -490,6 +494,76 @@ def b_section(B: dict, PRE: str) -> list[str]:
     return out
 
 
+def d_section(D: dict, V: dict) -> list[str]:
+    """Amendment A5's section: `ExpanseDnsMap` against both name-server tries."""
+    d_get, d_pred, d_enc = (D[w] for w in D_FILES)
+    over = lambda twin: f"{DNS}_over_{twin}"  # noqa: E731
+    speed = [V.get(p) for p in ("D1", "D2", "D3", "D4", "D5")]
+    met = all(v == "PASS" for v in speed)
+    out = ["## The DNS name map against both tries (A5)", "",
+           f"`{DNS}` is `ExpanseDnsMap` (`crates/expanse/src/dns.rs`): it takes a name in wire "
+           "form, parses it and writes the stored key on every call, inside the timed window, "
+           "and finds the closest encloser in one descent "
+           "(`ExpanseStrMap::get_longest_prefix`). It is timed in the binaries of A4's build, "
+           f"so `{KNOT}` and `{BIND}` run beside it in the same processes; these are separate "
+           "runs and no table above is drawn from them. What each twin is handed differs: "
+           f"`{BIND}` a prepared `dns_name_t` it converts to its key on every call, `{KNOT}` "
+           f"its lookup key ready-made, `{DNS}` the wire name. A ratio is `{DNS}`'s time over "
+           "the named arm's: below 1.0 the DNS name map is faster.", "",
+           "\"Faster than both name-server tries on the three lookups\" (METHODOLOGY.md A5.4, "
+           "D1 to D5 all PASS): " + ("met." if met else
+                                     "not met (" + ", ".join(
+                                         f"{p} {v}" for p, v in zip(
+                                             ("D1", "D2", "D3", "D4", "D5"), speed)) + ")."),
+           "A5 changes nothing about memory: the map's structure is `expanse_direct`'s, and "
+           "both tries hold fewer bytes per name (KM1, BM1).", ""]
+    out += provenance(D, "c_dns_*") + [""]
+
+    def unpredicted(arts, wid, names_for):
+        lines = []
+        for key in keys_of(arts):
+            if key[0] not in EVAL_N:
+                continue
+            for name in names_for(key):
+                ivs = ratio(arts, key, name)
+                lines.append(f"- `{wid}` `{name}` n = {n_fmt(key[0])}, {key[1]}, `{key[2]}` "
+                             f"(no prediction): {unpredicted_label(ivs)} "
+                             f"({'; '.join(iv_fmt(iv) for iv in ivs)})")
+        return lines
+
+    out += ["### Exact lookup, 50% hit", ""]
+    out += timing_table(d_get, "dns_c_get",
+                        (DNS, "expanse_direct", "expanse_ordered", "qp_trie", KNOT, BIND,
+                         "bind_qp_keyed"),
+                        (over(BIND), over(KNOT), over("expanse_direct"),
+                         over("bind_qp_keyed"))) + [""]
+    out += unpredicted(d_get, "dns_c_get", lambda key: (
+        over("expanse_direct"), over("bind_qp_keyed"), over("qp_trie")) + (
+        () if key[0] == 1_000_000 else (over(BIND), over(KNOT)))) + [""]
+
+    out += ["### Predecessor of an absent name", "",
+            f"`{DNS}`, `{KNOT}` and `{BIND}` each return the value alone, and the key is read "
+            "from the harness's table through it; `expanse_direct` rebuilds the key bytes.", ""]
+    out += timing_table(d_pred, "dns_c_predecessor",
+                        (DNS, "expanse_direct", "btreemap", KNOT, BIND),
+                        (over(BIND), over(KNOT), over("expanse_direct"),
+                         over("btreemap"))) + [""]
+    out += unpredicted(d_pred, "dns_c_predecessor", lambda key: (
+        over("expanse_direct"), over("btreemap")) + (
+        () if key[0] == 1_000_000 else (over(BIND), over(KNOT)))) + [""]
+
+    out += ["### Closest encloser", "",
+            f"One operation is a whole probe. `{DNS}` and `bind_qp_lookup` make one call; the "
+            "other arms run the loop of k + 1 exact lookups, k uniform in 1..=3.", ""]
+    out += timing_table(d_enc, "dns_c_closest_encloser",
+                        (DNS, "expanse_direct", "qp_trie", KNOT, BIND, "bind_qp_lookup"),
+                        (over("bind_qp_lookup"), over(KNOT), over("expanse_direct"),
+                         over(BIND), over("qp_trie"))) + [""]
+    out += unpredicted(d_enc, "dns_c_closest_encloser",
+                       lambda key: (over(BIND), over("qp_trie"))) + [""]
+    return out
+
+
 def spread_section(C: dict, B: dict) -> list[str]:
     """The Knot arm in the A3 build and in the A4 build: same source, same flags."""
     name = f"expanse_ordered_over_{KNOT}"
@@ -698,6 +772,35 @@ def render(results: Path = RESULTS) -> str:
                        f"`expanse_ordered` at n = 1,000,000, both orders",
                        exact_prediction(b_mem, check_bytes_at(BIND, "expanse_ordered", BIG)))
 
+    D = {wid: load(stem, results) for wid, stem in D_FILES.items()}
+    d_get, d_pred, d_enc = (D[w] for w in D_FILES)
+    d_any = any(a is not None for arts in D.values() for a in arts)
+    if d_any:
+        d_rows = (
+            ("D1", d_get, "dns_c_get", (BIND,), BIG,
+             f"A5 D1 `dns_c_get`: `{DNS}` faster than `{BIND}` at n = 1,000,000"),
+            ("D2", d_get, "dns_c_get", (KNOT,), BIG,
+             f"A5 D2 `dns_c_get`: `{DNS}` faster than `{KNOT}` at n = 1,000,000"),
+            ("D3", d_enc, "dns_c_closest_encloser", ("bind_qp_lookup",), EVAL_N,
+             f"A5 D3 `dns_c_closest_encloser`: `{DNS}` faster than BIND's one-call "
+             f"`bind_qp_lookup`"),
+            ("D4", d_enc, "dns_c_closest_encloser", (KNOT,), EVAL_N,
+             f"A5 D4 `dns_c_closest_encloser`: `{DNS}` faster than `{KNOT}`"),
+            ("D5", d_pred, "dns_c_predecessor", (BIND, KNOT), BIG,
+             f"A5 D5 `dns_c_predecessor`: `{DNS}` faster than `{BIND}` and than `{KNOT}` at "
+             f"n = 1,000,000"),
+            ("D6", d_enc, "dns_c_closest_encloser", ("expanse_direct",), EVAL_N,
+             f"A5 D6 `dns_c_closest_encloser`: `{DNS}` (one descent) faster than the "
+             f"`expanse_direct` loop"),
+        )
+        for pid, arts, wid, twins, pops, text in d_rows:
+            v, n = [], []
+            for twin in twins:
+                tv, tn = timing_prediction(arts, f"{DNS}_over_{twin}", "below", pops, wid)
+                v += tv
+                n += tn
+            V[pid] = add(text, v, n)
+
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
             "§4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, "
@@ -706,7 +809,9 @@ def render(results: Path = RESULTS) -> str:
                "K4, K5 and KM1 predict that Expanse loses, so a PASS on them is a loss" if c_any
                else "")
             + ("; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 "
-               "predict that Expanse loses" if b_any else "") + ". A timing cell is PASS only when its interval lies on "
+               "predict that Expanse loses" if b_any else "")
+            + ("; the A5 rows are amendment A5's, for the DNS name map, and all predict "
+               "that Expanse wins" if d_any else "") + ". A timing cell is PASS only when its interval lies on "
             "the predicted side of the threshold in both dispatches. No result here has had "
             "independent review.", "",
             "| Prediction | Cells | Verdict | Breakdown |", "|---|---|---|---|"] + rows + [""]
@@ -879,6 +984,8 @@ def render(results: Path = RESULTS) -> str:
         out += b_section(B, PRE)
     if b_any and c_any:
         out += spread_section(C, B)
+    if d_any:
+        out += d_section(D, V)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
@@ -886,6 +993,7 @@ def render(results: Path = RESULTS) -> str:
             "git submodule update --init --depth 1 third_party/knot",
             "docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host",
             "docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND",
+            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A5)",
             "python3 docs/benchmarks/dns_names/scripts/generate_readme.py", "```", "",
             "On a pull request, `/benchmark dns_names` runs the same runner on the bare-metal "
             "host and `/benchmark dns_names_c` and `/benchmark dns_names_c_bind` the C-arm modes. The harnesses are "
