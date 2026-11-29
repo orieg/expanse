@@ -596,3 +596,77 @@ implementation: BIND's trie at this version, built and called as above, on
 these synthetic names, one host, single-threaded reads. It is not a claim
 about BIND as a server, whose query path uses the concurrent variant of the
 trie and does more than this lookup.
+
+### A5 (2026-11-29): a DNS name map and a one-descent ancestor lookup, after A3 and A4
+
+Written after A3's and A4's verdicts were published. Nothing in §1 to §7 or
+A1 to A4 is edited and no earlier verdict is re-evaluated.
+
+**Why.** A4 found the default lookup slower than BIND's, and A3 and A4 found
+the closest-encloser loop slower than both name-server tries. G3 and A2 had
+already put the first on the per-lookup escape pass. Two additions to the
+engine crate answer those two results, and A5 measures them:
+- `ExpanseStrMap::get_longest_prefix(key, sep)`: the longest stored prefix
+  of a key that ends at a separator, found in one descent. The walk records
+  the node of each level it passes and then tries the candidate prefixes
+  longest first, one lookup each in the single level that would hold it.
+- `ExpanseDnsMap` (`crates/expanse/src/dns.rs`): a map keyed by wire-form
+  names. It parses the wire name and writes the stored key in one pass into
+  a stack buffer on every call. The stored key is `key_direct`'s form
+  (reversed labels, lower case, `0x01` after each label, label octets
+  `0x00..=0x02` escaped), so the structure it builds is `expanse_direct`'s.
+
+**A5.1 The arm.** `expanse_dns`, added to three of the `dns_c_*` binaries
+built with the `bind` feature, so both name-server tries are timed beside it
+in one process. Its probes are the suite's names in wire form, and the
+conversion from wire form to the stored key is inside the timed window.
+
+| Binary | Call | 
+|---|---|
+| `dns_c_get` | `ExpanseDnsMap::get(wire)` |
+| `dns_c_closest_encloser` | one `ExpanseDnsMap::closest_encloser(wire)` on the full name |
+| `dns_c_predecessor` | `ExpanseDnsMap::predecessor(wire)`, which returns the value; the key is read from the harness's table through it, as for `knot_qp` and `bind_qp` |
+
+What each twin is handed, which is not the same on every arm: `bind_qp`
+takes a prepared `dns_name_t` and converts it to its trie key on every call;
+`knot_qp` takes its lookup key ready-made, with no conversion from wire form
+in the window; `expanse_dns` parses and converts the wire name on every call.
+The census is not repeated: the map's structure is `expanse_direct`'s, whose
+bytes A3 and A4 already publish.
+
+The artifacts are `baseline_c_dns_*.json` and the dispatch token is
+`dns_names_c_dns`. A3's and A4's artifacts are not replaced.
+
+**A5.2 What had been seen when A5 was written.** Every figure of the suite's
+README, A3's and A4's sections included, and the Knot arm's difference
+between the two builds. For the new code: its unit tests (agreement with a
+loop of `get` calls, and with a model in canonical order), which measure
+nothing. No timing of `get_longest_prefix`, of `ExpanseDnsMap` or of the
+`expanse_dns` arm on any host.
+
+**A5.3 Predictions.** Ratios and the PASS rule as in A3.4. All of them
+predict that Expanse wins.
+- D1: `expanse_dns` over `bind_qp`, exact lookup, is below 1.0 in the four
+  cells at n = 1,000,000.
+- D2: `expanse_dns` over `knot_qp`, exact lookup, is below 1.0 in the same
+  four cells.
+- D3: `expanse_dns` over `bind_qp_lookup`, closest encloser, is below 1.0 in
+  the four cells at n ∈ {100,000, 1,000,000}.
+- D4: `expanse_dns` over `knot_qp`, closest encloser, is below 1.0 in the
+  same four cells.
+- D5: `expanse_dns` over `bind_qp` and over `knot_qp`, predecessor, is below
+  1.0 in the four cells at n = 1,000,000, eight ratios in all.
+- D6: `expanse_dns` over `expanse_direct`, closest encloser, is below 1.0 in
+  the four cells at n ∈ {100,000, 1,000,000}: one descent against the loop,
+  with the conversion paid once instead of never.
+- No prediction, reported: exact lookup at n = 100,000, `expanse_dns` over
+  `expanse_direct` on exact lookup (what the conversion costs), and every
+  ratio at n ≤ 10,000.
+
+D1 is the least certain: on the `hit+miss_under_sld` cells `expanse_direct`
+leads `bind_qp` by about 30 ns, and the conversion comes out of that.
+
+**A5.4 What it decides.** "Faster than both name-server tries on the three
+lookups" requires D1 to D5 all PASS. A5 says nothing about memory, where
+both tries hold fewer bytes per name (KM1, BM1) and nothing here changes
+that. The ceiling is A4.6's.
