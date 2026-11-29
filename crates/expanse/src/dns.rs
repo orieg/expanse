@@ -176,6 +176,270 @@ fn fold_label_neon(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
     (out, below & within != 0)
 }
 
+/// Offset in [`TABLES`] of the byte-shuffle controls' middle. Sixteen bytes
+/// read at `UP - k` move a word's bytes up by `k` lanes, and at `UP + k`
+/// down by `k`, `k <= 16`, with zeros shifted in: a control byte with its
+/// top bit set selects zero.
+#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+const UP: usize = 16;
+
+/// Sixteen bytes of [`TABLES`] read at `PAST - k` are zero in the low `k`
+/// lanes and all ones in the rest, `k <= 16`.
+#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+const PAST: usize = 48 + 16;
+
+/// Sixteen bytes of [`TABLES`] read at `CLOSE - k` are zero in the low `k`
+/// lanes, `0xFE` in lane `k` and all ones above it, `k <= 16`: exclusive-or
+/// with a word whose lanes from `k` up are all ones leaves the low `k`
+/// lanes, the separator in lane `k` and zeros above it.
+#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+const CLOSE: usize = 80 + 16;
+
+/// The tables of [`KeyBuf::encode_short`], in one object so that one
+/// register addresses them.
+#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+static TABLES: [u8; 112] = {
+    let mut t = [0u8; 112];
+    let mut i = 0;
+    while i < 16 {
+        t[i] = 0x80;
+        t[16 + i] = i as u8;
+        t[32 + i] = 0x80;
+        t[PAST + i] = 0xFF;
+        t[CLOSE + i] = 0xFF;
+        i += 1;
+    }
+    t[CLOSE] = 0xFF ^ SEP;
+    t
+};
+
+/// Sixteen-byte vectors with a byte shuffle, for [`KeyBuf::encode_short`]:
+/// SSSE3 on x86-64, found at run time, and NEON on AArch64, which every
+/// target of that architecture has (docs/HARDWARE.md §2.1).
+///
+/// Every function here has one contract: [`available`] returned `true`. The
+/// pointer ones add the usual one, that sixteen bytes (eight for `load8`)
+/// are readable or writable there, and `read` and `store` that the pointer
+/// is aligned.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod v16 {
+    use core::arch::x86_64::{
+        __m128i, _mm_and_si128, _mm_cmpeq_epi8, _mm_cmpgt_epi8, _mm_cvtsi64_si128, _mm_load_si128,
+        _mm_loadl_epi64, _mm_loadu_si128, _mm_min_epu8, _mm_movemask_epi8, _mm_or_si128,
+        _mm_set1_epi8, _mm_shuffle_epi8, _mm_store_si128, _mm_xor_si128,
+    };
+
+    pub(super) type V = __m128i;
+
+    /// Whether this processor has SSSE3. Without `std` there is no way to
+    /// ask, and the answer is the build's.
+    #[inline(always)]
+    pub(super) fn available() -> bool {
+        #[cfg(feature = "std")]
+        {
+            std::arch::is_x86_feature_detected!("ssse3")
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            cfg!(target_feature = "ssse3")
+        }
+    }
+
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn load(p: *const u8) -> V {
+        // SAFETY: the module's contract; the load is unaligned.
+        unsafe { _mm_loadu_si128(p.cast()) }
+    }
+
+    /// Eight bytes in the low lanes, zeros above.
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn load8(p: *const u8) -> V {
+        // SAFETY: the module's contract; reads eight bytes, unaligned.
+        unsafe { _mm_loadl_epi64(p.cast()) }
+    }
+
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn read(p: *const V) -> V {
+        // SAFETY: the module's contract.
+        unsafe { _mm_load_si128(p) }
+    }
+
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn store(p: *mut V, v: V) {
+        // SAFETY: the module's contract.
+        unsafe { _mm_store_si128(p, v) }
+    }
+
+    /// `x` in the low eight lanes, lane 0 its low byte, zeros above.
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn low64(x: u64) -> V {
+        _mm_cvtsi64_si128(x as i64)
+    }
+
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn splat(b: u8) -> V {
+        _mm_set1_epi8(b as i8)
+    }
+
+    /// Lane `i` of the result is lane `control[i]` of `v`, or zero where
+    /// `control[i]` has its top bit set.
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn shuffle(v: V, control: V) -> V {
+        _mm_shuffle_epi8(v, control)
+    }
+
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn or(a: V, b: V) -> V {
+        _mm_or_si128(a, b)
+    }
+
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn xor(a: V, b: V) -> V {
+        _mm_xor_si128(a, b)
+    }
+
+    /// Unsigned minimum, lane by lane.
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn min(a: V, b: V) -> V {
+        _mm_min_epu8(a, b)
+    }
+
+    /// `A..=Z` folded to lower case, lane by lane.
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn fold(v: V) -> V {
+        // Signed compares: an octet of 0x80 or more is negative, so it is
+        // not above `A - 1` and is left alone.
+        let upper = _mm_and_si128(
+            _mm_cmpgt_epi8(v, _mm_set1_epi8(b'A' as i8 - 1)),
+            _mm_cmpgt_epi8(_mm_set1_epi8(b'Z' as i8 + 1), v),
+        );
+        _mm_or_si128(v, _mm_and_si128(upper, _mm_set1_epi8(0x20)))
+    }
+
+    /// Whether any lane is below 3.
+    #[inline]
+    #[target_feature(enable = "ssse3")]
+    pub(super) unsafe fn any_below_3(v: V) -> bool {
+        // An unsigned octet is at most 2 exactly when min(octet, 2) is it.
+        _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_min_epu8(v, _mm_set1_epi8(2)), v)) != 0
+    }
+}
+
+/// See the x86-64 module of the same name: the same functions on NEON.
+#[cfg(all(target_arch = "aarch64", not(miri)))]
+mod v16 {
+    use core::arch::aarch64::{
+        uint8x16_t, vandq_u8, vcgtq_u8, vcltq_u8, vcombine_u8, vdup_n_u8, vdupq_n_u8, vdupq_n_u64,
+        veorq_u8, vld1_u8, vld1q_u8, vminq_u8, vminvq_u8, vorrq_u8, vqtbl1q_u8,
+        vreinterpretq_u8_u64, vsetq_lane_u64, vst1q_u8,
+    };
+
+    pub(super) type V = uint8x16_t;
+
+    /// NEON is part of every AArch64 target Rust has.
+    #[inline(always)]
+    pub(super) fn available() -> bool {
+        true
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn load(p: *const u8) -> V {
+        // SAFETY: the module's contract.
+        unsafe { vld1q_u8(p) }
+    }
+
+    /// Eight bytes in the low lanes, zeros above.
+    #[inline(always)]
+    pub(super) unsafe fn load8(p: *const u8) -> V {
+        // SAFETY: the module's contract; reads eight bytes.
+        unsafe { vcombine_u8(vld1_u8(p), vdup_n_u8(0)) }
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn read(p: *const V) -> V {
+        // SAFETY: the module's contract.
+        unsafe { vld1q_u8(p.cast()) }
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn store(p: *mut V, v: V) {
+        // SAFETY: the module's contract.
+        unsafe { vst1q_u8(p.cast(), v) }
+    }
+
+    /// `x` in the low eight lanes, lane 0 its low byte, zeros above.
+    #[inline(always)]
+    pub(super) unsafe fn low64(x: u64) -> V {
+        // SAFETY: NEON is present; lane 0 is in range. AArch64 targets with
+        // these intrinsics are little-endian in lane order.
+        unsafe { vreinterpretq_u8_u64(vsetq_lane_u64::<0>(x, vdupq_n_u64(0))) }
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn splat(b: u8) -> V {
+        // SAFETY: NEON is present.
+        unsafe { vdupq_n_u8(b) }
+    }
+
+    /// Lane `i` of the result is lane `control[i]` of `v`, or zero where
+    /// `control[i]` has its top bit set (any index of 16 or more).
+    #[inline(always)]
+    pub(super) unsafe fn shuffle(v: V, control: V) -> V {
+        // SAFETY: NEON is present.
+        unsafe { vqtbl1q_u8(v, control) }
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn or(a: V, b: V) -> V {
+        // SAFETY: NEON is present.
+        unsafe { vorrq_u8(a, b) }
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn xor(a: V, b: V) -> V {
+        // SAFETY: NEON is present.
+        unsafe { veorq_u8(a, b) }
+    }
+
+    /// Unsigned minimum, lane by lane.
+    #[inline(always)]
+    pub(super) unsafe fn min(a: V, b: V) -> V {
+        // SAFETY: NEON is present.
+        unsafe { vminq_u8(a, b) }
+    }
+
+    /// `A..=Z` folded to lower case, lane by lane.
+    #[inline(always)]
+    pub(super) unsafe fn fold(v: V) -> V {
+        // SAFETY: NEON is present.
+        unsafe {
+            let upper = vandq_u8(
+                vcgtq_u8(v, vdupq_n_u8(b'A' - 1)),
+                vcltq_u8(v, vdupq_n_u8(b'Z' + 1)),
+            );
+            vorrq_u8(v, vandq_u8(upper, vdupq_n_u8(0x20)))
+        }
+    }
+
+    /// Whether any lane is below 3.
+    #[inline(always)]
+    pub(super) unsafe fn any_below_3(v: V) -> bool {
+        // SAFETY: NEON is present.
+        unsafe { vminvq_u8(v) < 3 }
+    }
+}
+
 /// Why a byte string is not an absolute, uncompressed wire name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -206,8 +470,9 @@ impl std::error::Error for WireNameError {}
 /// Nothing is initialised until [`KeyBuf::encode`] writes it, so a lookup
 /// does not pay for clearing buffers sized for the longest name, and the
 /// buffers are filled in place and never moved.
+#[repr(C, align(16))]
 struct KeyBuf {
-    /// The key is `key[..len]`.
+    /// The key is `key[..len]`. First, so that it is aligned as the struct is.
     key: [MaybeUninit<u8>; KEY_ROOM],
     /// Offset in the wire name of each label, leftmost first: `starts[..labels]`.
     starts: [MaybeUninit<u8>; LABELS_MAX],
@@ -232,6 +497,154 @@ impl KeyBuf {
     /// Parses `wire` and writes its stored key.
     #[inline(always)]
     fn encode(&mut self, wire: &[u8]) -> Result<Written, WireNameError> {
+        #[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+        if v16::available() {
+            // SAFETY: `available` says the instructions `encode_short` is
+            // compiled with are present on this processor.
+            if let Some(len) = unsafe { self.encode_short(wire) } {
+                // No escape was written, and only a key with one reads
+                // `labels` or `starts`.
+                return Ok(Written { len, labels: 0 });
+            }
+        }
+        self.encode_any(wire)
+    }
+
+    /// The key of a name that holds nothing to escape; `None` for any other
+    /// byte string, which [`KeyBuf::encode_any`] then judges.
+    ///
+    /// One pass over the name. A name without escapes has a key one byte
+    /// shorter than itself, so where each label goes is known when it is
+    /// read: up to sixteen of its octets at a time are moved to their place
+    /// by a byte shuffle and merged into the key's sixteen-byte words, each
+    /// of which is loaded and stored whole.
+    ///
+    /// Two things about how the key is read back decide this form. The map
+    /// loads the key eight bytes at a time while these stores are still in
+    /// the store buffer, and a load is served from there only when one store
+    /// covers all of it; a word stored whole covers both of its halves. And
+    /// what this function costs a lookup in a large map is less its own time
+    /// than the instructions it puts between one lookup's cache misses and
+    /// the next lookup's.
+    ///
+    /// # Safety
+    ///
+    /// [`v16::available`] returned `true`.
+    #[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+    #[cfg_attr(target_arch = "x86_64", target_feature(enable = "ssse3"))]
+    #[cfg_attr(target_arch = "aarch64", inline(always))]
+    unsafe fn encode_short(&mut self, wire: &[u8]) -> Option<usize> {
+        let total = wire.len();
+        if !(4..=WIRE_NAME_MAX).contains(&total) {
+            return None;
+        }
+        // SAFETY: for the whole body. The caller's contract is the one every `v16`
+        // function has. Every table load reads sixteen bytes that end inside
+        // `TABLES`, at the offsets `UP`, `PAST` and `CLOSE` document; every
+        // name load reads bytes that the bound beside it puts inside `wire`
+        // or inside `head`; every key access is to a sixteen-byte word of
+        // `key` at or below the one after the word the key ends in,
+        // `(total - 2) / 16 + 1 <= 16`, and `key` is aligned to 16 and
+        // longer than 17 such words.
+        unsafe {
+            let tables = TABLES.as_ptr();
+            let key = self.key.as_mut_ptr().cast::<v16::V>();
+            // The words the key touches: the labels are merged into them.
+            // Three cover a name of 34 octets, stored one by one so that
+            // each is one store.
+            let zero = v16::splat(0);
+            v16::store(key, zero);
+            v16::store(key.add(1), zero);
+            v16::store(key.add(2), zero);
+            if total > 34 {
+                let mut word = 3;
+                while word <= (total - 2) / 16 + 1 {
+                    v16::store(key.add(word), zero);
+                    word += 1;
+                }
+            }
+
+            // Sixteen readable bytes from every label octet: the name
+            // itself, or, for a name under sixteen octets, a copy built from
+            // two loads that overlap and stored as one word.
+            let mut head = MaybeUninit::<v16::V>::uninit();
+            let (base, last) = if total >= 16 {
+                (wire.as_ptr(), total - 16)
+            } else {
+                let name = if total >= 8 {
+                    let lo = v16::load8(wire.as_ptr());
+                    let hi = v16::load8(wire.as_ptr().add(total - 8));
+                    let up = v16::load(tables.add(UP - (total - 8)));
+                    v16::or(lo, v16::shuffle(hi, up))
+                } else {
+                    let lo = wire.as_ptr().cast::<u32>().read_unaligned();
+                    let hi = wire.as_ptr().add(total - 4).cast::<u32>().read_unaligned();
+                    v16::low64(
+                        u32::from_le(lo) as u64 | (u32::from_le(hi) as u64) << (8 * (total - 4)),
+                    )
+                };
+                v16::store(head.as_mut_ptr(), name);
+                (head.as_ptr().cast::<u8>(), 0)
+            };
+
+            // The least value seen in each lane, over every label octet.
+            let mut least = v16::splat(0xFF);
+            // `k <= 16` octets of a label from `from`, to the key at `pos`;
+            // after fewer than sixteen, the separator.
+            let mut piece = |from: usize, k: usize, pos: usize| {
+                let load = from.min(last);
+                let down = v16::load(tables.add(UP + (from - load)));
+                // All ones in the lanes past the label's octets: they do not
+                // lower `least`, and folding leaves them alone.
+                let past = v16::load(tables.add(PAST - k));
+                let octets = v16::or(v16::shuffle(v16::load(base.add(load)), down), past);
+                least = v16::min(least, octets);
+                // Clears the lanes past the octets, but for the separator.
+                let piece = v16::xor(v16::fold(octets), v16::load(tables.add(CLOSE - k)));
+                let off = pos & 15;
+                let here = v16::shuffle(piece, v16::load(tables.add(UP - off)));
+                let next = v16::shuffle(piece, v16::load(tables.add(UP + 16 - off)));
+                let dst = key.add(pos >> 4);
+                v16::store(dst, v16::or(v16::read(dst), here));
+                v16::store(dst.add(1), v16::or(v16::read(dst.add(1)), next));
+            };
+
+            let mut at = 0;
+            loop {
+                // `at < total` here: it is 0, or the check below held.
+                let n = *wire.get_unchecked(at) as usize;
+                if n == 0 {
+                    break;
+                }
+                let mut from = at + 1;
+                at = from + n;
+                // A length octet that is none, or a label not followed by
+                // another length octet.
+                if n > LABEL_MAX || at >= total {
+                    return None;
+                }
+                // The label and its separator end `at` bytes into the name,
+                // so that far before the key's end.
+                let mut pos = total - 1 - at;
+                let mut rest = n;
+                while rest >= 16 {
+                    piece(from, 16, pos);
+                    from += 16;
+                    pos += 16;
+                    rest -= 16;
+                }
+                piece(from, rest, pos);
+            }
+            if at + 1 != total || v16::any_below_3(least) {
+                return None;
+            }
+            Some(total - 1)
+        }
+    }
+
+    /// [`KeyBuf::encode`] for any byte string.
+    #[inline(always)]
+    fn encode_any(&mut self, wire: &[u8]) -> Result<Written, WireNameError> {
         if wire.len() > WIRE_NAME_MAX {
             return Err(WireNameError::TooLong);
         }
@@ -683,6 +1096,68 @@ mod tests {
                 }
             }
             check(src);
+        }
+    }
+
+    /// Names of every length, cut into labels at random, against the octet
+    /// rule. Where the shuffle path is compiled this is its test: every
+    /// length, every label boundary, labels on both sides of sixteen octets,
+    /// and octets that send it to the general path.
+    #[test]
+    fn names_of_every_shape_match_the_octet_rule() {
+        let mut rng = XorShift(0x5EED_0F1A_BE15 | 1);
+        let mut out = [0u8; DNS_KEY_MAX];
+        let mut seen = [false; WIRE_NAME_MAX + 1];
+        for round in 0..(if cfg!(miri) { 300 } else { 200_000 }) {
+            // Three names in four are short, where the loads overlap or are
+            // shifted; the fourth runs up to the longest name.
+            let long = round % 4 == 3;
+            let budget = 1 + (rng.next() % if long { 253 } else { 44 }) as usize;
+            let mut labels: Vec<Vec<u8>> = Vec::new();
+            let mut used = 0;
+            while used < budget {
+                let room = (budget - used).min(if long { LABEL_MAX } else { 20 });
+                let len = 1 + (rng.next() % room as u64) as usize;
+                // One name in eight holds octets the key escapes; the others
+                // draw from every other octet value, upper case included.
+                let floor = if round % 8 == 0 { 0u64 } else { 3 };
+                labels.push(
+                    (0..len)
+                        .map(|_| (floor + rng.next() % (256 - floor)) as u8)
+                        .collect(),
+                );
+                used += len + 1;
+            }
+            let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
+            let w = wire(&refs);
+            if w.len() > WIRE_NAME_MAX {
+                continue;
+            }
+            seen[w.len()] = true;
+            let mut want = Vec::new();
+            for l in labels.iter().rev() {
+                for &o in l {
+                    if o > ESC {
+                        want.push(o.to_ascii_lowercase());
+                    } else {
+                        want.extend_from_slice(&[ESC, o + ESC]);
+                    }
+                }
+                want.push(SEP);
+            }
+            let n = encode_wire_name(&w, &mut out).unwrap();
+            assert_eq!(&out[..n], want.as_slice(), "name {w:?}");
+            // A name cut short, or with a byte after its root, is refused.
+            assert!(encode_wire_name(&w[..w.len() - 1], &mut out).is_err());
+            let mut long = w.clone();
+            long.push(0);
+            assert!(encode_wire_name(&long, &mut out).is_err());
+        }
+        if !cfg!(miri) {
+            assert!(
+                seen[3..=WIRE_NAME_MAX].iter().all(|&s| s),
+                "a length was never drawn"
+            );
         }
     }
 
