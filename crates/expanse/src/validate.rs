@@ -612,6 +612,11 @@ fn walk<const MAP: bool, const CHECK_BRANCH_POP0: bool>(
             if !digits[..num].windows(2).all(|w| w[0] < w[1]) {
                 return Err("linear branch digits unsorted".into());
             }
+            // `get::locate_slot` reaches a slot at or above `num` on an absent
+            // digit and relies on the null edge there (#1759).
+            if edges[num..].iter().any(|e| !e.is_null()) {
+                return Err("linear branch holds an edge at or above its count".into());
+            }
             let mut pop = 0;
             for child in edges.iter().take(num) {
                 if child.is_null() {

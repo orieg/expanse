@@ -6669,6 +6669,53 @@ mod tests {
         assert_eq!(map.mem_used(), 0);
     }
 
+    /// `locate_slot` through a `BranchL3` of one, two and three children, on
+    /// every byte at that digit, after inserts and after the removals that
+    /// shrink the node again. Digit 0 absent is the case where a dead slot's
+    /// zero digit matches the probe and its null edge answers.
+    #[test]
+    fn value_slot_through_a_branch_l3_matches_the_model() {
+        // The removed digit sorts after the others (its slot is already the
+        // last) or before them (the edges above it shift down over it).
+        for (digits, gone) in [
+            (vec![1u64], 250u64),
+            (vec![0], 250),
+            (vec![5, 200], 250),
+            (vec![5, 200], 1),
+            (vec![9], 1),
+            (vec![0, 9], 250),
+            (vec![2, 18, 34], 250),
+        ] {
+            let mut map = ExpanseMap::new();
+            let mut model = BTreeMap::new();
+            // Enough keys per digit for a tree, and one more digit to remove.
+            for &d in digits.iter().chain(&[gone]) {
+                for k in 0..80u64 {
+                    let key = (d << 16) | (k * 3);
+                    map.insert(key, key + 1);
+                    model.insert(key, key + 1);
+                }
+            }
+            for round in 0..2 {
+                if round == 1 {
+                    for k in 0..80u64 {
+                        let key = (gone << 16) | (k * 3);
+                        assert_eq!(map.remove(key), model.remove(&key));
+                    }
+                }
+                map.validate();
+                for d in 0..256u64 {
+                    for low in [0u64, 3, 4, 237] {
+                        let key = (d << 16) | low;
+                        // SAFETY: read before any mutation.
+                        let got = map.get_value_slot(key).map(|p| unsafe { *p.as_ptr() });
+                        assert_eq!(got, model.get(&key).copied(), "{digits:?} {key:#x}");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn model_prefix_runs() {
         model_run(0x6F, |rng| {
