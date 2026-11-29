@@ -150,6 +150,7 @@ python3 scripts/pin_exposure.py --self-test
 bash scripts/bench_host/runner_check.sh --self-test
 python3 scripts/stock_libjudy.py --self-test
 python3 scripts/judyl_get_counters_analyze.py --self-test
+python3 scripts/judyl_get_branch_sites.py --self-test
 python3 scripts/warmup_ramp.py --self-test
 python3 scripts/bench_report.py --self-test
 python3 scripts/update_homebrew_formula.py --self-test
