@@ -197,6 +197,30 @@ pub fn wire_from_key_nul(key: &[u8]) -> Vec<u8> {
     wire
 }
 
+/// `ExpanseDnsMap` over the population's wire names (`wires[i]` is name
+/// `i`), built in `order` and checked: population and every name reading
+/// back its index. Amendment A5's `expanse_dns` arm.
+pub fn build_dns(
+    w: &dns_common::World,
+    wires: &[Vec<u8>],
+    order: &[usize],
+) -> expanse_trie::ExpanseDnsMap {
+    let mut m = expanse_trie::ExpanseDnsMap::new();
+    for &i in order {
+        assert_eq!(
+            m.insert(&wires[i], i as u64),
+            Ok(None),
+            "expanse_dns: bad or duplicate name"
+        );
+    }
+    assert_eq!(m.len() as usize, w.n, "expanse_dns population");
+    let lost = (0..w.n)
+        .filter(|&i| m.get(&wires[i]) != Some(i as u64))
+        .count();
+    assert_eq!(lost, 0, "expanse_dns lost names");
+    m
+}
+
 /// Requested bytes of the allocations a counted trie holds live.
 pub fn counted_bytes() -> usize {
     // SAFETY: reads a process-global counter; no preconditions.

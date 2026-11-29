@@ -11,7 +11,9 @@
 //! BIND 9's qp-trie twice: `bind_qp` runs the same loop with one
 //! `dns_qp_getname` per label, and `bind_qp_lookup` makes one `dns_qp_lookup`
 //! on the full name, which returns the closest ancestor itself. The second is
-//! the one arm that does not run the loop.
+//! one of the two arms that do not run the loop. The other is amendment A5's
+//! `expanse_dns`: one `ExpanseDnsMap::closest_encloser` on the full wire
+//! name, converted to its stored key inside the window.
 //!
 //! One process times one round (`--round K`): every arm once, arm order
 //! rotated by `K`. The suite runner starts one process per round.
@@ -29,7 +31,7 @@
 //! | `miss_gen_method` | Generator-rule labels in front of a uniformly drawn present two-label name; the name one label below the present one is rejected on membership, and deeper names cannot be present (the population holds no name of four labels) |
 //! | `value_dereference` | `black_box` of the encloser's value |
 //! | `measured_region` | Probe passes only; generation, encoding, cut offsets, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order, probe order and loop on every arm; `u64` payload on all four; `knot_qp` is reached through one C call per lookup with no cross-language inlining, and its wildcard-aware lookup is not used; `expanse_direct` reads the NUL-free key form, validated once outside the window; with the `bind` feature, `bind_qp` runs the loop over `dns_name_t`s prepared for every cut and `bind_qp_lookup` replaces the loop by BIND's single closest-ancestor call, both through two calls per lookup |
+//! | `arm_symmetry` | Identical names, values, build order, probe order and loop on every arm; `u64` payload on all four; `knot_qp` is reached through one C call per lookup with no cross-language inlining, and its wildcard-aware lookup is not used; `expanse_direct` reads the NUL-free key form, validated once outside the window; with the `bind` feature, `bind_qp` runs the loop over `dns_name_t`s prepared for every cut and `bind_qp_lookup` replaces the loop by BIND's single closest-ancestor call, both through two calls per lookup, and `expanse_dns` replaces the loop by one call on the wire name, which it parses and converts inside the window |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region; every arm's encloser and lookup count checked before timing. |
 
@@ -40,6 +42,8 @@ use expanse_dns_bench::dns_common::{
     key_direct, key_nul, nul_free, time_round,
 };
 use expanse_dns_bench::{TWINS, build_knot};
+#[cfg(feature = "bind")]
+use expanse_dns_bench::{build_dns, wire_from_key_nul};
 use expanse_trie::strmap::NulFreeStr;
 use serde_json::json;
 use std::hint::black_box;
@@ -123,6 +127,18 @@ fn main() {
             }
             (population_wires(&w), BindNames::from_keys_nul(&cuts), base)
         };
+        // The full name of each probe in wire form, and where its closest
+        // encloser starts in it.
+        #[cfg(feature = "bind")]
+        let probes_wire: Vec<(Vec<u8>, usize)> = probes
+            .iter()
+            .map(|p| {
+                let full = wire_from_key_nul(&p.key);
+                let encloser = wire_from_key_nul(&p.key[..p.cuts[p.tries - 1] as usize]);
+                let offset = full.len() - encloser.len();
+                (full, offset)
+            })
+            .collect();
         for order in ORDERS {
             let build = w.build_order(order);
             let mut ordered = None;
@@ -175,6 +191,16 @@ fn main() {
                 }
                 assert_eq!(made, lookups, "bind_qp disagrees on the lookup count");
             }
+            #[cfg(feature = "bind")]
+            let dnsmap = build_dns(&w, &wires, &build);
+            #[cfg(feature = "bind")]
+            for (p, (full, offset)) in probes.iter().zip(&probes_wire) {
+                assert_eq!(
+                    dnsmap.closest_encloser(full),
+                    Some((*offset, p.answer)),
+                    "expanse_dns: wrong closest encloser"
+                );
+            }
 
             #[allow(unused_mut)]
             let mut arms = vec![
@@ -211,6 +237,16 @@ fn main() {
                         })
                     }),
                 },
+                Arm {
+                    name: "expanse_dns",
+                    pass: Box::new(|r| {
+                        pass_idx(probes.len(), r, |j| {
+                            dnsmap
+                                .closest_encloser(&probes_wire[j].0)
+                                .map_or(u64::MAX, |(_, v)| v)
+                        })
+                    }),
+                },
             ]);
             let rows = time_round(arms, probes.len(), cli.round);
             cells.push(json!({
@@ -222,7 +258,7 @@ fn main() {
                 "rounds_raw": rows,
             }));
             #[cfg(feature = "bind")]
-            drop(bind);
+            drop((bind, dnsmap));
             drop((ordered, direct, qp, knot));
         }
     }

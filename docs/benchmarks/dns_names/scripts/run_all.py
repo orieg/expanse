@@ -40,6 +40,10 @@ its build needs and builds libisc and libdns under the crate's target
 directory; nothing is installed. The artifacts are
 `results/baseline_c_bind_*.json`, with every arm also paired over `bind_qp`.
 
+`--c-arms --dns` is that build's three timed binaries read for amendment A5:
+the arm `expanse_dns` (`ExpanseDnsMap` on wire names) paired over each twin.
+It writes `results/baseline_c_dns_*.json` and runs no census.
+
 `--quick` writes to the gitignored results/quick/ and never touches a
 committed artifact (section 8.5). Its processes are too short for a load
 window each, so one window spans them all.
@@ -49,7 +53,7 @@ and a finding fails the run. Two entry points hold the host-wide benchmark
 lock and the core pin before calling this file: the bare-metal workflow and
 ../run.sh. Running this file directly skips both.
 
-  run_all.py [--c-arms [--bind]] [--quick] [--rounds N] [--host-desc D] [--run-id URL]
+  run_all.py [--c-arms [--bind | --dns]] [--quick] [--rounds N] [--host-desc D] [--run-id URL]
   run_all.py --self-test
 """
 
@@ -150,12 +154,20 @@ BIND_EXTRA_PAIRS = {
         (a, "bind_qp_lookup") for a in ("expanse_ordered", "expanse_direct", "qp_trie", KNOT)),
 }
 C_BIND_ARTIFACTS = [f.replace("baseline_c_", "baseline_c_bind_") for f in C_ARTIFACTS]
+#: Amendment A5: `expanse_dns` in the `bind` build, and what it is paired over.
+DNS = "expanse_dns"
+DNS_PAIRS = {
+    "dns_c_get": (BIND, KNOT, "expanse_direct", "bind_qp_keyed", "qp_trie"),
+    "dns_c_predecessor": (BIND, KNOT, "expanse_direct", "btreemap"),
+    "dns_c_closest_encloser": ("bind_qp_lookup", KNOT, "expanse_direct", BIND, "qp_trie"),
+}
+C_DNS_ARTIFACTS = [f.replace("baseline_c_", "baseline_c_dns_") for f, _ in C_TIMED.values()]
 ALL_TIMED = {**TIMED, **C_TIMED}
 MEMORIES = (MEMORY[0], C_MEMORY[0])
 
 
-def timed_arms(bench: str, bind: bool) -> tuple:
-    return ALL_TIMED[bench][1] + (BIND_ARMS[bench] if bind else ())
+def timed_arms(bench: str, bind: bool, dns: bool = False) -> tuple:
+    return ALL_TIMED[bench][1] + (BIND_ARMS[bench] if bind else ()) + ((DNS,) if dns else ())
 
 ESTIMATOR_RATIO = (
     "paired per round: the first-named arm's ns per operation over the second's, so a "
@@ -244,9 +256,10 @@ def merge_cells(runs: list, list_key: str, key_fields: tuple) -> list[dict]:
     return cells
 
 
-def annotate_timed(bench: str, cells: list[dict], bind: bool = False) -> None:
+def annotate_timed(bench: str, cells: list[dict], bind: bool = False,
+                   dns: bool = False) -> None:
     """Per-arm medians and the paired ratios of one timed harness's cells, in place."""
-    arms = timed_arms(bench, bind)
+    arms = timed_arms(bench, bind, dns)
     for cell in cells:
         series = {a: by_round(cell["rounds_raw"], a, "ns_per_op") for a in arms}
         cell["ns_per_op"] = {a: statistics.median(series[a].values()) for a in arms}
@@ -254,8 +267,10 @@ def annotate_timed(bench: str, cells: list[dict], bind: bool = False) -> None:
             pairs = [(a, KNOT) for a in arms if a != KNOT]
             pairs += [C_CONTROL] if C_CONTROL[1] in arms else []
             if bind:
-                pairs += [(a, BIND) for a in arms if not a.startswith("bind_")]
+                pairs += [(a, BIND) for a in arms if not a.startswith("bind_") and a != DNS]
                 pairs += list(BIND_EXTRA_PAIRS.get(bench, ()))
+            if dns:
+                pairs = [p for p in pairs if DNS not in p] + [(DNS, t) for t in DNS_PAIRS[bench]]
         else:
             pairs = ([(SUBJECT, a) for a in arms if a not in (SUBJECT, PRE)]
                      + list(EXTRA_PAIRS.get(bench, ())))
@@ -279,13 +294,14 @@ def annotate_concurrent(cells: list[dict]) -> dict:
             for w in sorted({c["readers"] for c in cells})}
 
 
-def build_artifact(bench: str, runs: list, prov: dict, bind: bool = False) -> dict:
+def build_artifact(bench: str, runs: list, prov: dict, bind: bool = False,
+                   dns: bool = False) -> dict:
     """Merges and annotates one harness's `(payload, window)` runs into its artifact."""
     head = {k: v for k, v in runs[0][0].items()
             if k not in ("cells", "throughput", "memory", "round")}
     if bench in ALL_TIMED:
         cells = merge_cells(runs, "cells", ("population", "order", "probe_class"))
-        annotate_timed(bench, cells, bind)
+        annotate_timed(bench, cells, bind, dns)
         return attach({**head, "rounds": len(runs), "cells": cells}, prov)
     if bench == CONCURRENT[0]:
         cells = merge_cells(runs, "throughput", ("arm", "readers"))
@@ -344,7 +360,9 @@ def plan_c(quick: bool, rounds: int | None) -> list[tuple[str, int]]:
     return [(b, n) for b in C_TIMED] + [(C_MEMORY[0], 1)]
 
 
-def artifact_name(bench: str, bind: bool = False) -> str:
+def artifact_name(bench: str, bind: bool = False, dns: bool = False) -> str:
+    if dns:
+        return artifact_name(bench).replace("baseline_c_", "baseline_c_dns_")
     if bind:
         return artifact_name(bench).replace("baseline_c_", "baseline_c_bind_")
     if bench in ALL_TIMED:
@@ -509,12 +527,13 @@ def summarize(bench: str, art: dict) -> None:
               f"{r['bytes_per_name']:8.2f} B/name requested")
 
 
-def write_all(runs: dict, prov: dict, out_dir: Path, bind: bool = False) -> None:
+def write_all(runs: dict, prov: dict, out_dir: Path, bind: bool = False,
+              dns: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for bench, pairs in runs.items():
-        art = build_artifact(bench, pairs, prov, bind)
+        art = build_artifact(bench, pairs, prov, bind, dns)
         summarize(bench, art)
-        path = out_dir / artifact_name(bench, bind)
+        path = out_dir / artifact_name(bench, bind, dns)
         path.write_text(json.dumps(art, indent=2) + "\n", encoding="utf-8")
         print(f"    wrote {path}")
 
@@ -538,12 +557,12 @@ def judge_written(out_dir: Path, artifacts: list[str]) -> list[str]:
 # self-test
 # --------------------------------------------------------------------------
 
-def _synthetic(bench: str, rd: int, bind: bool = False) -> dict:
+def _synthetic(bench: str, rd: int, bind: bool = False, dns: bool = False) -> dict:
     """What one round process of `bench` prints: round `rd` alone."""
     head = {"benchmark": bench, "workload_id": bench, "quick": True, "round": rd,
             "min_window_ns": 20_000_000}
     if bench in ALL_TIMED:
-        arms = timed_arms(bench, bind)
+        arms = timed_arms(bench, bind, dns)
         rows = [{"round": rd, "arm": a, "ns_per_op": 100.0 * (k + 1) + rd * (k + 1),
                  "reps": 3, "position": k} for k, a in enumerate(arms)]
         return {**head, "cells": [{"population": 1000, "order": "sorted",
@@ -656,6 +675,28 @@ def self_test() -> int:
             "expanse_ordered_over_bind_qp"} <= set(b_enc), b_enc.keys()
     assert "expanse_ordered_over_bind_qp" in arts["dns_c_predecessor+bind"]["cells"][0]["ratios"]
 
+    # A5: `expanse_dns` is the last arm of the `bind` build and is paired over
+    # each twin; the mode has three artifacts and no census.
+    assert not set(C_DNS_ARTIFACTS) & set(C_BIND_ARTIFACTS + C_ARTIFACTS + ARTIFACTS)
+    for bench in C_TIMED:
+        art = build_artifact(bench, [(_synthetic(bench, rd, True, True), window)
+                                     for rd in range(3)], prov, True, True)
+        got = bench_windowed.judge(SUITE, [(artifact_name(bench, True, True), art)])
+        assert got == [], f"{bench} --dns: the binary's shape must pass the gate: {got}"
+        ratios = art["cells"][0]["ratios"]
+        assert {f"{DNS}_over_{t}" for t in DNS_PAIRS[bench]} <= set(ratios), ratios.keys()
+        assert not any(k.endswith(f"_over_{DNS}") for k in ratios), ratios.keys()
+    # Arm k reads (100 + rd)(k + 1): `expanse_dns` (eighth on get) over
+    # `bind_qp` (sixth) is exactly 8/6 each round.
+    d_get = build_artifact("dns_c_get", [(_synthetic("dns_c_get", rd, True, True), window)
+                                         for rd in range(3)], prov, True, True)
+    assert abs(d_get["cells"][0]["ratios"]["expanse_dns_over_bind_qp"]["point"] - 8 / 6) < 1e-12
+    # The A4 mode reads the same binaries and ignores the arm's rows.
+    plain = build_artifact("dns_c_get", [(_synthetic("dns_c_get", rd, True, True), window)
+                                         for rd in range(3)], prov, True)
+    assert not any(DNS in k for k in plain["cells"][0]["ratios"]), plain["cells"][0]["ratios"]
+    assert DNS not in plain["cells"][0]["ns_per_op"]
+
     # Fewer than three rounds carry no interval and say why.
     short = interval([1.0, 2.0], True)
     assert short["ci_lower"] is None and "why_no_interval" in short, short
@@ -699,6 +740,9 @@ def main() -> None:
                     help="run amendment A3's C qp-trie binaries instead of the suite's harnesses")
     ap.add_argument("--bind", action="store_true",
                     help="with --c-arms: add BIND 9's qp-trie (A4); fetches and builds BIND first")
+    ap.add_argument("--dns", action="store_true",
+                    help="with --c-arms: the BIND build's timed binaries read for the "
+                         "`expanse_dns` arm (A5)")
     ap.add_argument("--quick", action="store_true", help="smoke run into results/quick/ (gitignored)")
     ap.add_argument("--rounds", type=int, help="round processes per timed harness")
     ap.add_argument("--host-desc", default="", help="anonymized host description (never a hostname)")
@@ -711,11 +755,17 @@ def main() -> None:
         sys.exit("--rounds takes a positive integer")
     quick = args.quick
     out_dir = RESULTS_DIR / "quick" if quick else RESULTS_DIR
-    c_arms, bind = args.c_arms, args.bind
+    c_arms, dns = args.c_arms, args.dns
+    bind = args.bind or dns
     if bind and not c_arms:
-        sys.exit("--bind is a mode of --c-arms")
+        sys.exit("--bind and --dns are modes of --c-arms")
+    if args.bind and dns:
+        sys.exit("--bind and --dns write different artifacts: give one")
     steps = plan_c(quick, args.rounds) if c_arms else plan(quick, args.rounds)
-    artifacts = C_BIND_ARTIFACTS if bind else C_ARTIFACTS if c_arms else ARTIFACTS
+    if dns:
+        steps = [s for s in steps if s[0] in C_TIMED]
+    artifacts = (C_DNS_ARTIFACTS if dns else C_BIND_ARTIFACTS if bind
+                 else C_ARTIFACTS if c_arms else ARTIFACTS)
 
     pin = os.environ.get("EXPANSE_BENCH_PIN_APPLIED", "unset")
     prov = {
@@ -747,7 +797,7 @@ def main() -> None:
         add_load(prov, "start")
         runs = run_quick(prov, steps) if quick else run_full(prov, steps)
     add_load(prov, "end")
-    write_all(runs, prov, out_dir, bind)
+    write_all(runs, prov, out_dir, bind, dns)
     if not c_arms:
         # Python CPU, so only after the last timed process and the closing snapshot.
         add_bounds(out_dir)

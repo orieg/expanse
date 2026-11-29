@@ -8,7 +8,9 @@
 //! Built with the crate's `bind` feature (amendment A4) the binary also times
 //! BIND 9's qp-trie: `bind_qp` (`dns_qp_getname`, which converts the name to a
 //! trie key on every call) and `bind_qp_keyed` (`dns_qp_getkey`, the key
-//! computed outside the window).
+//! computed outside the window), and amendment A5's `expanse_dns`:
+//! `ExpanseDnsMap::get` on the wire name, which parses the name and writes
+//! its stored key inside the window.
 //!
 //! One process times one round (`--round K`): every arm once, arm order
 //! rotated by `K`. The suite runner starts one process per round.
@@ -26,7 +28,7 @@
 //! | `miss_gen_method` | `miss_new_sld`: the continuation of the population's generator stream, whose second-level names the population does not hold. `miss_under_sld`: a generator-rule label in front of a uniformly drawn present two-label name, rejected on membership |
 //! | `value_dereference` | `black_box` of the returned value or 0 |
 //! | `measured_region` | Probe passes only; name generation, key encoding, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order and probe order on every arm, `u64` payload on all five; `knot_qp` and `qp_trie` read `key_nul`, and `knot_qp` copies its keys as `qp_trie` owns them; `knot_qp` is reached through one C call per lookup with no cross-language inlining, where a Rust arm's lookup may be inlined; `expanse_direct` and `expanse_ordered_pre_encoded` as in `dns_get`; with the `bind` feature, `bind_qp` and `bind_qp_keyed` read the same names as prepared `dns_name_t`s or as precomputed trie keys, through two calls per lookup, from a trie that holds no key bytes and keeps one name record per leaf; all arms built before any is timed, the BIND trie last |
+//! | `arm_symmetry` | Identical names, values, build order and probe order on every arm, `u64` payload on all five; `knot_qp` and `qp_trie` read `key_nul`, and `knot_qp` copies its keys as `qp_trie` owns them; `knot_qp` is reached through one C call per lookup with no cross-language inlining, where a Rust arm's lookup may be inlined; `expanse_direct` and `expanse_ordered_pre_encoded` as in `dns_get`; with the `bind` feature, `bind_qp` and `bind_qp_keyed` read the same names as prepared `dns_name_t`s or as precomputed trie keys, through two calls per lookup, from a trie that holds no key bytes and keeps one name record per leaf, and `expanse_dns` reads the same names in wire form and converts each to its stored key inside the window, where `knot_qp` is handed its key and `bind_qp` a prepared `dns_name_t`; all arms built before any is timed, the BIND trie last |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region, same-generator misses rejected on membership, both insertion orders, every arm's hits and value sum checked before timing. |
 
@@ -37,6 +39,8 @@ use expanse_dns_bench::dns_common::{
     emit_with_twins, nul_free, time_round,
 };
 use expanse_dns_bench::{TWINS, build_knot};
+#[cfg(feature = "bind")]
+use expanse_dns_bench::{build_dns, wire_from_key_nul};
 use expanse_trie::domain::escape_encode;
 use serde_json::json;
 use std::hint::black_box;
@@ -110,6 +114,8 @@ fn main() {
             let (qp, knot) = (qp.expect("built"), knot.expect("built"));
             #[cfg(feature = "bind")]
             let bind = build_bind(&w, &wires, &build);
+            #[cfg(feature = "bind")]
+            let dnsmap = build_dns(&w, &wires, &build);
 
             for (class, misses) in [
                 ("hit+miss_new_sld", &w.new_sld),
@@ -154,6 +160,15 @@ fn main() {
                     );
                     (names, keys)
                 };
+                #[cfg(feature = "bind")]
+                let probes_wire: Vec<Vec<u8>> =
+                    probes.iter().map(|k| wire_from_key_nul(k)).collect();
+                #[cfg(feature = "bind")]
+                assert_eq!(
+                    census(&probes_wire, |k| dnsmap.get(k)),
+                    want,
+                    "{class}: expanse_dns disagrees"
+                );
 
                 #[allow(unused_mut)]
                 let mut arms = vec![
@@ -190,6 +205,10 @@ fn main() {
                         name: "bind_qp_keyed",
                         pass: Box::new(|r| pass_idx(probes.len(), r, |i| bind.get_key(&bkeys, i))),
                     },
+                    Arm {
+                        name: "expanse_dns",
+                        pass: Box::new(|r| pass_get(&probes_wire, r, |k| dnsmap.get(k))),
+                    },
                 ]);
                 let rows = time_round(arms, probes.len(), cli.round);
                 cells.push(json!({
@@ -203,7 +222,7 @@ fn main() {
             }
             drop((ordered, direct, qp, knot));
             #[cfg(feature = "bind")]
-            drop(bind);
+            drop((bind, dnsmap));
         }
     }
     emit_with_twins("dns_c_get", &cli, "cells", cells, &TWINS);

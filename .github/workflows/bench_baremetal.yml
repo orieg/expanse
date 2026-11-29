@@ -135,6 +135,7 @@ on:
           - dns_names
           - dns_names_c
           - dns_names_c_bind
+          - dns_names_c_dns
           - hashbrown_comparison
           - patricia_d2_paging
           - hot_string_memory
@@ -1321,7 +1322,7 @@ jobs:
                   --run-id "$RUN_URL" \
                   | tee bench-output.txt
                 ;;
-              "dns_names_c"|"dns_names_c_bind")
+              "dns_names_c"|"dns_names_c_bind"|"dns_names_c_dns")
                 # The DNS suite's C qp-trie arms (#1800, METHODOLOGY amendments
                 # A3 and A4): Knot DNS's qp-trie from the pinned
                 # `third_party/knot` submodule, linked by the detached crate
@@ -1351,6 +1352,7 @@ jobs:
                 fi
                 C_MODE="--c-arms"
                 if [ "$SUITE" = "dns_names_c_bind" ]; then C_MODE="--c-arms --bind"; fi
+                if [ "$SUITE" = "dns_names_c_dns" ]; then C_MODE="--c-arms --dns"; fi
                 # shellcheck disable=SC2086
                 python3 docs/benchmarks/dns_names/scripts/run_all.py \
                   $C_MODE \

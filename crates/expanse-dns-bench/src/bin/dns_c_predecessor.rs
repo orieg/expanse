@@ -13,7 +13,9 @@
 //! reads the leaf the iterator rests on, the key again through the index. A
 //! probe below the smallest name has no predecessor; BIND's iterator then
 //! rests on another leaf, whose value the arm folds where the other arms fold
-//! nothing. Those probes are counted per cell (`no_predecessor`).
+//! nothing. Those probes are counted per cell (`no_predecessor`). Amendment
+//! A5's `expanse_dns` calls `ExpanseDnsMap::predecessor` on the wire name,
+//! which returns the value alone; the key is read through it in the same way.
 //!
 //! One process times one round (`--round K`): every arm once, arm order
 //! rotated by `K`. The suite runner starts one process per round.
@@ -31,7 +33,7 @@
 //! | `miss_gen_method` | `miss_new_sld`: the continuation of the population's generator stream. `miss_under_sld`: a generator-rule label in front of a uniformly drawn present two-label name, rejected on membership |
 //! | `value_dereference` | `black_box` of value + returned key length + the key's last byte |
 //! | `measured_region` | Probe passes only; generation, encoding, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order and probe order; `u64` payload on every arm. The arms differ in how the key reaches the sink, which is what the row measures: the Expanse arms rebuild it into a 512-byte stack buffer, `btreemap` returns a borrowed key, and `knot_qp` returns the value alone, the key being read from the harness's table of names through it; `knot_qp` is reached through one C call per lookup with no cross-language inlining; with the `bind` feature, `bind_qp` returns the index alone through two calls per lookup and its key is read the same way, and on the `no_predecessor` probes it folds a leaf where the other arms fold nothing |
+//! | `arm_symmetry` | Identical names, values, build order and probe order; `u64` payload on every arm. The arms differ in how the key reaches the sink, which is what the row measures: the Expanse arms rebuild it into a 512-byte stack buffer, `btreemap` returns a borrowed key, and `knot_qp` returns the value alone, the key being read from the harness's table of names through it; `knot_qp` is reached through one C call per lookup with no cross-language inlining; with the `bind` feature, `bind_qp` returns the index alone through two calls per lookup and its key is read the same way, and on the `no_predecessor` probes it folds a leaf where the other arms fold nothing; `expanse_dns` takes the wire name, converts it inside the window and returns the value alone, its key read the same way |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region, every arm's answer checked against `BTreeMap`'s before timing. |
 
@@ -42,6 +44,8 @@ use expanse_dns_bench::dns_common::{
     emit_with_twins, key_direct, key_nul, nul_free, time_round,
 };
 use expanse_dns_bench::{KnotTrie, TWINS, build_knot};
+#[cfg(feature = "bind")]
+use expanse_dns_bench::{build_dns, wire_from_key_nul};
 use expanse_trie::ExpanseOrderedBytesMap;
 use expanse_trie::strmap::ExpanseStrMap;
 use serde_json::json;
@@ -155,6 +159,8 @@ fn main() {
             let (btree, knot) = (btree.expect("built"), knot.expect("built"));
             #[cfg(feature = "bind")]
             let bind = build_bind(&w, &wires, &build);
+            #[cfg(feature = "bind")]
+            let dnsmap = build_dns(&w, &wires, &build);
 
             for (class, misses) in [
                 ("miss_new_sld", &w.new_sld),
@@ -199,6 +205,20 @@ fn main() {
                     answered += usize::from(want.is_some());
                 }
 
+                #[cfg(feature = "bind")]
+                let probes_wire: Vec<Vec<u8>> =
+                    probes.iter().map(|k| wire_from_key_nul(k)).collect();
+                #[cfg(feature = "bind")]
+                for (k, kw) in probes.iter().zip(&probes_wire) {
+                    let want = btree
+                        .range::<[u8], _>((Bound::Unbounded, Bound::Included(k.as_slice())))
+                        .next_back();
+                    assert_eq!(
+                        dnsmap.predecessor(kw),
+                        want.map(|(_, v)| *v),
+                        "{class}: expanse_dns disagrees with btreemap"
+                    );
+                }
                 #[cfg(feature = "bind")]
                 let bnames = BindNames::from_keys_nul(&probes);
                 #[cfg(feature = "bind")]
@@ -246,6 +266,16 @@ fn main() {
                 ];
                 #[cfg(feature = "bind")]
                 arms.push(Arm {
+                    name: "expanse_dns",
+                    pass: Box::new(|r| {
+                        pass_pred(&probes_wire, r, |k| match dnsmap.predecessor(k) {
+                            Some(v) => fold(v, &w.keys_nul[v as usize]),
+                            None => 0,
+                        })
+                    }),
+                });
+                #[cfg(feature = "bind")]
+                arms.push(Arm {
                     name: "bind_qp",
                     pass: Box::new(|r| {
                         pass_idx(probes.len(), r, |i| match bind.predecessor(bnames.get(i)) {
@@ -271,7 +301,7 @@ fn main() {
                 cells.push(cell);
             }
             #[cfg(feature = "bind")]
-            drop(bind);
+            drop((bind, dnsmap));
             drop((ordered, direct, btree, knot));
         }
     }

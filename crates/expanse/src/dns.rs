@@ -48,6 +48,134 @@ const SEP: u8 = 1;
 /// The lead octet of an escaped label octet.
 const ESC: u8 = 2;
 
+/// Octets [`KeyBuf::encode`] copies at a time.
+const WORD: usize = 16;
+
+/// Room for the longest name and the word loaded at its last label.
+const PAD: usize = WIRE_NAME_MAX + 1 + WORD;
+
+/// Room for the longest key and the word stored at its last label.
+const KEY_ROOM: usize = DNS_KEY_MAX + WORD;
+
+const LOW: u128 = u128::from_le_bytes([0x01; WORD]);
+const HIGH: u128 = u128::from_le_bytes([0x80; WORD]);
+
+/// A word whose low `k` lanes are all ones, `k <= WORD`.
+#[inline(always)]
+const fn lanes(k: usize) -> u128 {
+    if k >= WORD {
+        !0
+    } else {
+        (1u128 << (8 * k)) - 1
+    }
+}
+
+/// Sixteen octets of a label with `A..=Z` folded to lower case, and whether
+/// any of the first `rest` of them is below 3 (an octet the key escapes).
+/// `rest <= WORD`; the octets past `rest` are folded too and mean nothing.
+#[inline(always)]
+fn fold_label(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    {
+        fold_label_sse2(src, rest)
+    }
+    #[cfg(all(target_arch = "aarch64", not(miri)))]
+    {
+        fold_label_neon(src, rest)
+    }
+    #[cfg(any(miri, not(any(target_arch = "x86_64", target_arch = "aarch64"))))]
+    {
+        fold_label_portable(src, rest)
+    }
+}
+
+/// [`fold_label`] in plain integer arithmetic: the reference the vector
+/// forms are tested against, and the form of every other target.
+#[cfg_attr(
+    all(
+        not(test),
+        not(miri),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
+    allow(dead_code)
+)]
+#[inline]
+fn fold_label_portable(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
+    let word = u128::from_le_bytes(*src);
+    // A lane borrows only if it is below 3 or takes a borrow from a lane
+    // that was, and that lane is lower, so the test is exact as an answer
+    // for the low `rest` lanes.
+    let checked = word | !lanes(rest);
+    let escaped = checked.wrapping_sub(3 * LOW) & !checked & HIGH != 0;
+    let seven = word & !HIGH;
+    // Bit 7 of a lane: set by the first sum when the lane is at least `A`,
+    // by the second when it is above `Z`. No sum carries out of its lane.
+    let at_least_a = seven + (0x80 - b'A' as u128) * LOW;
+    let above_z = seven + (0x80 - (b'Z' as u128 + 1)) * LOW;
+    let upper = at_least_a & !above_z & !word & HIGH;
+    ((word | (upper >> 2)).to_le_bytes(), escaped)
+}
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[inline(always)]
+fn fold_label_sse2(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
+    use core::arch::x86_64::{
+        _mm_and_si128, _mm_cmpeq_epi8, _mm_cmpgt_epi8, _mm_loadu_si128, _mm_min_epu8,
+        _mm_movemask_epi8, _mm_or_si128, _mm_set1_epi8, _mm_storeu_si128,
+    };
+    let mut out = [0u8; WORD];
+    // SAFETY: SSE2 is guaranteed present by the x86-64 psABI / Rust target
+    // spec (docs/HARDWARE.md §1.1). The unaligned load reads exactly 16
+    // bytes from a `&[u8; 16]` and the store writes exactly 16 to one.
+    let below = unsafe {
+        let v = _mm_loadu_si128(src.as_ptr().cast());
+        // Signed compares: an octet of 0x80 or more is negative, so it is
+        // not above `A - 1` and is left alone.
+        let upper = _mm_and_si128(
+            _mm_cmpgt_epi8(v, _mm_set1_epi8(b'A' as i8 - 1)),
+            _mm_cmpgt_epi8(_mm_set1_epi8(b'Z' as i8 + 1), v),
+        );
+        let folded = _mm_or_si128(v, _mm_and_si128(upper, _mm_set1_epi8(0x20)));
+        _mm_storeu_si128(out.as_mut_ptr().cast(), folded);
+        // An unsigned octet is at most 2 exactly when min(octet, 2) is it.
+        _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_min_epu8(v, _mm_set1_epi8(2)), v)) as u32
+    };
+    (out, below & ((1u32 << rest) - 1) != 0)
+}
+
+#[cfg(all(target_arch = "aarch64", not(miri)))]
+#[inline(always)]
+fn fold_label_neon(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
+    use core::arch::aarch64::{
+        vandq_u8, vcgtq_u8, vcltq_u8, vdupq_n_u8, vget_lane_u64, vld1q_u8, vorrq_u8,
+        vreinterpret_u64_u8, vreinterpretq_u16_u8, vshrn_n_u16, vst1q_u8,
+    };
+    let mut out = [0u8; WORD];
+    // SAFETY: Rust's `aarch64-*` targets baseline NEON (docs/HARDWARE.md
+    // §2.1). The load reads exactly 16 bytes from a `&[u8; 16]` and the
+    // store writes exactly 16 to one.
+    let below = unsafe {
+        let v = vld1q_u8(src.as_ptr());
+        let upper = vandq_u8(
+            vcgtq_u8(v, vdupq_n_u8(b'A' - 1)),
+            vcltq_u8(v, vdupq_n_u8(b'Z' + 1)),
+        );
+        vst1q_u8(
+            out.as_mut_ptr(),
+            vorrq_u8(v, vandq_u8(upper, vdupq_n_u8(0x20))),
+        );
+        // Four bits per lane, the AArch64 substitute for a byte mask.
+        let narrowed = vshrn_n_u16::<4>(vreinterpretq_u16_u8(vcltq_u8(v, vdupq_n_u8(3))));
+        vget_lane_u64::<0>(vreinterpret_u64_u8(narrowed))
+    };
+    let within = if rest >= WORD {
+        !0
+    } else {
+        (1u64 << (4 * rest)) - 1
+    };
+    (out, below & within != 0)
+}
+
 /// Why a byte string is not an absolute, uncompressed wire name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -73,88 +201,178 @@ impl core::fmt::Display for WireNameError {
 #[cfg(feature = "std")]
 impl std::error::Error for WireNameError {}
 
-/// A stored key and where each label of its name ended up.
-struct Encoded {
-    /// The key is `key[..len]`; nothing past `len` is initialised, so that a
-    /// lookup does not pay for clearing a buffer sized for the longest name.
-    key: [MaybeUninit<u8>; DNS_KEY_MAX],
+/// The stored key of one name, on the caller's stack.
+///
+/// Nothing is initialised until [`KeyBuf::encode`] writes it, so a lookup
+/// does not pay for clearing buffers sized for the longest name, and the
+/// buffers are filled in place and never moved.
+struct KeyBuf {
+    /// The key is `key[..len]`.
+    key: [MaybeUninit<u8>; KEY_ROOM],
+    /// Offset in the wire name of each label, leftmost first: `starts[..labels]`.
+    starts: [MaybeUninit<u8>; LABELS_MAX],
+}
+
+/// What [`KeyBuf::encode`] wrote: the key's length and the name's label count.
+#[derive(Clone, Copy)]
+struct Written {
     len: usize,
-    /// Offset in the wire name of each label, leftmost first.
-    starts: [u8; LABELS_MAX],
     labels: usize,
 }
 
-impl Encoded {
+impl KeyBuf {
     #[inline(always)]
-    fn bytes(&self) -> &[u8] {
-        // SAFETY: `encode` initialises `key[..len]` before it sets `len`, one
-        // `write` per index from 0 upward, and `len <= DNS_KEY_MAX` because a
-        // name of at most 255 octets yields at most 2 key bytes per label
-        // octet and one per label. `MaybeUninit<u8>` has `u8`'s layout.
-        unsafe { core::slice::from_raw_parts(self.key.as_ptr().cast::<u8>(), self.len) }
+    const fn new() -> Self {
+        Self {
+            key: [const { MaybeUninit::uninit() }; KEY_ROOM],
+            starts: [const { MaybeUninit::uninit() }; LABELS_MAX],
+        }
+    }
+
+    /// Parses `wire` and writes its stored key.
+    #[inline(always)]
+    fn encode(&mut self, wire: &[u8]) -> Result<Written, WireNameError> {
+        if wire.len() > WIRE_NAME_MAX {
+            return Err(WireNameError::TooLong);
+        }
+        // Forward: where each label starts.
+        let mut labels = 0;
+        let mut at = 0;
+        loop {
+            let Some(&n) = wire.get(at) else {
+                return Err(WireNameError::Truncated);
+            };
+            let n = n as usize;
+            if n == 0 {
+                break;
+            }
+            if n > LABEL_MAX {
+                return Err(WireNameError::BadLabel);
+            }
+            // A name of 255 octets has at most 127 labels, so this is in bounds.
+            self.starts[labels].write(at as u8);
+            labels += 1;
+            at += 1 + n;
+        }
+        if at + 1 != wire.len() {
+            return Err(WireNameError::Truncated);
+        }
+
+        // The name with a word of zeros after it, so that sixteen octets can
+        // be loaded from any offset in it whatever is left of the label.
+        let mut pad = [MaybeUninit::<u8>::uninit(); PAD];
+        // SAFETY: `wire.len() <= WIRE_NAME_MAX`, so the name and the sixteen
+        // zeros after it fit `PAD`; the source and `pad` do not overlap.
+        unsafe {
+            let dst = pad.as_mut_ptr().cast::<u8>();
+            core::ptr::copy_nonoverlapping(wire.as_ptr(), dst, wire.len());
+            dst.add(wire.len()).write_bytes(0, WORD);
+        }
+        let word_at = |at: usize| -> [u8; WORD] {
+            debug_assert!(at < wire.len());
+            // SAFETY: `at < wire.len()`, and `pad[..wire.len() + WORD]` was
+            // initialised above, so these sixteen bytes are initialised and
+            // in bounds.
+            unsafe { pad.as_ptr().add(at).cast::<[u8; WORD]>().read() }
+        };
+
+        // Backward: the labels, rightmost first. Up to sixteen octets of a
+        // label are loaded, folded to lower case and stored as one word,
+        // with no branch on the label's length or content; the store runs
+        // past the label and the next one overwrites the excess. An octet to
+        // escape only sets `escaped`.
+        let mut len = 0;
+        let mut escaped = false;
+        for i in (0..labels).rev() {
+            // SAFETY: `i < labels`, and the forward pass wrote
+            // `starts[..labels]`.
+            let from = unsafe { self.starts[i].assume_init() } as usize + 1;
+            let n = wire[from - 1] as usize;
+            let mut done = 0;
+            // Whole words of a label of 16 octets or more.
+            while n - done >= WORD {
+                let (folded, low) = fold_label(&word_at(from + done), WORD);
+                escaped |= low;
+                self.store(len + done, folded);
+                done += WORD;
+            }
+            // `from + done < wire.len()`: the label is followed by at least
+            // the root label.
+            let (folded, low) = fold_label(&word_at(from + done), n - done);
+            escaped |= low;
+            self.store(len + done, folded);
+            self.key[len + n].write(SEP);
+            len += n + 1;
+        }
+        if escaped {
+            return Ok(self.encode_escaped(wire, labels));
+        }
+        Ok(Written { len, labels })
+    }
+
+    /// Stores sixteen bytes at `key[at..]`.
+    #[inline(always)]
+    fn store(&mut self, at: usize, word: [u8; WORD]) {
+        let dst = &mut self.key[at..at + WORD];
+        // SAFETY: `dst` is exactly sixteen bytes of the buffer, borrowed
+        // uniquely; the write initialises all of them.
+        unsafe { dst.as_mut_ptr().cast::<[u8; WORD]>().write(word) }
+    }
+
+    /// The key of a name that holds an octet to escape, octet by octet.
+    /// `starts[..labels]` is written.
+    #[cold]
+    #[inline(never)]
+    fn encode_escaped(&mut self, wire: &[u8], labels: usize) -> Written {
+        let mut len = 0;
+        for i in (0..labels).rev() {
+            // SAFETY: as in `encode`.
+            let from = unsafe { self.starts[i].assume_init() } as usize + 1;
+            let n = wire[from - 1] as usize;
+            for &b in &wire[from..from + n] {
+                if b > ESC {
+                    self.key[len].write(b.to_ascii_lowercase());
+                    len += 1;
+                } else {
+                    self.key[len].write(ESC);
+                    self.key[len + 1].write(b + ESC);
+                    len += 2;
+                }
+            }
+            self.key[len].write(SEP);
+            len += 1;
+        }
+        Written { len, labels }
+    }
+
+    /// Wire offset of label `i`, which `encode` has written.
+    #[inline(always)]
+    fn start(&self, i: usize) -> usize {
+        // SAFETY: callers pass `i < labels` of a `Written` this buffer's
+        // `encode` returned, and `encode` writes `starts[..labels]` in order
+        // before it reads any of them or returns.
+        unsafe { self.starts[i].assume_init() as usize }
+    }
+
+    /// The key `encode` wrote.
+    #[inline(always)]
+    fn bytes(&self, w: Written) -> &[u8] {
+        // SAFETY: `w` came from this buffer's `encode`, which stored every
+        // byte of `key[..w.len]` before it returned: each label's octets and
+        // separator, in one word store per sixteen octets or octet by octet.
+        // `w.len <= DNS_KEY_MAX` because a name of at most 255 octets yields
+        // at most 2 key bytes per label octet and one per label.
+        // `MaybeUninit<u8>` has `u8`'s layout.
+        unsafe { core::slice::from_raw_parts(self.key.as_ptr().cast::<u8>(), w.len) }
     }
 
     #[inline(always)]
-    fn key(&self) -> &NulFreeStr {
+    fn key(&self, w: Written) -> &NulFreeStr {
         // SAFETY: `encode` writes no 0x00: a label octet below 0x03 becomes
         // the pair (0x02, octet + 2), every other octet is copied or folded
         // to lower case, and the separator is 0x01.
-        unsafe { NulFreeStr::new_unchecked(self.bytes()) }
+        unsafe { NulFreeStr::new_unchecked(self.bytes(w)) }
     }
-}
-
-/// Parses `wire` and writes its stored key.
-#[inline(always)]
-fn encode(wire: &[u8]) -> Result<Encoded, WireNameError> {
-    let mut e = Encoded {
-        key: [const { MaybeUninit::uninit() }; DNS_KEY_MAX],
-        len: 0,
-        starts: [0; LABELS_MAX],
-        labels: 0,
-    };
-    if wire.len() > WIRE_NAME_MAX {
-        return Err(WireNameError::TooLong);
-    }
-    // Forward: where each label starts.
-    let mut at = 0;
-    loop {
-        let Some(&n) = wire.get(at) else {
-            return Err(WireNameError::Truncated);
-        };
-        if n == 0 {
-            break;
-        }
-        if n as usize > LABEL_MAX {
-            return Err(WireNameError::BadLabel);
-        }
-        // A name of 255 octets has at most 127 labels, so this is in bounds.
-        e.starts[e.labels] = at as u8;
-        e.labels += 1;
-        at += 1 + n as usize;
-    }
-    if at + 1 != wire.len() {
-        return Err(WireNameError::Truncated);
-    }
-    // Backward: the labels, rightmost first.
-    let mut len = 0;
-    for i in (0..e.labels).rev() {
-        let start = e.starts[i] as usize;
-        let label = &wire[start + 1..start + 1 + wire[start] as usize];
-        for &b in label {
-            if b > ESC {
-                e.key[len].write(b.to_ascii_lowercase());
-                len += 1;
-            } else {
-                e.key[len].write(ESC);
-                e.key[len + 1].write(b + ESC);
-                len += 2;
-            }
-        }
-        e.key[len].write(SEP);
-        len += 1;
-    }
-    e.len = len;
-    Ok(e)
 }
 
 /// Writes the stored key of the wire name `wire` into `out` and returns its
@@ -164,9 +382,10 @@ fn encode(wire: &[u8]) -> Result<Encoded, WireNameError> {
 ///
 /// [`WireNameError`] when `wire` is not an absolute, uncompressed name.
 pub fn encode_wire_name(wire: &[u8], out: &mut [u8; DNS_KEY_MAX]) -> Result<usize, WireNameError> {
-    let e = encode(wire)?;
-    out[..e.len].copy_from_slice(e.bytes());
-    Ok(e.len)
+    let mut buf = KeyBuf::new();
+    let w = buf.encode(wire)?;
+    out[..w.len].copy_from_slice(buf.bytes(w));
+    Ok(w.len)
 }
 
 /// A map from domain names, given in wire form, to `u64` values.
@@ -234,15 +453,17 @@ impl ExpanseDnsMap {
     /// [`WireNameError`] when `name` is not an absolute, uncompressed wire
     /// name; nothing is stored.
     pub fn insert(&mut self, name: &[u8], value: u64) -> Result<Option<u64>, WireNameError> {
-        let e = encode(name)?;
-        Ok(self.inner.insert(e.key(), value))
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name)?;
+        Ok(self.inner.insert(buf.key(w), value))
     }
 
     /// Removes `name` and returns its value. A byte string that is not a
     /// wire name names nothing and removes nothing.
     pub fn remove(&mut self, name: &[u8]) -> Option<u64> {
-        let e = encode(name).ok()?;
-        self.inner.remove(e.key())
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        self.inner.remove(buf.key(w))
     }
 
     /// The value stored under `name`. A byte string that is not a wire name
@@ -250,8 +471,9 @@ impl ExpanseDnsMap {
     #[must_use]
     #[inline]
     pub fn get(&self, name: &[u8]) -> Option<u64> {
-        let e = encode(name).ok()?;
-        self.inner.get(e.key())
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        self.inner.get(buf.key(w))
     }
 
     /// The closest stored ancestor of `name`, the name itself included, as
@@ -263,22 +485,29 @@ impl ExpanseDnsMap {
     #[must_use]
     #[inline]
     pub fn closest_encloser(&self, name: &[u8]) -> Option<(usize, u64)> {
-        let e = encode(name).ok()?;
-        let Some((len, value)) = self.inner.get_longest_prefix(e.key(), SEP) else {
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        let Some((len, value)) = self.inner.get_longest_prefix(buf.key(w), SEP) else {
             // The root is an ancestor of every name, and its key is empty.
             // SAFETY: the empty string holds no NUL.
             let root = unsafe { NulFreeStr::new_unchecked(&[]) };
             return self.inner.get(root).map(|v| (name.len() - 1, v));
         };
-        if len == e.len {
+        if len == w.len {
             return Some((0, value));
         }
+        if w.len + 1 == name.len() {
+            // Nothing was escaped, so a label takes as many octets in the key
+            // as in the name and the prefix is the name's last `len` octets
+            // before the root.
+            return Some((name.len() - 1 - len, value));
+        }
         // The prefix holds the rightmost labels: one separator each.
-        let kept = e.bytes()[..len].iter().filter(|&&b| b == SEP).count();
+        let kept = buf.bytes(w)[..len].iter().filter(|&&b| b == SEP).count();
         let offset = if kept == 0 {
             name.len() - 1
         } else {
-            e.starts[e.labels - kept] as usize
+            buf.start(w.labels - kept)
         };
         Some((offset, value))
     }
@@ -288,14 +517,9 @@ impl ExpanseDnsMap {
     #[must_use]
     #[inline]
     pub fn predecessor(&self, name: &[u8]) -> Option<u64> {
-        let e = encode(name).ok()?;
-        let mut found = [0u8; DNS_KEY_MAX];
-        match self.inner.prev_at_or_before_into(e.key(), &mut found)? {
-            // SAFETY: the map is borrowed shared for the call, so the slot is
-            // a live, aligned, initialised `u64` that nothing mutates.
-            Ok((_, slot)) => Some(unsafe { slot.as_ptr().read() }),
-            Err(_) => unreachable!("a stored key fits DNS_KEY_MAX"),
-        }
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        self.inner.prev_at_or_before_value(buf.key(w))
     }
 }
 
@@ -367,7 +591,13 @@ mod tests {
         const ALPHABET: [u8; 9] = [0, 1, 2, 3, b'-', b'A', b'a', b'b', 0xFF];
         let mut labels: Vec<Vec<u8>> = Vec::new();
         for _ in 0..rng.next() % 5 {
-            let len = 1 + (rng.next() % 3) as usize;
+            // Mostly short labels, so names share ancestors; some long ones,
+            // so labels span several words and end at every offset in one.
+            let len = if rng.next().is_multiple_of(8) {
+                1 + (rng.next() % 20) as usize
+            } else {
+                1 + (rng.next() % 3) as usize
+            };
             labels.push(
                 (0..len)
                     .map(|_| ALPHABET[(rng.next() % 9) as usize])
@@ -386,6 +616,74 @@ mod tests {
         let n = encode_wire_name(&wire(&[&[0, 1, 2, 3]]), &mut out).unwrap();
         assert_eq!(&out[..n], &[2, 2, 2, 3, 2, 4, 3, 1]);
         assert_eq!(encode_wire_name(b"\0", &mut out), Ok(0));
+    }
+
+    #[test]
+    fn word_copy_matches_the_octet_rule() {
+        // Every octet value at every lane, alone in a label and as the last
+        // octet of labels of every length up to three words.
+        let mut out = [0u8; DNS_KEY_MAX];
+        for len in 1..=24usize {
+            for b in 0..=255u8 {
+                let mut label = vec![b'M'; len];
+                label[len - 1] = b;
+                let w = wire(&[&label, b"Tail"]);
+                let n = encode_wire_name(&w, &mut out).unwrap();
+                let mut want = b"tail\x01".to_vec();
+                for &o in &label {
+                    if o > ESC {
+                        want.push(o.to_ascii_lowercase());
+                    } else {
+                        want.extend_from_slice(&[ESC, o + ESC]);
+                    }
+                }
+                want.push(SEP);
+                assert_eq!(&out[..n], want.as_slice(), "len {len}, octet {b}");
+            }
+        }
+        // Names shorter than a word.
+        let n = encode_wire_name(b"\x01A\x02Bc\0", &mut out).unwrap();
+        assert_eq!(&out[..n], b"bc\x01a\x01");
+    }
+
+    /// The vector form of `fold_label` on this target against the integer
+    /// form, on every octet value in every lane and on random words, for
+    /// every `rest`.
+    #[test]
+    fn fold_label_matches_the_portable_form() {
+        let mut rng = XorShift(0xF01D_1ABE_5EED | 1);
+        let check = |src: [u8; WORD]| {
+            for rest in 0..=WORD {
+                let (want, want_low) = fold_label_portable(&src, rest);
+                let (got, got_low) = fold_label(&src, rest);
+                assert_eq!(got, want, "{src:?}");
+                assert_eq!(got_low, want_low, "{src:?}, rest {rest}");
+                for (i, (&f, &o)) in want.iter().zip(&src).enumerate() {
+                    assert_eq!(f, o.to_ascii_lowercase(), "lane {i} of {src:?}");
+                }
+                assert_eq!(want_low, src[..rest].iter().any(|&b| b < 3));
+            }
+        };
+        for lane in 0..WORD {
+            for b in 0..=255u8 {
+                let mut src = [b'q'; WORD];
+                src[lane] = b;
+                check(src);
+            }
+        }
+        for _ in 0..(if cfg!(miri) { 50 } else { 20_000 }) {
+            let (a, b) = (rng.next().to_le_bytes(), rng.next().to_le_bytes());
+            let mut src = [0u8; WORD];
+            src[..8].copy_from_slice(&a);
+            src[8..].copy_from_slice(&b);
+            // Thin the low octets out so that words with none below 3 occur.
+            if rng.next().is_multiple_of(2) {
+                for o in &mut src {
+                    *o |= 4;
+                }
+            }
+            check(src);
+        }
     }
 
     #[test]

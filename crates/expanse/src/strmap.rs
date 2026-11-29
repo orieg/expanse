@@ -4117,6 +4117,26 @@ impl ExpanseStrMap {
         Some(fitted(out, slot))
     }
 
+    /// The value of the greatest key at or before `key`, without the key.
+    ///
+    /// [`Self::prev_at_or_before`] rebuilds the found key's bytes level by
+    /// level; this makes the same search and writes none of them, for a
+    /// caller that reads only the value.
+    #[must_use]
+    pub fn prev_at_or_before_value(&self, key: &NulFreeStr) -> Option<u64> {
+        let root = self.root.as_deref()?;
+        // An empty buffer: the search counts the key's length and stores
+        // nothing.
+        let mut out = SliceOut {
+            buf: &mut [],
+            len: 0,
+        };
+        let slot = root.prev_at_or_before(key.as_bytes(), 0, false, &mut out)?;
+        // SAFETY: the map is borrowed shared for the call, so the slot is a
+        // live, aligned, initialised `u64` that nothing mutates.
+        Some(unsafe { slot.as_ptr().read() })
+    }
+
     /// [`Self::prev_before`] into `buf` (`JudySLPrev`); the result reads as
     /// [`Self::next_at_or_after_into`]'s.
     #[doc(hidden)]
@@ -6716,6 +6736,16 @@ mod tests {
         );
         m.insert(tk(b""), 9);
         assert_eq!(m.get_longest_prefix(tk(b""), SEP), Some((0, 9)));
+        // The value-only predecessor is the keyed one's value.
+        for probe in [&b"alpha/be"[..], b"alpha/bf", b"a", b"zeta/", b""] {
+            assert_eq!(
+                m.prev_at_or_before_value(tk(probe)),
+                m.prev_at_or_before(tk(probe))
+                    // SAFETY: `m` is not mutated while the slot is read.
+                    .map(|(_, slot)| unsafe { slot.as_ptr().read() }),
+                "{probe:?}"
+            );
+        }
         assert_eq!(m.get_longest_prefix(tk(b"zeta/"), SEP), None);
 
         // A key past the recorded walk's depth takes the per-candidate path.
