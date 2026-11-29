@@ -44,6 +44,8 @@ B_FILES = {wid: stem.replace("c_", "c_bind_", 1) for wid, stem in C_FILES.items(
 #: Amendment A5: the `expanse_dns` arm, read in the BIND build's timed binaries.
 D_FILES = {wid: stem.replace("c_", "c_dns_", 1) for wid, stem in C_FILES.items()
            if wid != "dns_c_memory"}
+#: Amendment A6: the same arms, every probe set read from one buffer.
+E_FILES = {wid: stem.replace("c_dns_", "c_dns_a6_", 1) for wid, stem in D_FILES.items()}
 DNS = run_all.DNS
 KNOT = run_all.KNOT
 BIND = run_all.BIND
@@ -160,7 +162,7 @@ def ratio(arts: list[dict | None], key: tuple, name: str) -> list[dict | None]:
 
 
 def timing_prediction(arts, name: str, predicted: str, pops=EVAL_N,
-                      wid: str = "") -> tuple[list[str], list[str]]:
+                      wid: str = "", threshold: float = 1.0) -> tuple[list[str], list[str]]:
     """Per-cell verdicts of one timing prediction, and one line per non-PASS cell."""
     where = f"`{wid}` " if wid else ""
     verdicts, notes = [], []
@@ -168,7 +170,7 @@ def timing_prediction(arts, name: str, predicted: str, pops=EVAL_N,
         if key[0] not in pops:
             continue
         ivs = ratio(arts, key, name)
-        v = cell_verdict(ivs, predicted)
+        v = cell_verdict(ivs, predicted, threshold)
         verdicts.append(v)
         if v != "PASS":
             notes.append(f"{where}`{name}` n = {n_fmt(key[0])}, {key[1]}, `{key[2]}`: {v} "
@@ -494,13 +496,30 @@ def b_section(B: dict, PRE: str) -> list[str]:
     return out
 
 
-def d_section(D: dict, V: dict) -> list[str]:
-    """Amendment A5's section: `ExpanseDnsMap` against both name-server tries."""
-    d_get, d_pred, d_enc = (D[w] for w in D_FILES)
+def d_section(D: dict, V: dict, a6: bool = False) -> list[str]:
+    """Amendment A5's section, or A6's: `ExpanseDnsMap` against both name-server tries."""
+    d_get, d_pred, d_enc = (D[w] for w in (E_FILES if a6 else D_FILES))
     over = lambda twin: f"{DNS}_over_{twin}"  # noqa: E731
-    speed = [V.get(p) for p in ("D1", "D2", "D3", "D4", "D5")]
+    ids = ("E1", "E2", "E3", "E4") if a6 else ("D1", "D2", "D3", "D4", "D5")
+    speed = [V.get(p) for p in ids]
     met = all(v == "PASS" for v in speed)
-    out = ["## The DNS name map against both tries (A5)", "",
+    if a6:
+        out = ["## The DNS name map, every arm's probes in one buffer (A6)", "",
+               "A5's harness did not store every arm's probes alike: BIND's arms read one "
+               f"shared block, every other arm one heap vector per probe, and `{DNS}`'s vectors "
+               "sat between freed temporaries. From A6 every timed pass reads its probes from "
+               "one buffer (METHODOLOGY.md A6.1); nothing else changed. These are separate runs "
+               "of the changed harness, and A5's section above is the record of the harness "
+               "before it. Why the storage changed the time is unmeasured: no counter was "
+               "read.", "",
+               "\"Faster than both name-server tries on the three lookups\" (METHODOLOGY.md "
+               "A6.4, E1 to E4 all PASS): " + ("met." if met else "not met (" + ", ".join(
+                   f"{p} {v}" for p, v in zip(ids, speed)) + ")."),
+               f"E0, A6's test of its own reading (`{DNS}` over `expanse_direct` on exact "
+               f"lookup below 1.35 at n = 1,000,000): {V.get('E0')}.", ""]
+    else:
+        out = []
+    out += [] if a6 else ["## The DNS name map against both tries (A5)", "",
            f"`{DNS}` is `ExpanseDnsMap` (`crates/expanse/src/dns.rs`): it takes a name in wire "
            "form, parses it and writes the stored key on every call, inside the timed window, "
            "and finds the closest encloser in one descent "
@@ -517,7 +536,7 @@ def d_section(D: dict, V: dict) -> list[str]:
                                              ("D1", "D2", "D3", "D4", "D5"), speed)) + ")."),
            "A5 changes nothing about memory: the map's structure is `expanse_direct`'s, and "
            "both tries hold fewer bytes per name (KM1, BM1).", ""]
-    out += provenance(D, "c_dns_*") + [""]
+    out += provenance(D, "c_dns_a6_*" if a6 else "c_dns_*") + [""]
 
     def unpredicted(arts, wid, names_for):
         lines = []
@@ -801,6 +820,32 @@ def render(results: Path = RESULTS) -> str:
                 n += tn
             V[pid] = add(text, v, n)
 
+    E = {wid: load(stem, results) for wid, stem in E_FILES.items()}
+    e_get, e_pred, e_enc = (E[w] for w in E_FILES)
+    e_any = any(a is not None for arts in E.values() for a in arts)
+    if e_any:
+        e_rows = (
+            ("E0", e_get, "dns_c_get", ("expanse_direct",), BIG, 1.35,
+             f"A6 E0 `dns_c_get`: `{DNS}` over `expanse_direct` below 1.35 at n = 1,000,000"),
+            ("E1", e_get, "dns_c_get", (BIND,), BIG, 1.0,
+             f"A6 E1 `dns_c_get`: `{DNS}` faster than `{BIND}` at n = 1,000,000"),
+            ("E2", e_get, "dns_c_get", (KNOT,), BIG, 1.0,
+             f"A6 E2 `dns_c_get`: `{DNS}` faster than `{KNOT}` at n = 1,000,000"),
+            ("E3", e_enc, "dns_c_closest_encloser", ("bind_qp_lookup", KNOT), EVAL_N, 1.0,
+             f"A6 E3 `dns_c_closest_encloser`: `{DNS}` faster than BIND's one-call "
+             f"`bind_qp_lookup` and than `{KNOT}`"),
+            ("E4", e_pred, "dns_c_predecessor", (BIND, KNOT), BIG, 1.0,
+             f"A6 E4 `dns_c_predecessor`: `{DNS}` faster than `{BIND}` and than `{KNOT}` at "
+             f"n = 1,000,000"),
+        )
+        for pid, arts, wid, twins, pops, thr, text in e_rows:
+            v, n = [], []
+            for twin in twins:
+                tv, tn = timing_prediction(arts, f"{DNS}_over_{twin}", "below", pops, wid, thr)
+                v += tv
+                n += tn
+            V[pid] = add(text, v, n)
+
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
             "§4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, "
@@ -811,7 +856,9 @@ def render(results: Path = RESULTS) -> str:
             + ("; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 "
                "predict that Expanse loses" if b_any else "")
             + ("; the A5 rows are amendment A5's, for the DNS name map, and all predict "
-               "that Expanse wins" if d_any else "") + ". A timing cell is PASS only when its interval lies on "
+               "that Expanse wins" if d_any else "")
+            + ("; the A6 rows are amendment A6's, the same arms with every probe set read "
+               "from one buffer" if e_any else "") + ". A timing cell is PASS only when its interval lies on "
             "the predicted side of the threshold in both dispatches. No result here has had "
             "independent review.", "",
             "| Prediction | Cells | Verdict | Breakdown |", "|---|---|---|---|"] + rows + [""]
@@ -986,6 +1033,8 @@ def render(results: Path = RESULTS) -> str:
         out += spread_section(C, B)
     if d_any:
         out += d_section(D, V)
+    if e_any:
+        out += d_section(E, V, a6=True)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
@@ -993,7 +1042,7 @@ def render(results: Path = RESULTS) -> str:
             "git submodule update --init --depth 1 third_party/knot",
             "docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host",
             "docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND",
-            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A5)",
+            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A6; A5 before it)",
             "python3 docs/benchmarks/dns_names/scripts/generate_readme.py", "```", "",
             "On a pull request, `/benchmark dns_names` runs the same runner on the bare-metal "
             "host and `/benchmark dns_names_c` and `/benchmark dns_names_c_bind` the C-arm modes. The harnesses are "
