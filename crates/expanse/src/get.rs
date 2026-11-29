@@ -1513,21 +1513,18 @@ unsafe fn locate_slot_impl(
             }
 
             0x04 => {
-                // SAFETY: pointer-tagged edge → live BranchU.
-                let mut b_ptr = unsafe { (*edge).node_ptr().cast::<BranchU>() };
-                loop {
-                    let d = digit(key, level);
-                    // SAFETY: live BranchU per contract; edges array has 256 edges.
-                    let next_edge = unsafe { &raw mut (*b_ptr).edges[d as usize] };
+                // Two steps in line and no inner loop (#1759): a loop here is
+                // aligned by the compiler, and the padding runs once per lookup.
+                // SAFETY: pointer-tagged edge → live BranchU with 256 edges;
+                // the second step runs only on a child tagged BranchU.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchU>();
+                    edge = &raw mut (*b).edges[digit(key, level) as usize];
                     level -= 1;
-                    // SAFETY: read tag byte of live child edge.
-                    let next_tag = unsafe { (*next_edge).tag_byte() };
-                    if next_tag == 0x04 {
-                        // SAFETY: pointer-tagged edge → live BranchU.
-                        b_ptr = unsafe { (*next_edge).node_ptr().cast::<BranchU>() };
-                    } else {
-                        edge = next_edge;
-                        break;
+                    if (*edge).tag_byte() == 0x04 {
+                        let b = (*edge).node_ptr().cast::<BranchU>();
+                        edge = &raw mut (*b).edges[digit(key, level) as usize];
+                        level -= 1;
                     }
                 }
             }
