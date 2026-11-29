@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -52,20 +53,32 @@ def mapped_path(maps: str) -> str | None:
     return None
 
 
-def resolve() -> str | None:
-    """The file `dlopen` maps for the first name that resolves."""
+def resolve() -> tuple[str | None, list[str]]:
+    """The file `dlopen` maps for the first name that resolves, and why each
+    earlier name did not. The reasons name no path: they reach a public log."""
+    reasons: list[str] = []
     for name in NAMES:
         try:
             ctypes.CDLL(name)
-        except OSError:
-            continue
-        return mapped_path(Path("/proc/self/maps").read_text())
-    return None
+        except OSError as err:
+            reasons.append(f"{name}: {dlopen_reason(str(err))}")
+        else:
+            path = mapped_path(Path("/proc/self/maps").read_text())
+            if path is None:
+                reasons.append(f"{name}: loaded, but no libJudy file is mapped")
+            return path, reasons
+    return None, reasons
 
 
-def judge(path: str | None, package: str, sha256: str) -> tuple[int, str]:
+def dlopen_reason(message: str) -> str:
+    """A `dlopen` error with any directory removed from the files it names."""
+    return re.sub(r"/\S*/", "", message)
+
+
+def judge(path: str | None, package: str, sha256: str,
+          reasons: list[str] | None = None) -> tuple[int, str]:
     if path is None:
-        return 2, ("dlopen resolved neither libJudy.so.1 nor libJudy.so to a file; "
+        return 2, (f"no stock libjudy resolved ({'; '.join(reasons or ['no name tried'])}); "
                    f"the pin is {package}")
     actual = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     if actual != sha256:
@@ -85,8 +98,11 @@ def _self_test() -> int:
         assert judge(str(lib), "p", good) == (0, f"p sha256:{good}")
         rc, why = judge(str(lib), pkg, sha)
         assert rc == 1 and good in why and sha in why, why
-        assert judge(None, pkg, sha)[0] == 2
         assert tmp not in why, "a host path reached the public log"
+        rc, why = judge(None, pkg, sha, ["libJudy.so.1: cannot open"])
+        assert rc == 2 and "libJudy.so.1: cannot open" in why, why
+    assert dlopen_reason("/a/b/libJudy.so.1: invalid ELF header") == (
+        "libJudy.so.1: invalid ELF header")
     maps = ("7f0 r-xp 0 08:01 1 /lib/libc.so.6\n"
             "7f1 rw-p 0 00:00 0 \n"
             "7f2 r-xp 0 08:01 2 /opt/x/libJudy.so.1.0.3\n")
@@ -111,7 +127,8 @@ def main() -> int:
     except (OSError, ValueError) as err:
         print(f"cannot read the stock libjudy pin: {err}", file=sys.stderr)
         return 2
-    rc, message = judge(resolve(), package, sha256)
+    path, reasons = resolve()
+    rc, message = judge(path, package, sha256, reasons)
     print(message, file=sys.stdout if rc == 0 else sys.stderr)
     return rc
 
