@@ -140,6 +140,8 @@ pub mod occ_stats;
 // 64-bit targets (`pub mod strmap;` below). It will expand to 32-bit targets if/when
 // `strmap32` is introduced.
 #[cfg(target_pointer_width = "64")]
+pub mod dns;
+#[cfg(target_pointer_width = "64")]
 pub mod ordered_bytesmap;
 #[cfg(target_pointer_width = "64")]
 pub mod set;
@@ -177,6 +179,8 @@ pub mod types32;
 pub use blobmap::{BlobArena, BlobView, ExpanseBlobMap};
 #[cfg(target_pointer_width = "64")]
 pub use cursor::{MapCursor, MapRangeCursor, SetCursor};
+#[cfg(target_pointer_width = "64")]
+pub use dns::ExpanseDnsMap;
 #[cfg(target_pointer_width = "64")]
 pub use domain::{
     DomainError, DomainMismatch, DomainOrdinal, DomainSet, ExpanseDomainDict, ResolveIter,
