@@ -112,6 +112,22 @@ On `sequential` the digit compare costs 0.322–0.336 mispredicts per lookup at 
 
 **The same step behind a loop-free `BranchU` step: measured, rejected.** [`results/judyl_get_placement_preregistration.yaml`](../results/judyl_get_placement_preregistration.yaml) allowed one form: the `BranchU` arm as two steps in line with no loop to align, plus the select. On x86-64 it meets the bound on every arm counted, `.so` `JudyLGet` sequential −1.43%, random −2.75%, clustered −0.51%, and the walk holds no `nop`. **On AArch64 it fails**: `judyl_get` sequential +2.19%, clustered +1.72%, random +1.52% against the bound of +0.1%. The select alone left these AArch64 arms flat or lower (CI run [46293678179](https://github.com/orieg/expanse/actions/runs/46293678179)); which AArch64 instructions the loop-free step adds was not read. Nothing was timed and nothing is merged. *(measured: Callgrind, main against `3e8b039e2`, x86-64 container and the CI Neoverse N2 job of PR 1829; [`results/judyl_get_placement_result.json`](../results/judyl_get_placement_result.json); workload: `capi_vs_stock`)*
 
+**Both steps on x86-64 only: instruction bounds met, rejected on cycles.** [`results/judyl_get_x86_preregistration.yaml`](../results/judyl_get_x86_preregistration.yaml) kept main's code on every other target. In CI no arm rises above +0.002% and no AArch64 arm moves (run [46317711846](https://github.com/orieg/expanse/actions/runs/46317711846)). On the reference host, three pairs of main and head runs in alternating order, head minus main, `expanse_dl`, lowest pair mean to highest (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | instructions | cycles | `br_misp_retired.all_branches` | `topdown-bad-spec` (cycles) | `topdown-fe-bound` (cycles) |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 50% | −5.0 | **+16.13 to +16.43** | −0.001 to 0.000 | +14.43 to +14.55 | +1.10 to +1.47 |
+| `sequential` 100k | 100% | −9.0 | **+10.38 to +11.09** | −0.008 to −0.005 | +6.93 to +7.05 | +2.00 to +2.23 |
+| `sequential` 100k | 0% | −1.0 | **+7.23 to +7.62** | −0.008 to −0.006 | +4.86 to +5.10 | +2.02 to +2.31 |
+| `sequential` 1M | 50% | −4.5 to −4.4 | **+4.34 to +6.21** | −0.003 | +3.33 to +3.58 | +0.79 to +0.96 |
+| `random` 100k | 50% | −5.4 | −4.16 to −3.75 | −0.001 to 0.000 | +2.27 to +2.28 | −6.03 to −5.76 |
+| `random` 1M | 50% | −6.1 to −5.9 | −6.16 to −5.28 | +0.003 to +0.005 | +2.30 to +2.42 | −8.93 to −8.19 |
+| `clustered` 1M | 50% | −3.8 to −3.4 | −5.06 to −2.54 | −0.014 | −0.68 to −0.52 | −1.18 to −0.71 |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, main `78b2feb35` against `0f8a62a14`; [`results/judyl_get_x86_host_result.json`](../results/judyl_get_x86_host_result.json) from [`results/judyl_get_x86_host/`](../results/judyl_get_x86_host/), `scripts/judyl_get_head_vs_base.py`; every counter 100% running, worst foreign load 0.16 core-equivalents; BCa 95% intervals per pair in the artifact.)*
+
+H1 (0.2 fewer mispredicts), H2 (fewer cycles) and H3 (no other cell slower in all pairs: `sequential` 100k at 0% and `sequential` 1M at 50% are) all fail, so H4's wall-clock runs were not taken and the change is not merged. The computed slot removed the compare's branch and not the mispredict (`br_misp_retired.all_branches` unchanged), and each one costs more (`topdown-bad-spec`). A hypothesis that fits, unmeasured: the two children have different forms, so the dispatch jump takes over the misprediction the compare had made, and resolves later. The random cells take fewer cycles; which of the two steps does that is unmeasured.
+
 **Correction: the stock build moved the result.** At `cbbc762a` against the local build this table recorded eleven wins and one loss. Re-running that same commit against the Ubuntu package separates the library from the engine (workload: `capi_bench_vs_libjudy`):
 
 | dist | pop | metric | `cbbc762a`, local build, runs 1 / 2 | `cbbc762a`, Ubuntu package, runs 1 / 2 | `a26609bb`, Ubuntu package, runs 1 / 2 |
