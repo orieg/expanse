@@ -34,6 +34,9 @@ from bca_bootstrap import bca_bootstrap_ci_with_method  # noqa: E402
 from judyl_get_counters_analyze import SETS, per_lookup, which_set  # noqa: E402
 
 TARGET = [("sequential", 100_000, 50), ("sequential", 100_000, 100)]
+# results/judyl_get_loop_preregistration.yaml: another target cell, and no H1.
+STUDIES = {"x86": (TARGET, "sequential/100000", True),
+           "loop": ([("random", 100_000, 50)], "random/100000", False)}
 MISP = "br_misp_retired.all_branches"
 MIN_MISP_DROP = 0.2
 MIN_PAIRS = 3
@@ -87,7 +90,8 @@ def mean(x: list[float]) -> float:
     return sum(x) / len(x)
 
 
-def counters(pairs: list[tuple[str, dict, dict]]) -> dict:
+def counters(pairs: list[tuple[str, dict, dict]], study: str = "x86") -> dict:
+    target, _, with_h1 = STUDIES[study]
     res: dict = {"pairs": {}}
     for label, b, h in pairs:
         if set(b) != set(h):
@@ -102,13 +106,13 @@ def counters(pairs: list[tuple[str, dict, dict]]) -> dict:
             for d, p, q in sorted(b)
         }
     h1 = all(mean(b[c][MISP]) - mean(h[c][MISP]) >= MIN_MISP_DROP
-             for c in TARGET for _, b, _ in pairs for _, _, h in pairs)
-    tk = [f"{d}/{p}/{q}" for d, p, q in TARGET]
+             for c in target for _, b, _ in pairs for _, _, h in pairs)
+    tk = [f"{d}/{p}/{q}" for d, p, q in target]
     h2 = all(v[k]["delta"]["cycles[T]"]["ci_upper"] < 0 for v in res["pairs"].values() for k in tk)
     cells = next(iter(res["pairs"].values())).keys()
     harmed = [k for k in cells if k not in tk and all(
         v[k]["delta"]["cycles[T]"]["ci_lower"] > 0 for v in res["pairs"].values())]
-    res.update(H1=h1, H2=h2, H3=not harmed, H3_harmed=harmed)
+    res.update(H1=h1 if with_h1 else None, H2=h2, H3=not harmed, H3_harmed=harmed)
     return res
 
 
@@ -117,8 +121,8 @@ def gets(doc: dict) -> dict:
             if s["metric"] == "get_ns" and s["arm"] == "expanse_dl"}
 
 
-def wall(runs: list[tuple[dict, dict]]) -> dict:
-    tgt = "sequential/100000"
+def wall(runs: list[tuple[dict, dict]], study: str = "x86") -> dict:
+    tgt = STUDIES[study][1]
     rows = [(gets(b), gets(h)) for b, h in runs]
     if len({d["provenance"].get("stock_libjudy") for r in runs for d in r}) != 1:
         raise SystemExit("wall-clock runs name different stock builds")
@@ -161,6 +165,20 @@ def self_test() -> int:
     assert wall([(w(1.22, 1.11), w(1.15, 1.11))] * 2)["H4"]
     assert not wall([(w(1.22, 1.11), w(1.15, 1.11)), (w(1.22, 1.11), w(1.215, 1.11))])["H4"]
     assert not wall([(w(1.22, 1.11), w(1.15, 1.13))] * 2)["H4"], "harm in both runs passed H4"
+    # The loop study: the target is the random cell, and H1 is not asked.
+    loop = [(f"p{i}", b, {**b, ("random", 100_000, 50): {
+        **b[("random", 100_000, 50)],
+        "cycles[T]": [x - 4 for x in b[("random", 100_000, 50)]["cycles[T]"]]}}) for i in range(3)]
+    r = counters(loop, "loop")
+    assert r["H1"] is None and r["H2"] and r["H3"], r
+    assert not counters([(n, h, x) for n, x, h in loop], "loop")["H2"], "a slower target passed H2"
+    r = counters([(n, x, {**h, ("sequential", 100_000, 50): {
+        **h[("sequential", 100_000, 50)], "cycles[T]": [c + 2 for c in x[("sequential", 100_000, 50)]["cycles[T]"]]}})
+        for n, x, h in loop], "loop")
+    assert r["H2"] and not r["H3"], "a slower sequential cell passed the loop study's H3"
+    assert wall([(w(1.22, 1.11), w(1.22, 1.07))] * 2, "loop")["H4"]
+    assert not wall([(w(1.22, 1.11), w(1.24, 1.07))] * 2, "loop")["H4"]
+
     for bad in ({}, {"x": [{"foreign_busy_cpus_since_prev": 1.2}]}):
         try:
             if foreign(bad) > MAX_FOREIGN:
@@ -175,6 +193,7 @@ def self_test() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out")
+    ap.add_argument("--study", choices=sorted(STUDIES), default="x86")
     ap.add_argument("--pair", action="append", default=[])
     ap.add_argument("--wall", action="append", default=[])
     ap.add_argument("--self-test", action="store_true")
@@ -192,12 +211,12 @@ def main() -> int:
     res = {"issue": 1759, "workload_id": "capi_bench_vs_libjudy",
            "estimators": "BCa 95% over process-paired deltas (head - base) within a pair; "
                          "construction in each ci_method",
-           "counters": counters(pairs)}
-    held = all(res["counters"][k] for k in ("H1", "H2", "H3"))
+           "study": a.study, "counters": counters(pairs, a.study)}
+    held = all(res["counters"][k] is not False for k in ("H1", "H2", "H3"))
     if held and not runs:
         ap.error("H1 to H3 hold, so H4 decides: two --wall are required")
     # Not run once a counter condition has failed: the merge rule needs all four.
-    res["wall_clock"] = wall(runs) if runs else {"H4": None}
+    res["wall_clock"] = wall(runs, a.study) if runs else {"H4": None}
     res["merge"] = held and bool(res["wall_clock"]["H4"])
     for label, v in res["counters"]["pairs"].items():
         for k, c in v.items():
