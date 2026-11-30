@@ -20,7 +20,8 @@ Performance claims are this project's reason to exist, so they follow the strict
 
 | The change | Primary instrument |
 |---|---|
-| Removes work — fewer comparisons, fewer allocations, shorter descent, better codegen | Callgrind instruction count |
+| Removes work — fewer comparisons, fewer allocations, shorter descent | Callgrind instruction count |
+| Reshapes the code of a lookup — branch form, inlining, layout, dispatch — without removing a step of the descent | Cycles on the reference host in the release layout ([rule 20](#methodology-rules-binding)); the instruction count is the alarm, not the verdict |
 | Overlaps or hides stalls — memory-level parallelism, batching, prefetch, TLB/page-size work | Wall clock with BCa 95% CIs on the reference host |
 | Changes what memory is touched, not how much work is done — node layout, address-dependency chains, terminal search shape | Hardware counters on the reference host (`/benchmark point_lookup_counters`); Callgrind's modelled cache columns for the machine-independent half; see [Hardware counters and cache simulation](#hardware-counters-and-cache-simulation) |
 | Both | Both; state which the claim rests on |
@@ -1117,6 +1118,43 @@ Bench targets deliberately **not** reachable from a slash command:
       shuffles deliberately so neither engine sees a favourable monotonic
       build. The declarations say so per harness; do not generalise one
       suite's regime to another.
+20. **A lookup change is judged by cycles in the layout that ships.** Applies to
+    a change to lookup code whose pre-registration is committed after this rule;
+    a frozen one keeps its own gate. Instruction counts have failed as the
+    verdict here in both directions: in
+    [`judyl_get_x86_host_result.json`](../results/judyl_get_x86_host_result.json)
+    all 15 cells retire fewer instructions, five take fewer cycles in every
+    pair and four take more, up to 24% (workload: `capi_bench_vs_libjudy`).
+    1. The CI gate is unchanged. On an arm the change does not target, a rise
+       above +0.1% is explained in the PR. A rise confined to the benchmark's
+       own loop, with every engine function's disassembly unchanged, is
+       disclosed and does not fail the change.
+    2. Before any code, the pre-registration names the target cells, the
+       mechanism and its hardware counter, and the arms that may rise, by at
+       most two instructions per primitive call each. AArch64 and wasm arms
+       are held to +0.1%. The approved rises on one arm, summed over the changes
+       merged under this rule, stay within +1% of that arm's count when the
+       first of them was measured.
+    3. Both sides are built with the x86-64 Linux release flags (64-byte
+       function alignment and `hot_layout.ld`), in three layouts: the release
+       one and two pre-named shifts of it by multiples of 64 bytes. Identical
+       code is compared with itself across those layouts in the same session;
+       the widest difference on a cell is its noise band. **Win:** on every
+       target cell the BCa 95% upper bound of the cycle change lies below
+       −max(2%, band) in every layout, and two `vs_libjudy` runs agree.
+       **Harm:** on any pre-named cell the lower bound lies above
+       +max(1%, band) in every layout. A wide band raises the bar for both; it
+       never removes a cell from the harm check.
+    4. A claim of speed needs the win, even when instructions fall. A change
+       that uses no allowance of item 2, lowers the count and shows no harm may
+       merge without a speed claim.
+    5. One owner-approved host session, at most three candidates against one
+       base, no retries. A microbenchmark win counts only on a cell published as
+       a loss. A verdict holds for the architecture it was measured on.
+
+    The 1%, 2% and two-instruction figures are choices, not measurements; they
+    are fixed before a candidate is timed, and a change after data relabels the
+    result INTERMEDIATE.
 
 ## Bench matrix
 
