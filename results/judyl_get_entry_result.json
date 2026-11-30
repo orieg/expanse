@@ -88,7 +88,7 @@
    "E3": 10914089,
    "E3_pct": -0.001
   },
-  "judyl_get_expanse.random_big": {
+  "judyl_get_expanse.sequential": {
    "base": 4350106,
    "E1": 4470106,
    "E1_pct": 2.759,
@@ -96,6 +96,33 @@
    "E2_pct": 2.069,
    "E3": 3960107,
    "E3_pct": -8.965
+  },
+  "judyl_get_expanse.random": {
+   "base": 3824648,
+   "E1": 3944648,
+   "E1_pct": 3.138,
+   "E2": 3914648,
+   "E2_pct": 2.353,
+   "E3": 3434649,
+   "E3_pct": -10.197
+  },
+  "judyl_get_expanse.clustered": {
+   "base": 3631162,
+   "E1": 3751162,
+   "E1_pct": 3.305,
+   "E2": 3721162,
+   "E2_pct": 2.479,
+   "E3": 3241163,
+   "E3_pct": -10.74
+  },
+  "judyl_get_expanse.random_big": {
+   "base": 306309790,
+   "E1": 312309790,
+   "E1_pct": 1.959,
+   "E2": 310809790,
+   "E2_pct": 1.469,
+   "E3": 286809791,
+   "E3_pct": -6.366
   },
   "judyl_get_expanse_dl.sequential": {
    "base": 4200109,
@@ -457,5 +484,6 @@
    "E3": 10195234,
    "E3_pct": -4.675
   }
- }
+ },
+ "correction": "The arm published as judyl_get_expanse.random_big was judyl_get_expanse.sequential (base 4350106): the arm list that drove the count skipped the benches above a comment. It is relabelled, and the random, clustered and random_big arms were counted afterwards on the same binaries. No other arm is affected; the verdict and every figure in docs/BENCHMARKING.md stand."
 }
