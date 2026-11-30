@@ -531,6 +531,7 @@ jobs:
           # judyl_get_counters_analyze.py needs the PMU to measure; its gate does not.
           python3 scripts/judyl_get_counters_analyze.py --self-test
           python3 scripts/judyl_get_branch_sites.py --self-test
+          python3 scripts/judyl_get_head_vs_base.py --self-test
           shellcheck -x scripts/bench_host/*.sh
           # warmup_ramp.py likewise needs the reference host's PMUs to measure;
           # its perf-CSV and criterion parsers and its window summary are not.
