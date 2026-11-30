@@ -1,0 +1,77 @@
+# #1759: a shorter path from JudyLGet into the tree walk (AGENTS.md section 8.8,
+# commit 2). A new study; the four earlier verdicts stand. Written and committed
+# before its code is written, compiled or counted; never reconciled in place (8.7).
+# A bound changed after data is seen relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+
+prior_data_seen_before_this_file:
+  - >-
+    results/judyl_get_branch_sites_6362f3376.json: JudyLGet+0x18 and JudyLGet+0x54
+    are each taken 0.95 to 1.11 times per lookup on every sequential and random
+    100k cell. The jump from locate_slot to locate_slot_popcnt is read from the
+    source and was not sampled.
+  - >-
+    results/judyl_get_x86_host_result.json: 2.62 fewer taken branches per lookup at
+    0% hits came with +2.0 to +2.3 topdown-fe-bound cycles, in a change that moved
+    other code too. Fewer taken branches is therefore not assumed to pay.
+  - >-
+    judyl_small_array_k1 to k31 (vs_stock) look up in Root::Leaf 2k times per array.
+
+hypothesis: >-
+  The jumps before the walk cost front-end cycles on every array held as a tree, so
+  removing them lowers cycles on sequential and random 100k. The walk is unchanged.
+
+forms: # each is main plus the named lines; locate_slot_impl is not touched
+  E1: >-
+    get::locate_slot is inlined into its callers on x86-64 built without popcnt
+    (its body there is the runtime check and the jump). Other targets keep it out of
+    line, so the walk is never inlined.
+  E2: >-
+    E1, and ExpanseMap::get_slot_ptr tests Root::Tree first, calling locate_slot,
+    then falls to MapCore::get_slot_ptr. MapCore::get_slot_ptr is unchanged, so
+    ExpanseStrMap's nodes keep main's code.
+  E3: E2, with the remaining roots in a cold out-of-line function.
+selection: >-
+  Counted locally on x86-64 (Callgrind, vs_stock) one form at a time. Of the forms
+  that meet K1 on the arms counted, the one with the fewest taken branches from
+  JudyLGet's entry to locate_slot_popcnt's first instruction on a tree, then the
+  fewest instructions there. None meets it -> FAIL without CI. CI counts the
+  selected form once.
+
+gate:
+  K1: >-
+    no arm of any harness above +0.1% (instruction-counts, callgrind-smoke, the
+    AArch64 job). No allow-regression line, no exemption.
+  K2: the wasm-fuel gate passes.
+  K3: no .so JudyLGet arm of vs_stock rises on x86-64, and at least one falls.
+  K4: >-
+    in the x86-64 library, fewer taken branches from JudyLGet's entry to
+    locate_slot_popcnt's first instruction on a tree than main.
+  K5: locate_slot_popcnt's own code is main's after label renumbering.
+  verdict: all hold -> the host stage may be asked for. Any fails -> FAIL.
+tries: one per form; no fourth form.
+
+host_stage:   # owner's approval needed; three pairs in alternating order, adjacent
+  driver: scripts/judyl_get_counters.sh, as in the loop study (no hot-layout link)
+  analysis: scripts/judyl_get_head_vs_base.py --study entry
+  H2: >-
+    on sequential/100000 and random/100000 at 50% hits, head minus base cycles has a
+    BCa 95% upper bound below 0 in every pair.
+  H3: >-
+    no other counter cell has a lower bound of delta cycles above 0 in all three
+    pairs.
+  H4: >-
+    two vs_libjudy suite runs of each: the head's sequential 100k get interval
+    (expanse_dl over stock) lies below the base's in both, and no other cell's get
+    interval lies above the base's in both. Run i is paired with run i. Not run if
+    H2 or H3 fails.
+  merge_rule: H2, H3 and H4 all hold; otherwise FAIL.
+void: as in results/judyl_get_1759_preregistration.yaml.
+
+predictions:
+  P1: E1 meets K1 and K3.
+  P2: E2 or E3 breaks K1 on a judyl_small_array arm of 31 keys or fewer.
+  P3: H2 is uncertain on both cells.
+  P4: if it merges, all three published lookup losses stay losses.

@@ -36,7 +36,10 @@ from judyl_get_counters_analyze import SETS, per_lookup, which_set  # noqa: E402
 TARGET = [("sequential", 100_000, 50), ("sequential", 100_000, 100)]
 # results/judyl_get_loop_preregistration.yaml: another target cell, and no H1.
 STUDIES = {"x86": (TARGET, "sequential/100000", True),
-           "loop": ([("random", 100_000, 50)], "random/100000", False)}
+           "loop": ([("random", 100_000, 50)], "random/100000", False),
+           # results/judyl_get_entry_preregistration.yaml: both cells, no H1.
+           "entry": ([("sequential", 100_000, 50), ("random", 100_000, 50)],
+                     "sequential/100000", False)}
 MISP = "br_misp_retired.all_branches"
 MIN_MISP_DROP = 0.2
 MIN_PAIRS = 3
@@ -177,6 +180,13 @@ def self_test() -> int:
         for n, x, h in loop], "loop")
     assert r["H2"] and not r["H3"], "a slower sequential cell passed the loop study's H3"
     assert wall([(w(1.22, 1.11), w(1.22, 1.07))] * 2, "loop")["H4"]
+    # The entry study asks both target cells: random alone is not enough.
+    assert not counters(loop, "entry")["H2"], "one of two targets passed the entry study's H2"
+    both = [(n, x, {**h, ("sequential", 100_000, 50): {
+        **h[("sequential", 100_000, 50)], "cycles[T]": [c - 2 for c in x[("sequential", 100_000, 50)]["cycles[T]"]]}})
+        for n, x, h in loop]
+    r = counters(both, "entry")
+    assert r["H1"] is None and r["H2"] and r["H3"], r
     assert not wall([(w(1.22, 1.11), w(1.24, 1.07))] * 2, "loop")["H4"]
 
     for bad in ({}, {"x": [{"foreign_busy_cpus_since_prev": 1.2}]}):
