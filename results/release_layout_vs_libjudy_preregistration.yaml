@@ -1,0 +1,60 @@
+# #1759: the vs_libjudy wall-clock cells in the layouts users install (AGENTS.md
+# section 8.8, commit 2). Committed before any run; never reconciled in place (8.7).
+# A bound changed after data relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+question: >-
+  The published table (results/baseline_vs_libjudy{,_run2}.json) was measured on a
+  plain release build. The released x86_64 Linux libraries are built with 64-byte
+  function alignment and hot_layout.ld, and a package installs an x86-64-v3 variant
+  that glibc loads on this host. Does each published cell hold there?
+
+prior_data_seen_before_this_file:
+  - "The published table: 7 wins, 3 losses, 2 boundaries on the plain build, a26609bb."
+  - >-
+    stress-ng on this host: two libraries with identical instructions ran one cell at
+    0.96x and 1.08x of stock (release.yml, #1684).
+  - "No vs_libjudy or judyl_get run of a release-layout or v3 library on this host."
+
+builds: # one commit, main; every sha256 recorded; driver scripts/release_layout_vs_libjudy.sh
+  P: cargo build --release -p expanse-capi, as the published table
+  A: a copy of P's file (identical bytes), loaded from another path
+  R: P plus -C llvm-args=-align-all-functions=6 and EXPANSE_LINK_HOT_LAYOUT=1
+  V: R plus -C target-cpu=x86-64-v3, as scripts/build_hwcaps.sh builds it
+  harness: one plain build of the bench_vs_libjudy example, shared by all four
+
+reference_host: >-
+  12th Gen Intel Core i9-12900F, P-cores pinned by scripts/bench_pin.sh, host bench
+  lock held for each run, no bare-metal job running or queued, outside :17 and
+  17:39 UTC. Governor as found, recorded. Stock: the pinned Ubuntu 24.04 package
+  (scripts/stock_libjudy.py).
+runs: >-
+  Two, in one session: order P R V A, then A V R P. Each is the harness's full run
+  (15 paired rounds per cell) through scripts/bench_windowed.py, folded by
+  scripts/harvest_vs_libjudy.py, which refuses an inadmissible load record.
+void: a refused run; the only remedy is repeating that whole run, disclosed.
+
+analysis: scripts/release_layout_vs_libjudy.py (committed with this file, --self-test)
+per_cell: # expanse_dl over stock, ins and get, six (dist, pop) pairs
+  outcome: >-
+    WIN if ci_upper < 1 in both runs, LOSS if ci_lower > 1 in both, else BOUNDARY.
+    The published table's rule.
+  noise: the largest |A point - P point| over the two runs, per cell
+  layout_effect: >-
+    R (or V) against P: FASTER if its interval lies below P's in both runs and the
+    smaller gap between points exceeds noise; SLOWER on the other side; else NONE.
+
+predictions:
+  P1: the P outcomes repeat the published table's on at least 10 of 12 cells.
+  P2: R changes the outcome of at most 2 cells.
+  P3: >-
+    V is faster than P on at least one losing get cell: popcnt is compiled in, so the
+    entry loses its runtime check.
+  P4: sequential 100k get stays a LOSS in R and V.
+falsifiers: each by its negation.
+
+consequence: >-
+  The three tables are published side by side; the published plain-build table is not
+  overwritten. Which build the headline quotes is the owner's decision. No engine
+  change follows from this file.
