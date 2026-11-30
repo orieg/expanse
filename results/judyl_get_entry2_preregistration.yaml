@@ -1,0 +1,55 @@
+# #1759: the entry path again, without the stack frame (AGENTS.md section 8.8,
+# commit 2). A new study; the five earlier verdicts stand. Written and committed
+# before its code is written, compiled or counted; never reconciled in place (8.7).
+# A bound changed after data is seen relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+
+prior_data_seen_before_this_file:
+  - >-
+    results/judyl_get_entry_result.json (FAIL): E1 to E3 cut the taken branches
+    before the walk from 3 to 2, 1 and 1, and gave JudyLGet a three-register frame;
+    .so JudyLGet +0.50% to +3.45%; the judyl_small_array rlib arms +0.05% to +0.12%
+    (E1), +0.05% to +0.24% (E2) on 1 to 31 keys.
+  - >-
+    The same libraries disassembled: the frame surrounds the call to
+    popcnt_rt::detect, which returns into JudyLGet. On map_get, which calls none of
+    the changed functions, the one extra instruction per lookup is in the benchmark
+    loop itself, whose registers were allocated differently; why is unread.
+
+change: # one form
+  - >-
+    get::locate_slot and popcnt_rt::detect are not touched. A new inlined entry,
+    used only by ExpanseMap::get_slot_ptr: on x86-64 built without popcnt, if the
+    recorded state already says popcnt is present it calls locate_slot_popcnt,
+    otherwise locate_slot, both as tail calls; on other targets it calls locate_slot.
+  - >-
+    ExpanseMap::get_slot_ptr tests Root::Tree first and calls that entry, then falls
+    to MapCore::get_slot_ptr, which is unchanged.
+
+gate:
+  K1: >-
+    no arm of any harness above +0.1%: first the arms of the earlier local count, on
+    the same rig against the same base; if they hold, CI's instruction-counts,
+    callgrind-smoke and AArch64 job. No allow-regression line, no exemption.
+  K2: the wasm-fuel gate passes.
+  K3: every .so JudyLGet arm of vs_stock falls on x86-64.
+  K4: >-
+    in the x86-64 library JudyLGet takes at most one branch before
+    locate_slot_popcnt's first instruction on a tree, and pushes no register.
+  K5: locate_slot_popcnt's own code is main's after label renumbering.
+  verdict: all hold -> the host stage may be asked for. Any fails -> FAIL.
+tries: one; a local K1 failure ends the study without CI.
+
+host_stage: >-   # owner's approval needed
+  As in results/judyl_get_entry_preregistration.yaml (H2, H3, H4, merge_rule),
+  unchanged, analysed with scripts/judyl_get_head_vs_base.py --study entry.
+void: as in results/judyl_get_1759_preregistration.yaml.
+
+predictions:
+  P1: K3, K4 and K5 hold; about three fewer instructions per .so lookup on a tree.
+  P2: >-
+    K1 is uncertain: a judyl_small_array rlib arm or a benchmark loop's register
+    allocation may break it.
+  P3: if the host stage is run, H2 is uncertain on both cells.

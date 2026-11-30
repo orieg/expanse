@@ -1,0 +1,273 @@
+{
+ "issue": 1759,
+ "preregistration": "results/judyl_get_entry2_preregistration.yaml",
+ "verdict": "FAIL (host stage H3: sequential/100000/100)",
+ "base": "ad905b1aa",
+ "head": "871be0eb6 (PR 1838, closed)",
+ "gate": {
+  "K1": "holds locally (arms below) and in CI run 46478240442, 315 arms, none above 0.0% against main, no AArch64 arm moves; CI does not compare the vs_stock .so arms with main",
+  "K2": "holds, CI run 46478240442",
+  "K3": "holds (local counts below)",
+  "K4": "holds (disassembly)",
+  "K5": "holds (disassembly)"
+ },
+ "host": "results/judyl_get_entry2_host_result.json; H2 true, H3 false, H4 not run",
+ "predictions": {
+  "P1": "gates hold; the count is 4.0 instructions per .so lookup, not about three",
+  "P2": "K1 was met",
+  "P3": "H2 was met on both cells"
+ },
+ "instrument": "Callgrind 3.22.0, x86-64 container, whole iai wrapper, bench profile, rustc 1.100.0; base crates/ are main 297e87325's, identical to ad905b1aa's",
+ "arms": {
+  "judyl_insert_expanse.sequential": {
+   "base": 6007399,
+   "head": 6007399,
+   "pct": 0.0
+  },
+  "judyl_insert_expanse.random": {
+   "base": 16826055,
+   "head": 16826055,
+   "pct": 0.0
+  },
+  "judyl_insert_expanse.clustered": {
+   "base": 10708167,
+   "head": 10708167,
+   "pct": 0.0
+  },
+  "judyl_insert_expanse_dl.sequential": {
+   "base": 6121643,
+   "head": 6122351,
+   "pct": 0.012
+  },
+  "judyl_insert_expanse_dl.random": {
+   "base": 16825141,
+   "head": 16826677,
+   "pct": 0.009
+  },
+  "judyl_insert_expanse_dl.clustered": {
+   "base": 10914219,
+   "head": 10914927,
+   "pct": 0.006
+  },
+  "judyl_get_expanse.random_big": {
+   "base": 306309790,
+   "head": 304809790,
+   "pct": -0.49
+  },
+  "judyl_get_expanse_dl.sequential": {
+   "base": 4200109,
+   "head": 4080109,
+   "pct": -2.857
+  },
+  "judyl_get_expanse_dl.random": {
+   "base": 3674651,
+   "head": 3554651,
+   "pct": -3.266
+  },
+  "judyl_get_expanse_dl.clustered": {
+   "base": 3481165,
+   "head": 3361165,
+   "pct": -3.447
+  },
+  "judyl_get_expanse_dl.random_big": {
+   "base": 298809793,
+   "head": 292809793,
+   "pct": -2.008
+  },
+  "judysl_get_expanse.sequential": {
+   "base": 15560490,
+   "head": 15560490,
+   "pct": 0.0
+  },
+  "judysl_get_expanse.random": {
+   "base": 14037672,
+   "head": 14037672,
+   "pct": 0.0
+  },
+  "judysl_get_expanse.clustered": {
+   "base": 20159765,
+   "head": 20159765,
+   "pct": 0.0
+  },
+  "judysl_get_expanse_dl.sequential": {
+   "base": 16128387,
+   "head": 16128387,
+   "pct": 0.0
+  },
+  "judysl_get_expanse_dl.random": {
+   "base": 14451192,
+   "head": 14451192,
+   "pct": 0.0
+  },
+  "judysl_get_expanse_dl.clustered": {
+   "base": 20727662,
+   "head": 20727662,
+   "pct": 0.0
+  },
+  "judyhs_get_expanse.fixed8": {
+   "base": 13104605,
+   "head": 12984605,
+   "pct": -0.916
+  },
+  "judyhs_get_expanse_dl.fixed8": {
+   "base": 12924609,
+   "head": 12684609,
+   "pct": -1.857
+  },
+  "judyhs_long_get_expanse.routes": {
+   "base": 29091922,
+   "head": 29091922,
+   "pct": 0.0
+  },
+  "judyhs_long_get_expanse_dl.routes": {
+   "base": 29099826,
+   "head": 29099826,
+   "pct": 0.0
+  },
+  "judyl_small_array_expanse.k1": {
+   "base": 7895832,
+   "head": 7895832,
+   "pct": 0.0
+  },
+  "judyl_small_array_expanse.k10": {
+   "base": 34186798,
+   "head": 34166798,
+   "pct": -0.059
+  },
+  "judyl_small_array_expanse.k20": {
+   "base": 42789511,
+   "head": 42749511,
+   "pct": -0.093
+  },
+  "judyl_small_array_expanse.k31": {
+   "base": 51462109,
+   "head": 51400109,
+   "pct": -0.12
+  },
+  "judyl_small_array_expanse.k32": {
+   "base": 99886812,
+   "head": 99822812,
+   "pct": -0.064
+  },
+  "judyl_small_array_expanse.k64": {
+   "base": 142726288,
+   "head": 142598288,
+   "pct": -0.09
+  },
+  "judyl_small_array_expanse_dl.k1": {
+   "base": 7960832,
+   "head": 7960832,
+   "pct": 0.0
+  },
+  "judyl_small_array_expanse_dl.k10": {
+   "base": 34283631,
+   "head": 34283631,
+   "pct": 0.0
+  },
+  "judyl_small_array_expanse_dl.k20": {
+   "base": 43307028,
+   "head": 43307028,
+   "pct": 0.0
+  },
+  "judyl_small_array_expanse_dl.k31": {
+   "base": 52142148,
+   "head": 52142148,
+   "pct": 0.0
+  },
+  "judyl_small_array_expanse_dl.k32": {
+   "base": 101110685,
+   "head": 100860679,
+   "pct": -0.247
+  },
+  "judyl_small_array_expanse_dl.k64": {
+   "base": 143579825,
+   "head": 143073819,
+   "pct": -0.352
+  },
+  "map_get.sequential": {
+   "base": 6950214,
+   "head": 6950214,
+   "pct": 0.0
+  },
+  "map_get.random": {
+   "base": 6265115,
+   "head": 6265115,
+   "pct": 0.0
+  },
+  "map_get.clustered": {
+   "base": 5619910,
+   "head": 5619910,
+   "pct": 0.0
+  },
+  "map_get.dense_leaf": {
+   "base": 11259262,
+   "head": 11259262,
+   "pct": 0.0
+  },
+  "map_get.linear_leaf": {
+   "base": 10110286,
+   "head": 10110286,
+   "pct": 0.0
+  },
+  "map_get.sm_10k": {
+   "base": 4206245,
+   "head": 4206245,
+   "pct": 0.0
+  },
+  "map_get.sm_1m": {
+   "base": 418176252,
+   "head": 418176252,
+   "pct": 0.0
+  },
+  "map_get_slot_ptr.sm_10k": {
+   "base": 4597794,
+   "head": 4557794,
+   "pct": -0.87
+  },
+  "map_get_slot_ptr.sm_1m": {
+   "base": 457177921,
+   "head": 453177921,
+   "pct": -0.875
+  },
+  "strmap_get.routes": {
+   "base": 35076152,
+   "head": 35076152,
+   "pct": 0.0
+  },
+  "bytesmap_fixed8_get.zmap": {
+   "base": 40971476,
+   "head": 40971476,
+   "pct": 0.0
+  },
+  "short_bytesmap_get.zmap": {
+   "base": 29274712,
+   "head": 29274712,
+   "pct": 0.0
+  },
+  "short_bytesmap_get.routes": {
+   "base": 25514712,
+   "head": 25514712,
+   "pct": 0.0
+  },
+  "blobmap_get.random": {
+   "base": 10695234,
+   "head": 10245234,
+   "pct": -4.207
+  },
+  "judyl_get_expanse.sequential": {
+   "base": 4350106,
+   "head": 4320106,
+   "pct": -0.69
+  },
+  "judyl_get_expanse.random": {
+   "base": 3824648,
+   "head": 3794648,
+   "pct": -0.784
+  },
+  "judyl_get_expanse.clustered": {
+   "base": 3631162,
+   "head": 3601162,
+   "pct": -0.826
+  }
+ }
+}
