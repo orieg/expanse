@@ -1,0 +1,461 @@
+{
+ "issue": 1759,
+ "preregistration": "results/judyl_get_entry_preregistration.yaml",
+ "verdict": "FAIL (no form meets K1 or K3)",
+ "base": "03c43d3f0 (crates/ identical to main 297e87325)",
+ "instrument": "Callgrind 3.22.0, x86-64 container, whole iai wrapper, bench profile, rustc 1.100.0; a whole-program summary, local only: CI counted no form, as the selection rule says",
+ "forms": {
+  "E1": "locate_slot inlined into its callers on x86-64 without popcnt",
+  "E2": "E1, ExpanseMap::get_slot_ptr tests Root::Tree first",
+  "E3": "E2, the other roots in a cold out-of-line function"
+ },
+ "disassembly": {
+  "taken_branches_JudyLGet_to_walk_on_a_tree": {
+   "base": 3,
+   "E1": 2,
+   "E2": 1,
+   "E3": 1
+  },
+  "K4": "holds for every form",
+  "K5": "holds: locate_slot_popcnt disassembles to the same text in all four libraries",
+  "frame": "every form pushes r14, rbx and rax at JudyLGet's entry and pops them before the jump to the walk; main's JudyLGet has no frame and its locate_slot pushes only on the path that calls popcnt_rt::detect"
+ },
+ "gate": {
+  "K1": false,
+  "K2": null,
+  "K3": false,
+  "K4": true,
+  "K5": true
+ },
+ "predictions": {
+  "P1": "refuted: E1 breaks K1 and K3",
+  "P2": "holds, and E1 breaks it too on the .so arms",
+  "P3": "not evaluated",
+  "P4": "not evaluated"
+ },
+ "arms": {
+  "judyl_insert_expanse.sequential": {
+   "base": 6007399,
+   "E1": 6008875,
+   "E1_pct": 0.025,
+   "E2": 6008875,
+   "E2_pct": 0.025,
+   "E3": 6008875,
+   "E3_pct": 0.025
+  },
+  "judyl_insert_expanse.random": {
+   "base": 16826055,
+   "E1": 16887784,
+   "E1_pct": 0.367,
+   "E2": 16887784,
+   "E2_pct": 0.367,
+   "E3": 16887784,
+   "E3_pct": 0.367
+  },
+  "judyl_insert_expanse.clustered": {
+   "base": 10708167,
+   "E1": 10721904,
+   "E1_pct": 0.128,
+   "E2": 10721904,
+   "E2_pct": 0.128,
+   "E3": 10721904,
+   "E3_pct": 0.128
+  },
+  "judyl_insert_expanse_dl.sequential": {
+   "base": 6121643,
+   "E1": 6121515,
+   "E1_pct": -0.002,
+   "E2": 6121515,
+   "E2_pct": -0.002,
+   "E3": 6121515,
+   "E3_pct": -0.002
+  },
+  "judyl_insert_expanse_dl.random": {
+   "base": 16825141,
+   "E1": 16824846,
+   "E1_pct": -0.002,
+   "E2": 16824846,
+   "E2_pct": -0.002,
+   "E3": 16824846,
+   "E3_pct": -0.002
+  },
+  "judyl_insert_expanse_dl.clustered": {
+   "base": 10914219,
+   "E1": 10914089,
+   "E1_pct": -0.001,
+   "E2": 10914089,
+   "E2_pct": -0.001,
+   "E3": 10914089,
+   "E3_pct": -0.001
+  },
+  "judyl_get_expanse.random_big": {
+   "base": 4350106,
+   "E1": 4470106,
+   "E1_pct": 2.759,
+   "E2": 4440106,
+   "E2_pct": 2.069,
+   "E3": 3960107,
+   "E3_pct": -8.965
+  },
+  "judyl_get_expanse_dl.sequential": {
+   "base": 4200109,
+   "E1": 4320109,
+   "E1_pct": 2.857,
+   "E2": 4260109,
+   "E2_pct": 1.429,
+   "E3": 4230109,
+   "E3_pct": 0.714
+  },
+  "judyl_get_expanse_dl.random": {
+   "base": 3674651,
+   "E1": 3794651,
+   "E1_pct": 3.266,
+   "E2": 3734651,
+   "E2_pct": 1.633,
+   "E3": 3704651,
+   "E3_pct": 0.816
+  },
+  "judyl_get_expanse_dl.clustered": {
+   "base": 3481165,
+   "E1": 3601165,
+   "E1_pct": 3.447,
+   "E2": 3541165,
+   "E2_pct": 1.724,
+   "E3": 3511165,
+   "E3_pct": 0.862
+  },
+  "judyl_get_expanse_dl.random_big": {
+   "base": 298809793,
+   "E1": 304809793,
+   "E1_pct": 2.008,
+   "E2": 301809793,
+   "E2_pct": 1.004,
+   "E3": 300309793,
+   "E3_pct": 0.502
+  },
+  "judysl_get_expanse.sequential": {
+   "base": 15560490,
+   "E1": 15560490,
+   "E1_pct": 0.0,
+   "E2": 15560490,
+   "E2_pct": 0.0,
+   "E3": 15560490,
+   "E3_pct": 0.0
+  },
+  "judysl_get_expanse.random": {
+   "base": 14037672,
+   "E1": 14037672,
+   "E1_pct": 0.0,
+   "E2": 14037672,
+   "E2_pct": 0.0,
+   "E3": 14037672,
+   "E3_pct": 0.0
+  },
+  "judysl_get_expanse.clustered": {
+   "base": 20159765,
+   "E1": 20159765,
+   "E1_pct": 0.0,
+   "E2": 20159765,
+   "E2_pct": 0.0,
+   "E3": 20159765,
+   "E3_pct": 0.0
+  },
+  "judysl_get_expanse_dl.sequential": {
+   "base": 16128387,
+   "E1": 16128387,
+   "E1_pct": 0.0,
+   "E2": 16128387,
+   "E2_pct": 0.0,
+   "E3": 16128387,
+   "E3_pct": 0.0
+  },
+  "judysl_get_expanse_dl.random": {
+   "base": 14451192,
+   "E1": 14451192,
+   "E1_pct": 0.0,
+   "E2": 14451192,
+   "E2_pct": 0.0,
+   "E3": 14451192,
+   "E3_pct": 0.0
+  },
+  "judysl_get_expanse_dl.clustered": {
+   "base": 20727662,
+   "E1": 20727662,
+   "E1_pct": 0.0,
+   "E2": 20727662,
+   "E2_pct": 0.0,
+   "E3": 20727662,
+   "E3_pct": 0.0
+  },
+  "judyhs_get_expanse.fixed8": {
+   "base": 13104605,
+   "E1": 13164605,
+   "E1_pct": 0.458,
+   "E2": 13104605,
+   "E2_pct": 0.0,
+   "E3": 13044605,
+   "E3_pct": -0.458
+  },
+  "judyhs_get_expanse_dl.fixed8": {
+   "base": 12924609,
+   "E1": 12804609,
+   "E1_pct": -0.928,
+   "E2": 12684609,
+   "E2_pct": -1.857,
+   "E3": 12624609,
+   "E3_pct": -2.321
+  },
+  "judyhs_long_get_expanse.routes": {
+   "base": 29091922,
+   "E1": 29091922,
+   "E1_pct": 0.0,
+   "E2": 29091922,
+   "E2_pct": 0.0,
+   "E3": 29091922,
+   "E3_pct": 0.0
+  },
+  "judyhs_long_get_expanse_dl.routes": {
+   "base": 29099826,
+   "E1": 29099826,
+   "E1_pct": 0.0,
+   "E2": 29099826,
+   "E2_pct": 0.0,
+   "E3": 29099826,
+   "E3_pct": 0.0
+  },
+  "judyl_small_array_expanse.k1": {
+   "base": 7895832,
+   "E1": 7899832,
+   "E1_pct": 0.051,
+   "E2": 7899832,
+   "E2_pct": 0.051,
+   "E3": 7923832,
+   "E3_pct": 0.355
+  },
+  "judyl_small_array_expanse.k10": {
+   "base": 34186798,
+   "E1": 34206798,
+   "E1_pct": 0.059,
+   "E2": 34226798,
+   "E2_pct": 0.117,
+   "E3": 34466798,
+   "E3_pct": 0.819
+  },
+  "judyl_small_array_expanse.k20": {
+   "base": 42789511,
+   "E1": 42829511,
+   "E1_pct": 0.093,
+   "E2": 42869511,
+   "E2_pct": 0.187,
+   "E3": 43349511,
+   "E3_pct": 1.309
+  },
+  "judyl_small_array_expanse.k31": {
+   "base": 51462109,
+   "E1": 51524109,
+   "E1_pct": 0.12,
+   "E2": 51586109,
+   "E2_pct": 0.241,
+   "E3": 52330109,
+   "E3_pct": 1.687
+  },
+  "judyl_small_array_expanse.k32": {
+   "base": 99886812,
+   "E1": 100175552,
+   "E1_pct": 0.289,
+   "E2": 100111552,
+   "E2_pct": 0.225,
+   "E3": 99919552,
+   "E3_pct": 0.033
+  },
+  "judyl_small_array_expanse.k64": {
+   "base": 142726288,
+   "E1": 143306799,
+   "E1_pct": 0.407,
+   "E2": 143178799,
+   "E2_pct": 0.317,
+   "E3": 142794799,
+   "E3_pct": 0.048
+  },
+  "judyl_small_array_expanse_dl.k1": {
+   "base": 7960832,
+   "E1": 7972832,
+   "E1_pct": 0.151,
+   "E2": 7972832,
+   "E2_pct": 0.151,
+   "E3": 7990832,
+   "E3_pct": 0.377
+  },
+  "judyl_small_array_expanse_dl.k10": {
+   "base": 34283631,
+   "E1": 34403631,
+   "E1_pct": 0.35,
+   "E2": 34403631,
+   "E2_pct": 0.35,
+   "E3": 34583631,
+   "E3_pct": 0.875
+  },
+  "judyl_small_array_expanse_dl.k20": {
+   "base": 43307028,
+   "E1": 43547028,
+   "E1_pct": 0.554,
+   "E2": 43547028,
+   "E2_pct": 0.554,
+   "E3": 43907028,
+   "E3_pct": 1.385
+  },
+  "judyl_small_array_expanse_dl.k31": {
+   "base": 52142148,
+   "E1": 52514148,
+   "E1_pct": 0.713,
+   "E2": 52514148,
+   "E2_pct": 0.713,
+   "E3": 53072148,
+   "E3_pct": 1.784
+  },
+  "judyl_small_array_expanse_dl.k32": {
+   "base": 101110685,
+   "E1": 101364736,
+   "E1_pct": 0.251,
+   "E2": 101236736,
+   "E2_pct": 0.125,
+   "E3": 101172736,
+   "E3_pct": 0.061
+  },
+  "judyl_small_array_expanse_dl.k64": {
+   "base": 143579825,
+   "E1": 144089524,
+   "E1_pct": 0.355,
+   "E2": 143833524,
+   "E2_pct": 0.177,
+   "E3": 143705524,
+   "E3_pct": 0.088
+  },
+  "map_get.sequential": {
+   "base": 6950214,
+   "E1": 7000213,
+   "E1_pct": 0.719,
+   "E2": 7000213,
+   "E2_pct": 0.719,
+   "E3": 7000213,
+   "E3_pct": 0.719
+  },
+  "map_get.random": {
+   "base": 6265115,
+   "E1": 6315114,
+   "E1_pct": 0.798,
+   "E2": 6315114,
+   "E2_pct": 0.798,
+   "E3": 6315114,
+   "E3_pct": 0.798
+  },
+  "map_get.clustered": {
+   "base": 5619910,
+   "E1": 5669909,
+   "E1_pct": 0.89,
+   "E2": 5669909,
+   "E2_pct": 0.89,
+   "E3": 5669909,
+   "E3_pct": 0.89
+  },
+  "map_get.dense_leaf": {
+   "base": 11259262,
+   "E1": 11309245,
+   "E1_pct": 0.444,
+   "E2": 11309245,
+   "E2_pct": 0.444,
+   "E3": 11309245,
+   "E3_pct": 0.444
+  },
+  "map_get.linear_leaf": {
+   "base": 10110286,
+   "E1": 10160280,
+   "E1_pct": 0.494,
+   "E2": 10160280,
+   "E2_pct": 0.494,
+   "E3": 10160280,
+   "E3_pct": 0.494
+  },
+  "map_get.sm_10k": {
+   "base": 4206245,
+   "E1": 4226244,
+   "E1_pct": 0.475,
+   "E2": 4226244,
+   "E2_pct": 0.475,
+   "E3": 4226244,
+   "E3_pct": 0.475
+  },
+  "map_get.sm_1m": {
+   "base": 418176252,
+   "E1": 420176251,
+   "E1_pct": 0.478,
+   "E2": 420176251,
+   "E2_pct": 0.478,
+   "E3": 420176251,
+   "E3_pct": 0.478
+  },
+  "map_get_slot_ptr.sm_10k": {
+   "base": 4597794,
+   "E1": 4617794,
+   "E1_pct": 0.435,
+   "E2": 4577794,
+   "E2_pct": -0.435,
+   "E3": 4577792,
+   "E3_pct": -0.435
+  },
+  "map_get_slot_ptr.sm_1m": {
+   "base": 457177921,
+   "E1": 459177921,
+   "E1_pct": 0.437,
+   "E2": 455177921,
+   "E2_pct": -0.437,
+   "E3": 455177919,
+   "E3_pct": -0.437
+  },
+  "strmap_get.routes": {
+   "base": 35076152,
+   "E1": 35076152,
+   "E1_pct": 0.0,
+   "E2": 35076152,
+   "E2_pct": 0.0,
+   "E3": 35076152,
+   "E3_pct": 0.0
+  },
+  "bytesmap_fixed8_get.zmap": {
+   "base": 40971476,
+   "E1": 40971476,
+   "E1_pct": 0.0,
+   "E2": 40971476,
+   "E2_pct": 0.0,
+   "E3": 40971476,
+   "E3_pct": 0.0
+  },
+  "short_bytesmap_get.zmap": {
+   "base": 29274712,
+   "E1": 29374712,
+   "E1_pct": 0.342,
+   "E2": 29374712,
+   "E2_pct": 0.342,
+   "E3": 29374712,
+   "E3_pct": 0.342
+  },
+  "short_bytesmap_get.routes": {
+   "base": 25514712,
+   "E1": 25514712,
+   "E1_pct": 0.0,
+   "E2": 25514712,
+   "E2_pct": 0.0,
+   "E3": 25514712,
+   "E3_pct": 0.0
+  },
+  "blobmap_get.random": {
+   "base": 10695234,
+   "E1": 10695234,
+   "E1_pct": 0.0,
+   "E2": 10245234,
+   "E2_pct": -4.207,
+   "E3": 10195234,
+   "E3_pct": -4.675
+  }
+ }
+}
