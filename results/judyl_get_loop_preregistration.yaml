@@ -1,0 +1,69 @@
+# #1759: the loop-free BranchU step alone, on x86-64 only (AGENTS.md section 8.8,
+# commit 2). A new study; the three earlier verdicts stand. Written and committed
+# before its code is compiled or counted; never reconciled in place (8.7). A bound
+# changed after data is seen relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+kind: >-
+  A deliberate trade (AGENTS.md section 6): instructions on two named key patterns
+  against cycles on random lookups. The owner chose it knowing the instruction
+  figures below.
+
+prior_data_seen_before_this_file:
+  - >-
+    This form, compiled for every target, was counted as increment A
+    (results/judyl_get_placement_result.json): .so JudyLGet sequential +0.71%,
+    clustered +0.86% (30,000 instructions over 30,000 lookups each), random
+    -2.75%; no other counted arm above +0.1%. The bound in K1 allows exactly what
+    was counted there, so K1 is not a blind test on those arms.
+  - >-
+    This step together with the BranchL3 select (results/judyl_get_x86_host_result.json):
+    random 100k at 50% hits -4.16 to -3.75 cycles, random 1M -6.16 to -5.28,
+    clustered 1M -5.06 to -2.54, sequential 100k +16.13 to +16.43. Which of the
+    two steps produced which is unmeasured.
+
+change: >-
+  get::locate_slot_impl's BranchU arm, on x86-64 only: one step, and a second in
+  line when the child is again a BranchU, then the dispatch; no inner loop. Other
+  targets keep main's code. Nothing else changes.
+target_cell: random/100000 at 50% hits, a published loss against stock (1.11-1.12x)
+
+gate:
+  K1: >-
+    Trade-off arms, by name: judyl_get sequential and clustered (vs_stock
+    expanse and expanse_dl, and smoke_instructions on x86-64): at most 1.0 more
+    instruction per lookup. Every other arm of every harness: at most +0.1%.
+    If the host stage passes, an allow-regression line may name exactly the
+    trade-off arms the automated gate reports, citing this file and the CI run.
+    Without a host-stage pass none is written.
+  K2: the wasm-fuel gate passes.
+  K3: the random .so JudyLGet arm falls.
+  K4: locate_slot's AArch64 code is main's after label renumbering.
+  verdict: all hold -> the host stage may be asked for. Any fails -> FAIL.
+tries: one.
+
+host_stage:   # owner's approval needed; three pairs in alternating order, adjacent
+  driver: scripts/judyl_get_counters.sh, as in the x86-64 study
+  analysis: scripts/judyl_get_head_vs_base.py --study loop
+  H2: >-
+    on random/100000 at 50% hits, head minus base cycles has a BCa 95% upper bound
+    below 0 in every pair.
+  H3: >-
+    no other counter cell has a lower bound of delta cycles above 0 in all three
+    pairs. Every sequential and clustered cell is included.
+  H4: >-
+    two vs_libjudy suite runs of each: the head's random 100k get interval
+    (expanse_dl over stock) lies below the base's in both, and no other cell's get
+    interval lies above the base's in both. Run i is paired with run i. Not run if
+    H2 or H3 fails.
+  merge_rule: H2, H3 and H4 all hold; otherwise FAIL.
+void: as in results/judyl_get_1759_preregistration.yaml.
+
+predictions:
+  P1: K1 to K4 hold.
+  P2: H2 holds.
+  P3: >-
+    H3 holds; sequential 100k moves by less than 1.5 cycles either way, since the
+    select and not this step is taken to have caused its slowdown.
+  P4: the random 100k loss shrinks and stays a loss.
