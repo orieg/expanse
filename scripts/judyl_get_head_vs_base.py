@@ -181,8 +181,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.self_test:
         return self_test()
-    if not a.out or len(a.pair) < MIN_PAIRS or len(a.wall) != 2:
-        ap.error("--out, three --pair and two --wall are required")
+    if not a.out or len(a.pair) < MIN_PAIRS or len(a.wall) not in (0, 2):
+        ap.error("--out, three --pair and two --wall are required (no --wall if H1 to H3 fail)")
     pairs = []
     for spec in a.pair:
         label, bd, hd = spec.split(":")
@@ -192,16 +192,20 @@ def main() -> int:
     res = {"issue": 1759, "workload_id": "capi_bench_vs_libjudy",
            "estimators": "BCa 95% over process-paired deltas (head - base) within a pair; "
                          "construction in each ci_method",
-           "counters": counters(pairs), "wall_clock": wall(runs)}
-    res["merge"] = all((res["counters"]["H1"], res["counters"]["H2"], res["counters"]["H3"],
-                        res["wall_clock"]["H4"]))
+           "counters": counters(pairs)}
+    held = all(res["counters"][k] for k in ("H1", "H2", "H3"))
+    if held and not runs:
+        ap.error("H1 to H3 hold, so H4 decides: two --wall are required")
+    # Not run once a counter condition has failed: the merge rule needs all four.
+    res["wall_clock"] = wall(runs) if runs else {"H4": None}
+    res["merge"] = held and bool(res["wall_clock"]["H4"])
     for label, v in res["counters"]["pairs"].items():
         for k, c in v.items():
             cy = c["delta"]["cycles[T]"]
             print(label, k, f"cycles {cy['mean']:+.2f} [{cy['ci_lower']:+.2f}, {cy['ci_upper']:+.2f}]",
                   f"misp {c['delta'][MISP]['mean']:+.3f}")
     print({k: res["counters"][k] for k in ("H1", "H2", "H3", "H3_harmed")})
-    print({k: res["wall_clock"][k] for k in ("H4", "target_faster", "harmed")}, "merge:", res["merge"])
+    print({k: v for k, v in res["wall_clock"].items() if k != "runs"}, "merge:", res["merge"])
     Path(a.out).write_text(json.dumps(res, indent=1) + "\n")
     return 0
 
