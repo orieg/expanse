@@ -4967,6 +4967,11 @@ impl ExpanseMap {
     #[inline(always)]
     #[must_use]
     pub fn get_slot_ptr(&self, key: Key) -> Option<core::ptr::NonNull<u64>> {
+        // A tree first: it falls through to the walk.
+        if let Root::Tree { top, .. } = &self.core.root {
+            // SAFETY: top is the live root edge of this map's tree.
+            return unsafe { crate::get::locate_slot_entry((&raw const *top).cast_mut(), key, 8) };
+        }
         self.core.get_slot_ptr(key)
     }
 
