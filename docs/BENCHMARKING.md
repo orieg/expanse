@@ -128,6 +128,20 @@ On `sequential` the digit compare costs 0.322–0.336 mispredicts per lookup at 
 
 H1 (0.2 fewer mispredicts), H2 (fewer cycles) and H3 (no other cell slower in all pairs: `sequential` 100k at 0% and `sequential` 1M at 50% are) all fail, so H4's wall-clock runs were not taken and the change is not merged. The computed slot removed the compare's branch and not the mispredict (`br_misp_retired.all_branches` unchanged), and each one costs more (`topdown-bad-spec`). A hypothesis that fits, unmeasured: the two children have different forms, so the dispatch jump takes over the misprediction the compare had made, and resolves later. The random cells take fewer cycles; which of the two steps does that is unmeasured.
 
+**The loop-free step alone, x86-64 only: rejected on cycles.** [`results/judyl_get_loop_preregistration.yaml`](../results/judyl_get_loop_preregistration.yaml) drops the `BranchL3` select and allows `judyl_get` sequential and clustered one more instruction per lookup. Those limits are met (CI run [46347281190](https://github.com/orieg/expanse/actions/runs/46347281190): sequential and clustered 0.998 more, no other arm above +0.003%; `JudyLGet` through the `.so`, against a local count of main, takes 1.0 more on both). On the reference host, as above, head minus main, `expanse_dl`, lowest pair mean to highest (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | instructions | cycles | `br_misp_retired.all_branches` | `topdown-bad-spec` (cycles) | `topdown-fe-bound` (cycles) |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 50% | −0.8 | **+1.81 to +2.16** | −0.004 to −0.002 | −0.79 to −0.64 | +2.56 to +2.75 |
+| `sequential` 100k | 100% | −1.6 | **+1.66 to +2.16** | −0.025 to −0.021 | −2.11 to −1.80 | +4.92 to +5.05 |
+| `random` 100k | 50% | −5.4 | −1.27 to −0.63 | −0.003 to −0.001 | −0.21 to +0.21 | −0.30 to +0.09 |
+| `random` 1M | 50% | −6.0 to −5.8 | −1.83 to −0.74 | +0.002 to +0.004 | +0.64 to +1.20 | −1.32 to −0.49 |
+| `clustered` 1M | 50% | −3.6 to −3.4 | −2.02 to −0.57 | +0.001 | −1.32 to −1.22 | +3.48 to +3.78 |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, main `780eb6701` against `8e35dd502`; [`results/judyl_get_loop_host_result.json`](../results/judyl_get_loop_host_result.json) from [`results/judyl_get_loop_host/`](../results/judyl_get_loop_host/), `scripts/judyl_get_head_vs_base.py --study loop`; every counter 100% running, worst foreign load 0.16 core-equivalents; BCa 95% intervals per pair in the artifact.)*
+
+H2 holds: `random` 100k takes fewer cycles in every pair. H3 fails: `sequential` 100k is slower in all three pairs at 50% and at 100% hits, so H4's wall-clock runs were not taken and the change is not merged. Prediction P3 (under 1.5 cycles on `sequential` 100k) is wrong. The extra cycles sit in `topdown-fe-bound` while mispredicts and `topdown-bad-spec` fall; why the front end delivers less is unmeasured. The random cells gain less here than with the select (above, another pair of commits).
+
 **Correction: the stock build moved the result.** At `cbbc762a` against the local build this table recorded eleven wins and one loss. Re-running that same commit against the Ubuntu package separates the library from the engine (workload: `capi_bench_vs_libjudy`):
 
 | dist | pop | metric | `cbbc762a`, local build, runs 1 / 2 | `cbbc762a`, Ubuntu package, runs 1 / 2 | `a26609bb`, Ubuntu package, runs 1 / 2 |
