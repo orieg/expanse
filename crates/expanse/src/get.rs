@@ -1512,6 +1512,25 @@ unsafe fn locate_slot_impl(
                 }
             }
 
+            #[cfg(target_arch = "x86_64")]
+            0x04 => {
+                // Two steps in line and no inner loop (#1759): a loop here is
+                // aligned by the compiler, and has two setup instructions.
+                // SAFETY: pointer-tagged edge → live BranchU with 256 edges;
+                // the second step runs only on a child tagged BranchU.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchU>();
+                    edge = &raw mut (*b).edges[digit(key, level) as usize];
+                    level -= 1;
+                    if (*edge).tag_byte() == 0x04 {
+                        let b = (*edge).node_ptr().cast::<BranchU>();
+                        edge = &raw mut (*b).edges[digit(key, level) as usize];
+                        level -= 1;
+                    }
+                }
+            }
+
+            #[cfg(not(target_arch = "x86_64"))]
             0x04 => {
                 // SAFETY: pointer-tagged edge → live BranchU.
                 let mut b_ptr = unsafe { (*edge).node_ptr().cast::<BranchU>() };
