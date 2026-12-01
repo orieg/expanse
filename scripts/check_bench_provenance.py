@@ -230,6 +230,7 @@ CI_METHOD_PRODUCERS = {
     # #1759: JudyLGet counter deltas over paired runs, each interval recorded
     # with its `ci_method`.
     "scripts/judyl_get_counters_analyze.py",
+    "scripts/judyl_get_entry3.py",
     "scripts/judyl_get_head_vs_base.py",
     "scripts/line_transfer_matrix.py",
     "scripts/perf_counters.py",
