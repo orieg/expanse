@@ -3896,8 +3896,12 @@ jobs:
         with:
           tool: cargo-binstall
 
+      # Pinned like the toolchain above: the tool's version decides how the
+      # surface is printed (0.53.0 renders auto-trait bounds differently from
+      # the committed snapshot), so a new release is adopted with a deliberate
+      # `--write`, not on whichever pull request runs first after it.
       - name: Install cargo-public-api
-        run: cargo binstall --no-confirm --locked cargo-public-api
+        run: cargo binstall --no-confirm --locked cargo-public-api@0.52.0
 
       # `check_abi_parity.py` pins the C symbols; nothing pinned the Rust
       # surface, which is what a crates.io consumer compiles against, and that
