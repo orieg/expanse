@@ -1,0 +1,103 @@
+# #1759: the frame-free entry under docs/BENCHMARKING.md rule 20 (AGENTS.md section
+# 8.8, commit 2). A new study; the entry2 verdict (FAIL) stands. Committed before any
+# build or run of this study; never reconciled in place (8.7). A bound changed after
+# data relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+question: >-
+  The entry2 form lost about 2 cycles on one cell in a plain build, where no
+  function's placement is fixed. Does it gain, or lose, in the layout that ships?
+
+prior_data_seen_before_this_file:
+  - >-
+    The candidate's code exists and was measured: 871be0eb6 (PR 1838, closed).
+    results/judyl_get_entry2_host_result.json, plain build, three pairs: 50% hits fell
+    on every cell (random 100k 4.7 to 5.0 cycles of 121, clustered 1M 1.7 to 3.0 of
+    66, sequential 100k 0.7 to 0.9 of 67); sequential 100k at 100% hits rose 1.9 to
+    2.1 of 53.
+  - >-
+    So the targets below were chosen knowing the plain-build deltas, and sequential
+    100k at 50% (about -1.2%) was left out because a 2% win there is not expected. A
+    win is a claim about the two named cells only.
+  - "results/release_layout_vs_libjudy_result.json: the base's published losses hold in the release layout."
+  - "Not seen: any run of this code in the release layout; any shifted layout of any build."
+
+rule_20_item_2:
+  candidates: "one: the crates/ diff of 871be0eb6, unchanged, on main"
+  base: "main at the commit that carries this file; its crates/ are ad905b1aa's"
+  targets: ["random/100000/50", "clustered/1000000/50"]   # published get losses
+  mechanism: >-
+    two of the three taken branches before the walk on a tree are removed;
+    br_inst_retired.near_taken, head minus base in the release layout, between -2.1
+    and -1.9 per lookup on every cell.
+  arms_that_may_rise: none
+  harm_cells: >-
+    all 15 (sequential 100k, random 100k, clustered 1M, sequential 1M, random 1M; 0%,
+    50% and 100% hits), named in scripts/judyl_get_entry3.py.
+
+layouts: # x86_64-unknown-linux-gnu, -C llvm-args=-align-all-functions=6, hot_layout.ld
+  r: the release script as committed
+  s1: every offset X of the script becomes (X + 0x40) mod 0x1000
+  s2: every offset X becomes (X + 0x800) mod 0x1000
+  v: r with -C target-cpu=x86-64-v3. Reported, never gated.
+  build: >-
+    scripts/judyl_get_entry3.sh build. Both sides from git archive at one path; the
+    harness is one plain build shared by all eight libraries; every sha256 recorded.
+
+gate_before_the_host: # any failure ends the study
+  K1: "CI: no instruction-counts, callgrind-smoke or AArch64 arm above +0.1%; no allow-regression line"
+  K2: the wasm-fuel gate passes
+  K3: "every .so JudyLGet arm of vs_stock falls on x86-64"
+  K4: >-
+    in r, s1 and s2, JudyLGet and locate_slot_popcnt start at the script's offsets in
+    both libraries, and locate_slot_popcnt's instructions are equal in both.
+
+session: # one, owner-approved
+  host: >-
+    12th Gen Intel Core i9-12900F, P-cores pinned as perf_counters.py and bench_pin.sh
+    do, host bench lock held, no bare-metal job running or queued, outside :17 and
+    17:39 UTC. Governor as found, recorded. Stock: the pinned Ubuntu 24.04 package.
+  counters: >-
+    three blocks. Block 1: r s1 s2 v, base then head. Block 2: v s2 s1 r, head then
+    base. Block 3: s1 r v s2, base then head. Per library and cell, 10 paired
+    processes of the event set with cycles, instructions and top-down (T); in r also
+    the branch set (R).
+  wall_clock: >-
+    two vs_libjudy runs per side of the r libraries: base head, then head base.
+    Always run, whatever the counters say.
+void: >-
+  An artifact with foreign load above 1.0 core-equivalent, or a counter not running
+  100%, voids its whole block (or wall-clock run); it is repeated whole, before any
+  analysis and disclosed. One repeat in the session; a second void ends it as VOID.
+
+analysis: scripts/judyl_get_entry3.py (committed with this file, --self-test)
+per_cell_and_layout: >-
+  head minus base cycles per lookup of expanse_dl, paired by block and process index
+  (30 values), as a percentage of the base's mean in that layout; BCa 95%.
+band: >-
+  per cell, the widest difference between two of the base's r, s1 and s2 means over
+  its r mean. The base only, so the candidate cannot widen its own band.
+WIN: >-
+  on both targets the upper bound lies below -max(2%, band) in r, s1 and s2; the
+  mechanism holds; and in both wall-clock runs the head's get interval (expanse_dl
+  over stock) lies below the base's on both target cells and above it on no cell in
+  both.
+HARM: on any of the 15 cells the lower bound lies above +max(1%, band) in r, s1 and s2.
+power: >-
+  the known loss is 3.6 to 4% on sequential/100000/100. If that cell's band exceeds
+  3%, this study could not see it and nothing merges.
+verdict: # first that applies
+  - "HARM: FAIL, not merged"
+  - "band of sequential/100000/100 above 3%: INCONCLUSIVE, not merged"
+  - "WIN: may merge with a speed claim on the two targets"
+  - "otherwise NO_HARM: may merge without a speed claim (rule 20 item 4)"
+merge: the owner's decision in every case.
+
+predictions:
+  P1: K1 to K4 hold, as in entry2.
+  P2: random/100000/50 meets the cycle half of WIN.
+  P3: clustered/1000000/50 does not, because its band is above 3%.
+  P4: sequential/100000/100 is not HARM; the plain-build loss does not recur in all three.
+  P5: the mechanism holds on every cell.
+falsifiers: each by its negation.

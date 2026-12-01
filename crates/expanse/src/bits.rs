@@ -533,6 +533,13 @@ pub(crate) mod popcnt_rt {
         }
     }
 
+    /// Whether an earlier [`available`] found the instruction. `false` also
+    /// means nobody has asked yet.
+    #[inline(always)]
+    pub(crate) fn detected() -> bool {
+        STATE.load(Ordering::Relaxed) == 2
+    }
+
     /// First-call CPUID probe, outlined so the dispatchers' fast path is
     /// exactly one load and one predicted branch — the
     /// `is_x86_feature_detected!` expansion would otherwise be inlined
@@ -555,6 +562,11 @@ pub(crate) mod popcnt_rt {
 pub(crate) mod popcnt_rt {
     #[inline(always)]
     pub(crate) fn available() -> bool {
+        false
+    }
+
+    #[inline(always)]
+    pub(crate) fn detected() -> bool {
         false
     }
 }
