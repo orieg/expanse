@@ -22,7 +22,7 @@
         "deficit",
         "slower"
       ],
-      "replacement": "results/baseline_vs_libjudy.json and _run2 (commit a26609bb, Ubuntu 24.04 stock package, runs 46219824728 and 46219986645): random 1M get 0.896x [0.892, 0.899] and 0.894x [0.883, 0.898]",
+      "replacement": "results/baseline_vs_libjudy.json and _run2 (commit c3ec4534, Ubuntu 24.04 stock package): random 1M get 0.863x [0.859, 0.866] and 0.872x [0.869, 0.874]",
       "provenance": "#463, #495",
       "rationale": "Pre-repair random 1M lookup deficit measured under load; quiet host measures 1.031x"
     },
@@ -1378,7 +1378,7 @@
         "insert",
         "lookup"
       ],
-      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit a26609bb, Ubuntu 24.04 stock package, runs 46219824728 and 46219986645)",
+      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit c3ec4534, Ubuntu 24.04 stock package)",
       "provenance": "run 33151981386, results/baseline_vs_libjudy.json",
       "rationale": "Quiet-host sequential and random 1M rows from commit 43b46f38 (5-round medians, no intervals) do not match the repaired harness; sequential lookup was published at 0.68x against a measured 0.872x."
     },
@@ -1572,7 +1572,7 @@
         "insert",
         "expanse_dl"
       ],
-      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit a26609bb, Ubuntu 24.04 stock package, runs 46219824728 and 46219986645)",
+      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit c3ec4534, Ubuntu 24.04 stock package)",
       "provenance": "#1662, #1737; superseded run 33151981386 at commit 4c4e852a",
       "rationale": "The 4c4e852a bench_vs_libjudy run (random 1M get 1.031x, random 100k insert 1.009x, sequential and clustered 1M rows) is superseded by the two-run re-measure at cbbc762a; the README table, its 'one measured loss' sentence and its status labels quoted it."
     },
@@ -1594,7 +1594,7 @@
         "bytes/key",
         "expanse"
       ],
-      "replacement": "Bytes/key from results/baseline_vs_libjudy.json memory records (a26609bb): random 1M 17.58 vs 17.67 B/key. The artifacts carry ratios, not absolute nanoseconds, so no ns figure replaces the README's.",
+      "replacement": "Bytes/key from results/baseline_vs_libjudy.json memory records (c3ec4534): random 1M 17.58 vs 17.67 B/key. The artifacts carry ratios, not absolute nanoseconds, so no ns figure replaces the README's.",
       "provenance": "#1662, #1737",
       "rationale": "The README's B/k cells had no committed source (#1662) and the random 1M figure, 16.70 B/key, disagrees with the measured 17.58; the ns cells came from the superseded 4c4e852a run."
     },
@@ -1656,9 +1656,30 @@
         "lookup",
         "insert"
       ],
-      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit a26609bb, Ubuntu 24.04 stock package): 1M insert 0.430-0.905x, random 1M lookup 0.894-0.896x, clustered 1M lookup 1.041-1.044x",
+      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit c3ec4534, Ubuntu 24.04 stock package): 1M insert 0.436-0.895x, random 1M lookup 0.863-0.872x, clustered 1M lookup 1.013-1.014x",
       "provenance": "#1818; results/stock_library/vs_libjudy_cbbc762a_local_run1.json and _run2.json",
       "rationale": "The cbbc762a runs divided by a local GCC 11.4 build of stock 1.0.5. At the same commit Ubuntu 24.04's package moves 10 of 12 cells against libexpanse, and it is the denominator now published."
+    },
+    {
+      "id": "vs_libjudy_a26609bb_headline",
+      "patterns": [
+        "(?<![\\w.])0\\.430\\s*[–-]\\s*0\\.905\\s*[x×]",
+        "(?<![\\w.])0\\.894\\s*[–-]\\s*0\\.896\\s*[x×]",
+        "(?<![\\w.])1\\.041\\s*[–-]\\s*1\\.044\\s*[x×]",
+        "(?<![\\w.])1\\.225\\s*[x×]\\*{0,2}\\s*\\[1\\.219,\\s*1\\.234\\]",
+        "(?<![\\w.])1\\.115\\s*[x×]\\*{0,2}\\s*\\[1\\.113,\\s*1\\.117\\]",
+        "(?<![\\w.])1\\.044\\s*[x×]\\*{0,2}\\s*\\[1\\.039,\\s*1\\.048\\]",
+        "(?<![\\w.])0\\.896\\s*[x×]\\*{0,2}\\s*\\[0\\.892,\\s*0\\.899\\]"
+      ],
+      "context": [
+        "stock",
+        "libjudy",
+        "lookup",
+        "insert"
+      ],
+      "replacement": "expanse_dl_over_stock series of results/baseline_vs_libjudy.json and _run2 (commit c3ec4534): 1M insert 0.436-0.895x, random 1M lookup 0.863-0.872x, clustered 1M lookup 1.013-1.014x",
+      "provenance": "#1759; results/stock_library/vs_libjudy_a26609bb_ubuntu2404_run1.json and _run2.json",
+      "rationale": "Measured before the frame-free JudyLGet entry (13d37ca83), which is on the measured path (AGENTS.md section 8.7)."
     }
   ]
 }
