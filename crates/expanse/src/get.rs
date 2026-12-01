@@ -1408,6 +1408,28 @@ pub(crate) unsafe fn locate_slot(
     }
 }
 
+/// [`locate_slot`] for a caller that wants no frame of its own: once the
+/// runtime check has found `popcnt` it goes straight to the walk, and until then
+/// (or without it) to [`locate_slot`], which makes the check.
+///
+/// # Safety
+///
+/// Same contract as [`locate_slot`].
+#[inline(always)]
+pub(crate) unsafe fn locate_slot_entry(
+    edge: *mut Edge,
+    key: Key,
+    level: u8,
+) -> Option<core::ptr::NonNull<u64>> {
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    if crate::bits::popcnt_rt::detected() {
+        // SAFETY: contract forwarded; the check found `popcnt`.
+        return unsafe { locate_slot_popcnt(edge, key, level) };
+    }
+    // SAFETY: contract forwarded.
+    unsafe { locate_slot(edge, key, level) }
+}
+
 /// The portable half of [`locate_slot`]'s dispatch pair — see
 /// [`test_set_swar`].
 ///
