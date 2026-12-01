@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One run of results/release_layout_vs_libjudy_preregistration.yaml, under the
+# One run of results/release_layout_vs_libjudy_preregistration.yaml or of
+# results/vs_libjudy_remeasure_preregistration.yaml, under the
 # host bench lock held by the caller.
 #   scripts/release_layout_vs_libjudy.sh build
 #   scripts/release_layout_vs_libjudy.sh run <label> <out dir> <build>...
