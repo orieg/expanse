@@ -161,7 +161,44 @@ H2 holds: `random` 100k takes fewer cycles in every pair. H3 fails: `sequential`
 
 H2 holds: `sequential` 100k and `random` 100k at 50% hits take fewer cycles in every pair. H3 fails on one cell: `sequential` 100k at 100% hits is slower in all three pairs, so H4's wall-clock runs were not taken and the change is not merged. That cell retires fewer instructions and fewer taken branches and mispredicts less, while `topdown-fe-bound` rises; why is unmeasured. The walk's own code is unchanged, so where the linker puts it is one hypothesis that fits; the addresses were not compared, and this study, on the plain build only, cannot separate placement from the change.
 
-**The same cells in the libraries that ship.** The table above is a plain release build. Released x86-64 Linux libraries add 64-byte function alignment and `hot_layout.ld`, and the package also carries an `x86-64-v3` variant that glibc loads on this host. [`results/release_layout_vs_libjudy_preregistration.yaml`](../results/release_layout_vs_libjudy_preregistration.yaml) fixed, before any run, the four builds (plain P, an identical copy A for the noise, release R, v3 release V), two runs in opposite orders, the published outcome rule, and when a layout counts as faster or slower than P (intervals apart in both runs and the gap above A's noise). `expanse_dl` over stock, runs 1 / 2 (workload: `capi_bench_vs_libjudy`):
+**The same entry change in the layout that ships: no harm, merged without a speed claim.** [`results/judyl_get_entry3_preregistration.yaml`](../results/judyl_get_entry3_preregistration.yaml) is a new study of that code under rule 20, fixed before any build or run of it with the plain-build deltas above known; the verdict above stands for the plain build. It built both sides in the release layout (r), in the same layout with every script offset moved by 0x40 (s1) and 0x800 (s2), and as the `x86-64-v3` package (v, reported only), then took one host session: three counter blocks of ten paired processes and two wall-clock runs per side. The band is the widest difference between the base's own r, s1 and s2 means. `expanse_dl`, head minus base cycles per lookup, % of the base in that layout (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | band, % | r, release | s1 | s2 | v, v3 release |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 0% | 0.46 | −3.63 [−4.47, −2.69] | −4.93 [−5.67, −4.10] | −3.65 [−4.32, −2.86] | −1.60 [−2.54, −0.54] |
+| `sequential` 100k | 50% | 0.30 | −2.91 [−3.19, −2.65] | −3.04 [−3.41, −2.71] | −3.42 [−3.64, −3.21] | −2.29 [−2.53, −2.08] |
+| `sequential` 100k | 100% | 0.55 | −3.63 [−4.19, −2.96] | −3.88 [−4.54, −3.18] | −3.97 [−4.66, −3.25] | −4.81 [−16.28, −1.77] |
+| `random` 100k | 0% | 0.17 | −3.25 [−3.68, −2.87] | −3.16 [−3.60, −2.73] | −3.27 [−3.68, −2.95] | −1.36 [−1.81, −0.92] |
+| `random` 100k | 50% | 0.07 | −2.47 [−2.67, −2.28] | −2.47 [−2.69, −2.28] | −2.50 [−2.95, −2.26] | −1.48 [−1.67, −1.30] |
+| `random` 100k | 100% | 0.27 | −2.88 [−3.29, −2.49] | −2.67 [−3.17, −2.24] | −2.42 [−2.75, −2.08] | −2.20 [−2.60, −1.70] |
+| `clustered` 1M | 0% | 9.54 | −4.96 [−15.39, +4.68] | −7.44 [−19.88, +3.28] | −15.97 [−25.88, −6.62] | −4.13 [−14.62, +4.83] |
+| `clustered` 1M | 50% | 1.84 | −5.65 [−7.99, −3.06] | −2.99 [−4.67, −1.08] | −3.23 [−4.90, −1.76] | +0.84 [−2.08, +3.52] |
+| `clustered` 1M | 100% | 1.89 | −1.39 [−6.37, +3.11] | −0.16 [−4.32, +4.37] | −1.46 [−6.55, +3.80] | +0.80 [−4.03, +4.76] |
+| `sequential` 1M | 0% | 4.27 | −2.75 [−15.84, +7.77] | +2.65 [−7.97, +14.51] | +2.53 [−13.89, +14.68] | −8.28 [−17.04, +0.27] |
+| `sequential` 1M | 50% | 0.82 | −2.81 [−5.73, +0.04] | −2.72 [−4.45, −1.28] | −3.28 [−6.09, −0.45] | −0.85 [−2.39, +0.97] |
+| `sequential` 1M | 100% | 4.18 | −1.94 [−6.34, +1.80] | −2.24 [−6.91, +2.94] | +2.30 [−2.80, +8.24] | −1.10 [−5.91, +3.34] |
+| `random` 1M | 0% | 0.80 | −1.67 [−3.72, +0.66] | −0.96 [−3.24, +1.47] | −0.56 [−2.24, +1.20] | −0.86 [−2.68, +1.03] |
+| `random` 1M | 50% | 0.37 | −0.91 [−1.65, −0.16] | −1.90 [−2.77, −0.77] | −1.68 [−2.51, −0.84] | −1.02 [−1.73, −0.26] |
+| `random` 1M | 100% | 1.64 | +1.85 [−0.01, +3.84] | −0.86 [−2.11, +0.36] | −0.45 [−2.84, +1.46] | −0.20 [−2.72, +2.14] |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, `powersave` governor, `918a5d9cc` against `7104de26b`, rustc 1.98.1; [`results/judyl_get_entry3_result.json`](../results/judyl_get_entry3_result.json) from [`results/judyl_get_entry3_host/`](../results/judyl_get_entry3_host/), `scripts/judyl_get_entry3.py`; every counter 100% running, worst foreign load 0.53 core-equivalents, nothing void or repeated; BCa 95% over 30 block-and-process-paired values.)*
+
+Verdict NO_HARM. No cell has its lower bound above +max(1%, band) in all three gated layouts, the `sequential` 100k 100% band is 0.55% (the study could see the plain-build loss, limit 3%), and `br_inst_retired.near_taken` falls by 1.99 to 2.01 per lookup on every cell. The cycle half of WIN needs both targets below −max(2%, band) in all three layouts: `random` 100k at 50% hits meets it, `clustered` 1M at 50% does not (upper bounds −1.08% in s1 and −1.76% in s2). The change is merged under rule 20 item 4, on its lower count, with no speed claim. Predictions: P1, P2, P4 and P5 hold; P3 (clustered misses) holds in its outcome and not in its reason, the band being 1.84% and not above 3%. The `sequential` 100k loss of the plain-build study does not recur in any of the four layouts; what caused it there is unmeasured.
+
+The wall-clock runs of the same r libraries, `expanse_dl` get over stock, runs 1 / 2 (workload: `capi_bench_vs_libjudy`):
+
+| dist | pop | base | with the change |
+|---|---:|---|---|
+| `sequential` | 100,000 | 1.187 [1.179, 1.196] / 1.192 [1.187, 1.206] | 1.135 [1.043, 1.172] / 1.168 [1.163, 1.173] |
+| `sequential` | 1,000,000 | 0.971 [0.956, 0.977] / 0.975 [0.965, 0.989] | 0.949 [0.948, 0.951] / 0.949 [0.948, 0.950] |
+| `random` | 100,000 | 1.089 [1.086, 1.091] / 1.089 [1.087, 1.094] | 1.064 [1.061, 1.067] / 1.064 [1.056, 1.070] |
+| `random` | 1,000,000 | 0.885 [0.883, 0.887] / 0.885 [0.884, 0.887] | 0.870 [0.868, 0.872] / 0.870 [0.867, 0.871] |
+| `clustered` | 100,000 | 0.990 [0.985, 0.992] / 0.993 [0.990, 0.998] | 0.966 [0.957, 0.969] / 0.965 [0.960, 0.969] |
+| `clustered` | 1,000,000 | 1.020 [1.014, 1.024] / 1.026 [1.023, 1.030] | 0.998 [0.996, 1.001] / 0.995 [0.993, 0.997] |
+
+*(measured: same host, commits and artifacts; stock Ubuntu 24.04 `libjudydebian1` 1.0.5-5.1build1; 15 paired rounds per run.)* Both targets read below the base in both runs and no cell above it in both; this wall-clock condition of WIN is met and does not replace the cycle condition that is not. The tables in this section that name `a26609bb` or `463b0c60` predate the change and are pending re-measurement ([#1759](https://github.com/orieg/expanse/issues/1759)).
+
+**The same cells in the libraries that ship.** The published table is a plain release build. Released x86-64 Linux libraries add 64-byte function alignment and `hot_layout.ld`, and the package also carries an `x86-64-v3` variant that glibc loads on this host. [`results/release_layout_vs_libjudy_preregistration.yaml`](../results/release_layout_vs_libjudy_preregistration.yaml) fixed, before any run, the four builds (plain P, an identical copy A for the noise, release R, v3 release V), two runs in opposite orders, the published outcome rule, and when a layout counts as faster or slower than P (intervals apart in both runs and the gap above A's noise). `expanse_dl` over stock, runs 1 / 2 (workload: `capi_bench_vs_libjudy`):
 
 | dist | pop | metric | P, plain | R, release | V, v3 release | R against P | V against P |
 |---|---:|---|---|---|---|---|---|
