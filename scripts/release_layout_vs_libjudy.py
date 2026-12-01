@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Apply results/release_layout_vs_libjudy_preregistration.yaml to its artifacts.
+"""Apply a four-build vs_libjudy pre-registration to its artifacts.
 
-Usage: python3 scripts/release_layout_vs_libjudy.py --dir DIR --out FILE
+Usage: python3 scripts/release_layout_vs_libjudy.py --dir DIR --out FILE [--prereg FILE]
        python3 scripts/release_layout_vs_libjudy.py --self-test
 DIR holds run1-P.json ... run2-A.json, as scripts/release_layout_vs_libjudy.sh writes them.
 """
@@ -81,19 +81,22 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dir")
     ap.add_argument("--out")
+    ap.add_argument("--prereg", default="results/release_layout_vs_libjudy_preregistration.yaml")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
     if not a.dir or not a.out:
         ap.error("--dir and --out are required")
+    if not Path(a.prereg).is_file():
+        ap.error(f"no such pre-registration: {a.prereg}")
     docs = {b: {r: json.loads((Path(a.dir) / f"{r}-{b}.json").read_text()) for r in RUNS} for b in BUILDS}
     stock = {d["provenance"].get("stock_libjudy") for x in docs.values() for d in x.values()}
     commits = {d["provenance"].get("commit") for x in docs.values() for d in x.values()}
     if len(stock) != 1 or len(commits) != 1:
         raise SystemExit(f"runs disagree: stock {stock}, commit {commits}")
     res = {"issue": 1759, "workload_id": "capi_bench_vs_libjudy",
-           "preregistration": "results/release_layout_vs_libjudy_preregistration.yaml",
+           "preregistration": a.prereg,
            "stock_libjudy": stock.pop(), "commit": commits.pop(),
            "cells": analyse({b: {r: cells(d) for r, d in x.items()} for b, x in docs.items()})}
     for k, v in res["cells"].items():
