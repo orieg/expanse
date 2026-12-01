@@ -13,6 +13,10 @@
 # file here without catching anything, and formatting is not gated for Python
 # in this repository.
 line-length = 120
+# Vendored sources are not this repository's tooling. `third_party/knot` is a
+# submodule whose test scripts use star imports throughout; with it checked
+# out, linting it reports its findings as this repository's.
+extend-exclude = ["third_party"]
 
 [lint]
 select = ["F"]
