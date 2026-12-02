@@ -630,15 +630,18 @@ impl DnsTrie {
     /// candidate unless `key` is empty.
     #[inline(always)]
     pub(crate) fn longest_prefix(&self, key: &[u8], sep: u8) -> Option<(usize, u64)> {
-        // `levels[j]` is the node keyed by the chunk at `j * CHUNK`.
-        let mut levels: [*const MapCore; LEVELS] = [core::ptr::null(); LEVELS];
+        // `levels[j]` is the node keyed by the chunk at `j * CHUNK`. Only
+        // `levels[..=depth]` is ever written or read, so the table is left
+        // uninitialised: clearing its 64 entries cost more than the walk of a
+        // typical name.
+        let mut levels = [const { core::mem::MaybeUninit::<*const MapCore>::uninit() }; LEVELS];
         let mut node: &MapCore = &self.root;
         let mut depth = 0;
         let mut off = 0;
         // The longest prefix a terminal entry can still hold.
         let mut top;
         loop {
-            levels[depth] = node;
+            levels[depth].write(node);
             let (chunk, terminal) = chunk_at(&key[off..]);
             if terminal {
                 top = key.len();
@@ -670,11 +673,14 @@ impl DnsTrie {
                 continue;
             }
             let level = len / CHUNK;
-            debug_assert!(level <= depth);
+            // `len <= top`, and `top` is inside the chunk the walk stopped
+            // at or is the key's length there, so the level was written.
+            assert!(level <= depth);
             let (chunk, terminal) = chunk_at(&key[level * CHUNK..len]);
             debug_assert!(terminal);
-            // SAFETY: `levels[..=depth]` were written with live nodes.
-            if let Some(v) = unsafe { (*levels[level]).get(chunk) } {
+            // SAFETY: `levels[..=depth]` were written with live nodes, and
+            // `level <= depth` was just checked.
+            if let Some(v) = unsafe { (*levels[level].assume_init()).get(chunk) } {
                 return Some((len, v));
             }
         }
