@@ -1,0 +1,146 @@
+{
+  "provenance": {
+    "suite": "vs_libjudy",
+    "issue": 1214,
+    "commit": "7104de26",
+    "host": {
+      "cpu_model": "12th Gen Intel(R) Core(TM) i9-12900F",
+      "cpus_online": 24,
+      "cpu_core_cpus": "0-15",
+      "cpu_atom_cpus": "16-23",
+      "cpu0_thread_siblings": "0-1",
+      "scaling_driver": "intel_pstate",
+      "scaling_governor": "powersave",
+      "scaling_governor_by_cpu": {
+        "0": "powersave",
+        "1": "powersave",
+        "2": "powersave",
+        "3": "powersave",
+        "4": "powersave",
+        "5": "powersave",
+        "6": "powersave",
+        "7": "powersave",
+        "8": "powersave",
+        "9": "powersave",
+        "10": "powersave",
+        "11": "powersave",
+        "12": "powersave",
+        "13": "powersave",
+        "14": "powersave",
+        "15": "powersave"
+      },
+      "scaling_governor_pin_set": "0-15",
+      "scaling_governor_pin_source": "EXPANSE_BENCH_PIN_APPLIED",
+      "transparent_hugepage": "always [madvise] never",
+      "transparent_hugepage_defrag": "always defer defer+madvise [madvise] never",
+      "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35"
+    },
+    "estimators": {
+      "ratio": "as published by the harness; this record carries load only",
+      "columns": "per-arm columns are medians of the same rounds; the ratio column is not the quotient of the two median columns beside it",
+      "raw": "every cell carries rounds_raw, the per-round samples verbatim"
+    },
+    "core_pin": "0-15",
+    "loads": [
+      {
+        "label": "start",
+        "since": null,
+        "load1": 1.0,
+        "load5": 1.0,
+        "load15": 0.85,
+        "at": "2026-12-01T04:40:17Z",
+        "stat_busy_jiffies": 93022907,
+        "stat_total_jiffies": 9555653451,
+        "child_cpu_s": 0.044,
+        "monotonic_s": 3982843.25,
+        "busy_cpus_since_prev": null,
+        "own_busy_cpus_since_prev": null,
+        "foreign_busy_cpus_since_prev": null
+      },
+      {
+        "label": "end",
+        "since": "start",
+        "load1": 1.0,
+        "load5": 1.0,
+        "load15": 0.85,
+        "at": "2026-12-01T04:40:27Z",
+        "stat_busy_jiffies": 93023953,
+        "stat_total_jiffies": 9555678366,
+        "child_cpu_s": 10.426,
+        "monotonic_s": 3982853.634,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      }
+    ],
+    "example": "bench_vs_libjudy",
+    "window_mode": "markers",
+    "load_windows": true,
+    "windows": [
+      {
+        "id": "sequential/pop=100000",
+        "load": {
+          "since": "window:sequential/pop=100000",
+          "wall_s": 0.164,
+          "busy_cpus_since_prev": 1.03,
+          "own_busy_cpus": 0.97,
+          "foreign_busy_cpus": 0.06
+        }
+      },
+      {
+        "id": "sequential/pop=1000000",
+        "load": {
+          "since": "window:sequential/pop=1000000",
+          "wall_s": 1.624,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "random/pop=100000",
+        "load": {
+          "since": "window:random/pop=100000",
+          "wall_s": 0.415,
+          "busy_cpus_since_prev": 1.06,
+          "own_busy_cpus": 0.99,
+          "foreign_busy_cpus": 0.07
+        }
+      },
+      {
+        "id": "random/pop=1000000",
+        "load": {
+          "since": "window:random/pop=1000000",
+          "wall_s": 5.794,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
+        "id": "clustered/pop=100000",
+        "load": {
+          "since": "window:clustered/pop=100000",
+          "wall_s": 0.197,
+          "busy_cpus_since_prev": 0.97,
+          "own_busy_cpus": 1.02,
+          "foreign_busy_cpus": -0.05
+        }
+      },
+      {
+        "id": "clustered/pop=1000000",
+        "load": {
+          "since": "window:clustered/pop=1000000",
+          "wall_s": 1.928,
+          "busy_cpus_since_prev": 1.0,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.0
+        }
+      }
+    ],
+    "load_status": "ok",
+    "load_findings": [],
+    "harness_exit_status": 0,
+    "stock_libjudy": "Ubuntu 24.04 libjudydebian1 1.0.5-5.1build1 sha256:0f38d7d1c1aba6ff544bfacf5b8f0cd516b6aa58daade04c8e1eb7c25092b61d"
+  }
+}

@@ -1,0 +1,81 @@
+# #1759: the vs_libjudy wall-clock cells re-measured after the frame-free JudyLGet
+# entry (AGENTS.md section 8.8, commit 2). Committed before any build or run; never
+# reconciled in place (8.7). A bound changed after data relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_bench_vs_libjudy
+question: >-
+  The published figures predate the entry change (13d37ca83), which is on the measured
+  path. What does each cell read now, in each of the three builds?
+
+decision_before_data:
+  headline: >-
+    the plain build, P. Chosen by the owner with the previous three-build table known;
+    the two shipped builds, R and V, are published beside it. It stays P whatever
+    these runs read.
+
+prior_data_seen_before_this_file:
+  - >-
+    results/baseline_vs_libjudy{,_run2}.json: P at a26609bb, 7 wins, 3 losses, 2
+    boundaries (bare-metal workflow runs).
+  - >-
+    results/release_layout_vs_libjudy_result.json: 463b0c60, the same driver as here.
+    P 9 wins, 3 losses; R 8, 3 and 1 boundary; V 8 wins, 4 losses.
+  - >-
+    results/judyl_get_entry2_host_result.json: the entry's cycles in a plain build.
+    They fell on all five 50%-hit cells it measured and rose on sequential 100k at
+    100% hits. The harness here probes at 50% hits.
+  - >-
+    results/judyl_get_entry3_result.json: the entry in the release layout (NO_HARM) and
+    two wall-clock runs per side of R, head below base on every get cell; V's cycles,
+    ungated: lower on 13 of 15 cells, +0.80% and +0.84% on clustered 1M at 100% and 50%.
+  - "Not seen: any wall-clock run of P or V with the entry."
+
+builds: # one commit, main at the one that carries this file; crates/ as at 13d37ca83
+  driver: scripts/release_layout_vs_libjudy.sh, unchanged but for its header comment
+  P: cargo build --release -p expanse-capi
+  A: a copy of P's file (identical bytes), loaded from another path
+  R: P plus -C llvm-args=-align-all-functions=6 and EXPANSE_LINK_HOT_LAYOUT=1
+  V: R plus -C target-cpu=x86-64-v3
+  harness: one plain build of the bench_vs_libjudy example, shared by all four
+
+session: # one, owner-approved
+  host: >-
+    12th Gen Intel Core i9-12900F, P-cores pinned by scripts/bench_pin.sh, host bench
+    lock held for each run, no bare-metal job running or queued, outside :17 and 17:39
+    UTC. Governor as found, recorded. Stock: the pinned Ubuntu 24.04 package
+    (scripts/stock_libjudy.py).
+  runs: >-
+    two: order P R V A, then A V R P. Each is the harness's full run (15 paired rounds
+    per cell) through scripts/bench_windowed.py, folded by scripts/harvest_vs_libjudy.py,
+    which refuses an inadmissible load record.
+void: >-
+  a refused run; the only remedy is repeating that whole run, disclosed. One repeat in
+  the session; a second refusal ends it with the published figures still pending.
+
+analysis: >-
+  scripts/release_layout_vs_libjudy.py --prereg
+  results/vs_libjudy_remeasure_preregistration.yaml (committed with this file, --self-test)
+per_cell: # expanse_dl over stock, ins and get, six (dist, pop) pairs
+  outcome: >-
+    WIN if ci_upper < 1 in both runs, LOSS if ci_lower > 1 in both, else BOUNDARY.
+    The published table's rule.
+  noise: the largest |A point - P point| over the two runs, per cell
+  layout_effect: >-
+    R (or V) against P: FASTER if its interval lies below P's in both runs and the
+    smaller gap between points exceeds noise; SLOWER on the other side; else NONE.
+
+predictions:
+  P1: "P: sequential 100k get and random 100k get stay LOSS"
+  P2: "P: all six ins cells and random 1M get stay WIN"
+  P3: "P: clustered 1M get is not a LOSS"
+  P4: "R: no get cell is a LOSS that was not one in the previous table"
+falsifiers: each by its negation.
+
+consequence: >-
+  P's two runs replace results/baseline_vs_libjudy.json and _run2.json and every README
+  and docs/BENCHMARKING.md figure drawn from them, the previous column kept beside as
+  superseded; R's and V's columns replace the three-build table. Cells are published as
+  they fall, losses included. No claim that the entry is faster than before follows: the
+  two sessions are not a paired comparison (rule 18). Callgrind figures
+  (results/baseline_vs_stock.json) are a separate run. No engine change follows.

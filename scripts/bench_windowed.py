@@ -296,6 +296,9 @@ def run(args) -> int:
     prov["load_status"] = "inadmissible" if win.findings else "ok"
     prov["load_findings"] = win.findings
     prov["harness_exit_status"] = status
+    if args.suite == "vs_libjudy" and os.environ.get("EXPANSE_STOCK_LIBJUDY"):
+        # The stock build the ratios divide by (scripts/stock_libjudy.py).
+        prov["stock_libjudy"] = os.environ["EXPANSE_STOCK_LIBJUDY"]
     Path(args.out).write_text(json.dumps({"provenance": prov}, indent=2) + "\n")
     for f in win.findings:
         print(f"::warning::bench_windowed: {args.suite}: {f}")

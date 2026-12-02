@@ -15,6 +15,16 @@
 //! `scripts/bench_windowed.py --example bench_vs_libjudy --mode markers`
 //! reads to take a load window per cell (AGENTS.md section 8.17).
 //!
+//! **Counter mode** (`EXPANSE_PERF_PHASE` set): the workload half of
+//! `scripts/perf_counters.py --workload judyl_get` (#1759). It builds the
+//! array of one arm (`EXPANSE_PERF_ARM`) at one `EXPANSE_PERF_DIST` and
+//! `EXPANSE_PERF_POP` with this harness's keys, and in the `probe` phase runs
+//! the timed `get` loop below `EXPANSE_PERF_PASSES` times; the `build` phase
+//! stops before it, and the driver differences the two. At
+//! `EXPANSE_PERF_HIT_PCT` 50 the probes are the timed mode's; at 100 and 0
+//! they are its present keys alone and its absent keys alone, which says which
+//! half carries a difference. Every unrecognised value is fatal.
+//!
 //! # Workload shape — what is actually measured
 //!
 //! None of this is inferable from the output table, and the numbers this
@@ -851,7 +861,105 @@ mod bench {
         }
     }
 
+    /// `key`'s value, or `default` when unset. A non-unicode value is fatal.
+    fn perf_env(key: &str, default: &str) -> String {
+        match std::env::var(key) {
+            Ok(v) => v,
+            Err(std::env::VarError::NotPresent) => default.to_string(),
+            Err(e) => panic!("{key}: {e}"),
+        }
+    }
+
+    fn perf_num(key: &str, default: &str) -> usize {
+        let v = perf_env(key, default);
+        v.parse()
+            .unwrap_or_else(|_| panic!("{key}={v:?} is not a number"))
+    }
+
+    /// The probes a hit rate selects out of the cell's workload: the timed
+    /// mode's own 50% mix, its present keys alone, or its absent keys alone.
+    fn perf_probes(w: Workload, hit_pct: usize) -> (Vec<Word>, Vec<Word>) {
+        let Workload { ks, probes } = w;
+        let probes = match hit_pct {
+            50 => probes,
+            100 | 0 => {
+                let present: HashSet<Word> = ks.iter().copied().collect();
+                probes
+                    .into_iter()
+                    .filter(|p| present.contains(p) == (hit_pct == 100))
+                    .collect()
+            }
+            other => panic!("EXPANSE_PERF_HIT_PCT={other} (accepted: 0, 50, 100)"),
+        };
+        (ks, probes)
+    }
+
+    /// Builds the array and, in the probe phase, runs the timed `get` loop.
+    /// Returns the wrapping sum of the values read and the number of hits.
+    fn perf_run<J: JudyL>(j: &J, ks: &[Word], probes: &[Word], passes: usize) -> (Word, usize) {
+        let mut arr: *mut c_void = null_mut();
+        let (mut acc, mut hits) = (0usize, 0usize);
+        // SAFETY: as `run_arm`: the array is created, used and freed here.
+        unsafe {
+            for &k in ks {
+                let slot = j.ins(&raw mut arr, std::hint::black_box(k));
+                slot.write(!k);
+            }
+            for _ in 0..passes {
+                for &p in probes {
+                    let slot = j.get(arr, std::hint::black_box(p));
+                    if !slot.is_null() {
+                        acc = acc.wrapping_add(slot.read());
+                        hits += 1;
+                    }
+                }
+            }
+            j.free(&raw mut arr);
+        }
+        (std::hint::black_box(acc), hits)
+    }
+
+    /// The `perf stat` workload: one arm, one cell, one phase.
+    fn counter_mode(phase: &str) {
+        let arm = perf_env("EXPANSE_PERF_ARM", "expanse_dl");
+        let dist_arg = perf_env("EXPANSE_PERF_DIST", "sequential");
+        let dist = DISTRIBUTIONS
+            .into_iter()
+            .find(|d| *d == dist_arg)
+            .unwrap_or_else(|| panic!("EXPANSE_PERF_DIST={dist_arg:?} (one of {DISTRIBUTIONS:?})"));
+        let pop = perf_num("EXPANSE_PERF_POP", "100000");
+        let hit_pct = perf_num("EXPANSE_PERF_HIT_PCT", "50");
+        let passes = perf_num("EXPANSE_PERF_PASSES", "1");
+        let run_passes = match phase {
+            "build" => 0,
+            "probe" => passes,
+            other => panic!("EXPANSE_PERF_PHASE={other:?} (accepted: build, probe)"),
+        };
+        let (ks, probes) = perf_probes(workload(dist, pop), hit_pct);
+        let (acc, hits) = match arm.as_str() {
+            "stock" => perf_run(&Dl(Lib::stock().api()), &ks, &probes, run_passes),
+            "expanse_dl" => perf_run(&Dl(Lib::ours().api()), &ks, &probes, run_passes),
+            "expanse_rlib" => perf_run(&Rlib, &ks, &probes, run_passes),
+            other => panic!("EXPANSE_PERF_ARM={other:?} (stock, expanse_dl, expanse_rlib)"),
+        };
+        assert_eq!(
+            hits * 100,
+            probes.len() * run_passes * hit_pct,
+            "{dist}/{pop}: the probe loop did not see the hit rate asked for"
+        );
+        // `ops=` is the per-pass lookup count `perf_counters.py` divides by.
+        println!(
+            "arm={arm} dist={dist} phase={phase} pop={pop} hit_pct={hit_pct} passes={passes} \
+             ops={} checksum={acc}",
+            probes.len()
+        );
+    }
+
     pub fn main() {
+        if let Ok(phase) = std::env::var("EXPANSE_PERF_PHASE") {
+            counter_mode(&phase);
+            return;
+        }
         let rounds = parse_rounds();
 
         // Both dynamic arms are opened and bound before anything is timed.

@@ -2918,6 +2918,69 @@ The lowest G/M lower end is 1.044, above the 1.03 floor at every W in both runs.
 
 **What this leaves.** The comparison with stock is INTERMEDIATE. The `max-rss` rise stands on ten cells on the reference host and eight on the second, and whether the layout or the demotion change carries it is unmeasured. The 1 Ki find rate is lower at W = 4 on the second host in both runs, inside its bound.
 
+## Rejected increment: a root hint for a tree with one top byte ([#1682](https://github.com/orieg/expanse/issues/1682), [#1680](https://github.com/orieg/expanse/issues/1680), verdict FAIL)
+
+The change is pre-registered in METHODOLOGY.md §13 and `results/root_skip_1682_preregistration.yaml`, with the amendment that names what was built: the tree is unchanged, and the root carries a hint that lookups, inserts and removals of a plain `ExpanseMap` re-check on every use and then enter the walk at the top node's only child. It **fails the record** on two counts, each sufficient: the instruction bound K1 in every encoding of the hint that was built, and target T1 on the 4 Mi delete cells. It is not landed and no bound is moved (AGENTS.md §8.19). The candidates stay on the closed [#1815](https://github.com/orieg/expanse/pull/1815).
+
+**What was built.** Four forms, all in `crates/expanse/src/map.rs` only:
+
+| form | commit | how the root carries the hint |
+|---|---|---|
+| 1 | `11fb4742d` | a fourth root state beside empty, leaf and tree |
+| 2 | `f6bbaca03` | a fourth root state with a sparse tag, so an ordinary tree keeps a compare chain |
+| 3 | `0206c069a` | no fourth state: the leaf state with zero keys, its pointer the top node |
+| 4 | `ff30e3cc1` | a fourth state, with the empty state read through the leaf arm in the hot entry points |
+
+**Instruction counts: K1 NOT MET in every form.** K1 allows no arm above +0.1% against main. Form 1 was measured by CI ([run 46129946976](https://github.com/orieg/expanse/actions/runs/46129946976), which failed its Callgrind guards and its test jobs; the smoke guard names `map_insert/sequential` at +11.26%) and was replaced without further work. Forms 2 to 4 were measured on a replica of the x86-64 deterministic job *(measured: x86-64 container, valgrind 3.22.0, rustc 1.99.1, heads `f6bbaca03`, `0206c069a`, `ff30e3cc1` against main `36d66b66f`; `results/root_hint_callgrind/instructions_per_arm.tsv`, `summary.txt`, `toolchain.txt`)*. Of the 315 arms of `instructions.rs`:
+
+| form | above +0.1% | above +0.5% | below −0.1% | equal | `map_get/random` | `map_insert/random` | largest rise |
+|---|---|---|---|---|---|---|---|
+| 2 | 63 | 35 | 46 | 147 | +0.80% | +0.80% | `map_oscillate/random` +9.20% |
+| 3 | 65 | 30 | 23 | 175 | 0 | +0.59% | `map_oscillate/random` +5.25% |
+| 4 | 54 | 21 | 42 | 150 | +0.80% | −0.00% | `map_oscillate/random` +9.20% |
+
+K2 lets its named full-width arms rise to +0.5% only under the owner's exemption, which was not invoked; each form also has arms outside K2 above +0.1%, so the exemption could not have met the bound. The replica ran `instructions.rs` on x86-64 only: `rmw_instructions.rs`, `vs_stock.rs`, the smoke and AArch64 jobs and the wasm fuel arms were not run on forms 2 to 4.
+
+The arms the record expected to fall do fall. Form 2: `map_get_slot_ptr/sm_10k` and `sm_1m` −6.96% and −7.00%, `map_get/sm_10k` and `sm_1m` −5.71% and −5.74%, `map_get/sequential` −8.63%, `short_bytesmap_insert/zmap` and `short_bytesmap_get/zmap` −4.16% and −4.10%. Form 3 adds the removal and slot-insert shapes (`map_remove_revgen/*` −9.49% to −10.23%) and pays on readers of a hinted tree outside the hot entry points (`map_clone/sequential` +3.19%, `map_nav/sequential` +2.38%, `strmap_prefix_bounded/paths_dense` +3.13%).
+
+**Where the residual instruction is.** On form 4, the `map_get` bench loop was disassembled against main's. Main reaches the tree walk with two compares (`test` for empty, `cmp 1` for leaf). Form 4 emits `cmp 2; jae` and then `cmp 2; jne`, and reloads one loop-invariant pointer per iteration that main keeps in a register. That is one arm of one form; the other rises were not attributed, and no claim is made that no encoding can meet +0.1%.
+
+**Wall clock, form 2 (reference host): T1 NOT MET.** *(measured: Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, governor powersave as found, harness binary `490c0595…`; G `f6bbaca03` (libexpanse sha256 `b1b72d53…`), M main `36d66b66f` (`d84f994a…`), S stock (`76f121a8…`), both Expanse builds with the hot layout and 64-byte function alignment; artifacts `results/diagnostic_increment_root_hint_ref_run{1,2}.json`)* (workloads: every cell of METHODOLOGY.md §5)
+
+These are a diagnostic, taken to learn whether the hint is worth a further encoding, not the record's gated runs: the record requires a green CI run on the candidate's head before timing, and form 2 was never pushed. Three runs were taken. The first is discarded and not analysed, because the session that launched it stayed attached to the host and logged in during it. The artifacts are the second (19:41:53–19:51:37 UTC on 2026-11-28) and the third (19:57:22–20:07:06), each under the bench lock; 720 processes per run, 1 and 0 discarded; max load1 4.53 and 4.75 against a void limit of 12. `diag_increment_analyze.py --l1-separated` with the T1 targets prints `verdict: FAIL`.
+
+T1, G/M with BCa 95% intervals, run A | run B:
+
+| cell | W | metric | G/M | T1 |
+|---|---|---|---|---|
+| `sng_sm_judy_default` | 1 | gets | 1.043 [1.042, 1.046] \| 1.041 [1.039, 1.044] | met |
+| `sng_sm_judy_default` | 8 | gets | 1.045 [1.044, 1.046] \| 1.044 [1.043, 1.045] | met |
+| `sng_sm_judy_big` | 8 | gets | 1.012 [1.011, 1.014] \| 1.012 [1.011, 1.013] | met |
+| `sng_judy_4m` | 1 | delete | 1.007 [1.001, 1.014] \| 0.999 [0.985, 1.010] | not met |
+| `sng_judy_4m` | 2 | delete | 1.004 [0.998, 1.012] \| 0.999 [0.976, 1.012] | not met |
+| `sng_judy_4m` | 4 | delete | 1.002 [0.995, 1.009] \| 1.002 [0.996, 1.007] | not met |
+
+T2, G/S (M/S on the same runs in parentheses):
+
+| cell | W | metric | G/S | M/S | T2 |
+|---|---|---|---|---|---|
+| `sng_sm_judy_big` | 8 | gets | 1.009 [1.008, 1.011] \| 1.010 [1.009, 1.011] | (0.997 [0.996, 0.998] \| 0.997 [0.996, 0.998]) | met |
+| `sng_judy_4m` | 1 | delete | 1.004 [1.000, 1.009] \| 0.994 [0.982, 1.004] | (0.997 [0.991, 1.002] \| 0.996 [0.989, 1.002]) | not met |
+| `sng_judy_4m` | 2 | delete | 1.008 [1.002, 1.015] \| 1.000 [0.977, 1.012] | (1.003 [0.998, 1.009] \| 1.001 [0.995, 1.007]) | not met |
+| `sng_judy_4m` | 4 | delete | 0.996 [0.989, 1.002] \| 0.999 [0.993, 1.005] | (0.994 [0.988, 0.999] \| 0.997 [0.992, 1.003]) | not met |
+
+The bounds L1b and L2 hold on these runs, and no cell breaks the `max-rss` bound (G/M between 0.932 and 1.000 over all cells; why some cells read below 1 on an unchanged tree is unmeasured).
+
+**Reported, not gated.** G/S, with M/S in parentheses:
+- `sng_sm_judy_default` gets: 0.998 [0.995, 1.001] | 0.996 [0.993, 0.999] at W = 1 (0.957 [0.953, 0.958] | 0.956 [0.953, 0.959]) and 0.999 [0.997, 1.001] | 0.998 [0.996, 1.001] at W = 8 (0.956 [0.954, 0.958] | 0.956 [0.954, 0.959]). Level with stock, not above it, as the record's Step 0 read.
+- `sng_judy_4m` inserts: 0.991 [0.986, 0.996] | 0.990 [0.984, 0.997] at W = 1 (0.963 [0.958, 0.969] | 0.962 [0.957, 0.968]) and 1.022 [1.021, 1.023] | 1.022 [1.021, 1.023] at W = 8 (0.987 [0.977, 0.990] | 0.990 [0.988, 0.991]).
+- Find rate G/M: 1.086 to 1.095 at 1 Ki, 1.105 to 1.120 at 256 Ki and 1.086 to 1.151 at 4 Mi over the four worker counts, every lower end above 1.0 (lowest 1.019, at 4 Mi W = 1).
+- The hashjudy gets G/M have both upper ends below 1.0 at three of four cells (0.989 [0.983, 0.992] | 0.989 [0.983, 0.992] on `default` at W = 1), inside L2. The 1 Ki delete rate G/M has both upper ends below 1.0 at W = 4 (0.992 [0.987, 0.998] | 0.993 [0.989, 0.998]).
+
+**Not run.** The record's gated runs on a CI-green head, the second host, the `compare` pairings and the OQGraph colour-map tape; forms 3 and 4 on wall clock. The verdict was FAIL before them.
+
+**What this leaves.** The hint moves the cells Step 0 predicted on lookups and does not move the 4 Mi deletes, whose transfer from the lookup saving the record marked unmeasured. A further attempt needs a new pre-registration that states its instruction bound for the ordinary-tree arms before any data.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

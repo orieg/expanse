@@ -531,6 +531,14 @@ jobs:
           # The self-hosted runners' isolation tripwire: warning vs fatal by
           # EXPANSE_TOOLCHAIN, and $HOME redacted from the public log.
           bash scripts/bench_host/runner_check.sh --self-test
+          # The stock library every vs-stock ratio divides by: the pin parses,
+          # and a library with any other hash is refused.
+          python3 scripts/stock_libjudy.py --self-test
+          # judyl_get_counters_analyze.py needs the PMU to measure; its gate does not.
+          python3 scripts/judyl_get_counters_analyze.py --self-test
+          python3 scripts/judyl_get_branch_sites.py --self-test
+          python3 scripts/judyl_get_head_vs_base.py --self-test
+          python3 scripts/judyl_get_entry3.py --self-test
           shellcheck -x scripts/bench_host/*.sh
           # warmup_ramp.py likewise needs the reference host's PMUs to measure;
           # its perf-CSV and criterion parsers and its window summary are not.
@@ -3895,8 +3903,12 @@ jobs:
         with:
           tool: cargo-binstall
 
+      # Pinned like the toolchain above: the tool's version decides how the
+      # surface is printed (0.53.0 renders auto-trait bounds differently from
+      # the committed snapshot), so a new release is adopted with a deliberate
+      # `--write`, not on whichever pull request runs first after it.
       - name: Install cargo-public-api
-        run: cargo binstall --no-confirm --locked cargo-public-api
+        run: cargo binstall --no-confirm --locked cargo-public-api@0.52.0
 
       # `check_abi_parity.py` pins the C symbols; nothing pinned the Rust
       # surface, which is what a crates.io consumer compiles against, and that

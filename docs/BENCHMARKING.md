@@ -20,7 +20,8 @@ Performance claims are this project's reason to exist, so they follow the strict
 
 | The change | Primary instrument |
 |---|---|
-| Removes work — fewer comparisons, fewer allocations, shorter descent, better codegen | Callgrind instruction count |
+| Removes work — fewer comparisons, fewer allocations, shorter descent | Callgrind instruction count |
+| Reshapes the code of a lookup — branch form, inlining, layout, dispatch — without removing a step of the descent | Cycles on the reference host in the release layout ([rule 20](#methodology-rules-binding)); the instruction count is the alarm, not the verdict |
 | Overlaps or hides stalls — memory-level parallelism, batching, prefetch, TLB/page-size work | Wall clock with BCa 95% CIs on the reference host |
 | Changes what memory is touched, not how much work is done — node layout, address-dependency chains, terminal search shape | Hardware counters on the reference host (`/benchmark point_lookup_counters`); Callgrind's modelled cache columns for the machine-independent half; see [Hardware counters and cache simulation](#hardware-counters-and-cache-simulation) |
 | Both | Both; state which the claim rests on |
@@ -58,34 +59,195 @@ What the simulated columns can and cannot answer is a narrower point, and the on
 
 ### Measured: libexpanse vs stock libjudy
 
-Two runs of the harness on the reference host, same commit, same harness (workload: `capi_bench_vs_libjudy`). Ratios are `expanse_dl / stock`; below 1.000 means libexpanse is faster. `expanse_dl` is the like-for-like arm — both sides `dlopen`'d through the identical C surface. The last column is the figure this table carried before the re-run, measured at commit `4c4e852a`; it is superseded, kept beside its replacement so the correction is visible (AGENTS.md §8.7).
+Two runs of the harness on the reference host, same commit, same harness (workload: `capi_bench_vs_libjudy`). Ratios are `expanse_dl / stock`; below 1.000 means libexpanse is faster. `expanse_dl` is the like-for-like arm — both sides `dlopen`'d through the identical C surface. Stock is Ubuntu 24.04's `libjudydebian1` 1.0.5-5.1build1, the package CI installs, pinned by hash in `scripts/bench_host/toolchain.env`. libexpanse is the plain release build, the one a source build reproduces; [`results/vs_libjudy_remeasure_preregistration.yaml`](../results/vs_libjudy_remeasure_preregistration.yaml) fixed that choice, the predictions and the outcome rule before any build. A cell is a win or a loss when both runs' intervals are on that side of 1.000, and a boundary otherwise. The last column is the figure this table carried before, at `a26609bb`; it is superseded, kept beside its replacement so the change is visible (AGENTS.md §8.7).
 
-| dist | pop | metric | run 1: ratio [BCa 95% CI] | run 2: ratio [BCa 95% CI] | verdict | superseded (`4c4e852a`) |
+| dist | pop | metric | run 1: ratio [BCa 95% CI] | run 2: ratio [BCa 95% CI] | verdict | superseded (`a26609bb`, runs 1 / 2, verdict) |
 |---|---:|---|---|---|---|---|
-| `sequential` | 100,000 | ins | 0.442 [0.439, 0.444] | 0.441 [0.435, 0.451] | win | 0.603 [0.588, 0.610] |
-| `sequential` | 100,000 | get | 1.102 [1.099, 1.107] | 1.098 [1.097, 1.100] | **loss** | 1.095 [0.987, 1.124], not a difference |
-| `sequential` | 1,000,000 | ins | 0.379 [0.378, 0.380] | 0.379 [0.378, 0.380] | win | 0.545 [0.544, 0.546] |
-| `sequential` | 1,000,000 | get | 0.853 [0.850, 0.855] | 0.849 [0.845, 0.853] | win | 0.872 [0.869, 0.877] |
-| `random` | 100,000 | ins | 0.913 [0.896, 0.935] | 0.915 [0.899, 0.937] | win | 1.009 [1.005, 1.013], loss |
-| `random` | 100,000 | get | 0.978 [0.972, 0.983] | 0.983 [0.978, 0.991] | win | 0.961 [0.958, 0.964] |
-| `random` | 1,000,000 | ins | 0.786 [0.783, 0.788] | 0.785 [0.783, 0.787] | win | 0.804 [0.802, 0.807] |
-| `random` | 1,000,000 | get | 0.825 [0.821, 0.827] | 0.828 [0.825, 0.832] | win | 1.031 [1.024, 1.038], loss |
-| `clustered` | 100,000 | ins | 0.824 [0.821, 0.827] | 0.829 [0.824, 0.835] | win | 0.979 [0.974, 0.984] |
-| `clustered` | 100,000 | get | 0.893 [0.891, 0.895] | 0.891 [0.889, 0.894] | win | 0.919 [0.917, 0.921] |
-| `clustered` | 1,000,000 | ins | 0.794 [0.792, 0.796] | 0.796 [0.793, 0.797] | win | 0.933 [0.932, 0.935] |
-| `clustered` | 1,000,000 | get | 0.884 [0.881, 0.892] | 0.879 [0.876, 0.882] | win | 0.904 [0.902, 0.908] |
+| `sequential` | 100,000 | ins | 0.510 [0.505, 0.519] | 0.508 [0.502, 0.514] | win | 0.543 [0.533, 0.551] / 0.532 [0.523, 0.541], win |
+| `sequential` | 100,000 | get | 1.215 [1.208, 1.219] | 1.233 [1.229, 1.238] | **loss** | 1.225 [1.219, 1.234] / 1.214 [1.210, 1.221], **loss** |
+| `sequential` | 1,000,000 | ins | 0.440 [0.437, 0.443] | 0.436 [0.435, 0.439] | win | 0.440 [0.437, 0.448] / 0.430 [0.427, 0.436], win |
+| `sequential` | 1,000,000 | get | 0.985 [0.981, 0.989] | 0.982 [0.977, 0.985] | win | 0.992 [0.988, 1.003] / 0.988 [0.983, 0.996], boundary |
+| `random` | 100,000 | ins | 0.927 [0.923, 0.931] | 0.924 [0.919, 0.928] | win | 0.951 [0.933, 0.975] / 0.953 [0.934, 0.976], win |
+| `random` | 100,000 | get | 1.064 [1.060, 1.067] | 1.067 [1.065, 1.069] | **loss** | 1.115 [1.113, 1.117] / 1.113 [1.109, 1.117], **loss** |
+| `random` | 1,000,000 | ins | 0.807 [0.802, 0.809] | 0.809 [0.807, 0.810] | win | 0.832 [0.829, 0.841] / 0.830 [0.827, 0.834], win |
+| `random` | 1,000,000 | get | 0.863 [0.859, 0.866] | 0.872 [0.869, 0.874] | win | 0.896 [0.892, 0.899] / 0.894 [0.883, 0.898], win |
+| `clustered` | 100,000 | ins | 0.885 [0.876, 0.893] | 0.814 [0.804, 0.824] | win | 0.876 [0.872, 0.883] / 0.883 [0.875, 0.893], win |
+| `clustered` | 100,000 | get | 0.990 [0.981, 0.995] | 0.997 [0.994, 0.999] | win | 1.006 [1.004, 1.008] / 1.004 [1.000, 1.006], boundary |
+| `clustered` | 1,000,000 | ins | 0.895 [0.892, 0.899] | 0.830 [0.828, 0.832] | win | 0.905 [0.901, 0.910] / 0.904 [0.902, 0.907], win |
+| `clustered` | 1,000,000 | get | 1.013 [1.012, 1.016] | 1.014 [1.012, 1.016] | **loss** | 1.044 [1.039, 1.048] / 1.041 [1.038, 1.053], **loss** |
 
-*(measured: Intel Core i9-12900F reference host, `cbbc762a` — the engine of `main` at `aacc1add`, with only this harness's output changed; run 1 [43689413621](https://github.com/orieg/expanse/actions/runs/43689413621), run 2 [43689749825](https://github.com/orieg/expanse/actions/runs/43689749825); 15 paired rounds per run, 50% hit rate, `2 × population` distinct probes at reuse 1.0; one load window per cell, worst foreign load 0.07 core-equivalents across both runs. Superseded column: commit `4c4e852a`, run 33151981386.)*
+*(measured: Intel Core i9-12900F reference host, P-cores, `powersave` governor, `c3ec4534`, rustc 1.98.1; 15 paired rounds per run, 50% hit rate, `2 × population` distinct probes at reuse 1.0; one load window per cell, worst foreign load 0.01 core-equivalents across both runs. Superseded column: `a26609bb`, `performance` governor, runs [46219824728](https://github.com/orieg/expanse/actions/runs/46219824728) and [46219986645](https://github.com/orieg/expanse/actions/runs/46219986645), [`results/stock_library/vs_libjudy_a26609bb_ubuntu2404_run1.json`](../results/stock_library/vs_libjudy_a26609bb_ubuntu2404_run1.json) and [`_run2`](../results/stock_library/vs_libjudy_a26609bb_ubuntu2404_run2.json). Two sessions are not a paired comparison (rule 18), so no difference between the columns is claimed.)*
 
-Per-round ratios, every interval with the construction that produced it, the per-cell load windows and the byte counts are committed in [`results/baseline_vs_libjudy.json`](../results/baseline_vs_libjudy.json) (run 1) and [`results/baseline_vs_libjudy_run2.json`](../results/baseline_vs_libjudy_run2.json) (run 2), folded by `scripts/harvest_vs_libjudy.py`, so each figure here can be re-derived with `scripts/bca_bootstrap.py` without re-running the benchmark.
+Per-round ratios, every interval with the construction that produced it, the per-cell load windows, the stock build's hash and the byte counts are committed in [`results/baseline_vs_libjudy.json`](../results/baseline_vs_libjudy.json) (run 1) and [`results/baseline_vs_libjudy_run2.json`](../results/baseline_vs_libjudy_run2.json) (run 2), folded by `scripts/harvest_vs_libjudy.py`, so each figure here can be re-derived with `scripts/bca_bootstrap.py` without re-running the benchmark.
 
-**One arm is a real loss in both runs** — CI lower bound above 1.000, so parity is excluded: sequential 100k `get`, 1.102 [1.099, 1.107] and 1.098 [1.097, 1.100]; the `expanse_rlib` arm loses there too, at 1.050 [1.047, 1.055] and 1.056 [1.052, 1.060]. At `4c4e852a` that cell's interval spanned 1.000. Every other cell is a win in both runs.
+**Nine wins, three losses.** Every insert cell wins, and random 1M, sequential 1M and clustered 100k `get`. The losses are sequential 100k `get`, 1.215 [1.208, 1.219] and 1.233 [1.229, 1.238]; random 100k `get`, 1.064 [1.060, 1.067] and 1.067 [1.065, 1.069]; and clustered 1M `get`, 1.013 [1.012, 1.016] and 1.014 [1.012, 1.016]. The clustered 100k `get` win is inside the noise: a byte-identical copy of the same library, run in the same session, reads 0.996 and 0.997 and is a boundary. Predictions: P1 (sequential and random 100k `get` stay losses), P2 (the six inserts and random 1M `get` stay wins) and P4 (no new lookup loss in the release build) hold; P3 (clustered 1M `get` is not a loss) is refuted. In run 2 both clustered `ins` cells read lower than in run 1 (0.814 and 0.830 against 0.885 and 0.895); stock is what moved, 19.4 to 21.1 ns and 19.4 to 20.9 ns, while libexpanse held at 17.1 ns and 17.4 to 17.3 ns ([`run1-P.txt`](../results/vs_libjudy_remeasure/run1-P.txt), [`run2-P.txt`](../results/vs_libjudy_remeasure/run2-P.txt)), and the identical copy's runs do not repeat it. The spread between runs is larger than either interval; its cause is unmeasured. Both runs are wins.
 
-**The two losses the superseded table recorded are now wins in both runs** (workload: `capi_bench_vs_libjudy`): random 1M `get` moved from 1.031 [1.024, 1.038] to 0.825 [0.821, 0.827] and 0.828 [0.825, 0.832], and random 100k `ins` from 1.009 [1.005, 1.013] to 0.913 [0.896, 0.935] and 0.915 [0.899, 0.937]. The stock arm's own nanoseconds are the denominator of every ratio, and the runs are separated by the engine changes between `4c4e852a` and `aacc1add` on the lookup, insert and allocation paths. Which of those changes moved which cell is **unmeasured**: no run between the two commits isolates them, and no counter run covers these arms.
+**Where the lookup losses come from (#1759).** Hardware counters per lookup on the harness's own get loop, three runs of 10 paired processes per cell, 50% hits, `expanse_dl` minus stock, against the same Ubuntu package (workload: `capi_bench_vs_libjudy`). Rule and predictions were fixed before any run in [`results/judyl_get_1759_preregistration.yaml`](../results/judyl_get_1759_preregistration.yaml): a top-down category carries a cell iff its interval's lower end is at least half the mean cycle difference in every run. Lowest run mean to highest, BCa 95% intervals per run in the artifact:
 
-**Bytes per key** are exact `JudyLMemUsed` accounting, identical in every round of both runs, so they carry no interval (§8.4). `expanse_dl` over stock: sequential 1.019× (100k) and 1.029× (1M), random 0.996× and 0.995×, clustered 0.973× and 0.925×. The B/key figures published before this re-run had no committed source (#1662); the random 1M figure among them, 16.70 B/key against 17.67, is superseded by 17.58 against 17.67.
+| dist | pop | verdict (`perf stat` counters, `cpu_core`) | cycles | instructions | `topdown-fe-bound` (cycles) | `topdown-bad-spec` (cycles) | `topdown-be-bound` (cycles) | `br_misp_retired.all_branches` |
+|---|---:|---|---|---|---|---|---|---|
+| `sequential` | 100,000 | `topdown-fe-bound` | +12.71 to +13.28 | −11.89 to −11.87 | +21.49 to +21.81 | +0.52 to +0.76 | −5.81 to −5.28 | +0.327 to +0.329 |
+| `random` | 100,000 | `MIXED` (front end, bad speculation) | +12.48 to +13.30 | −29.73 | +38.63 to +39.04 | +10.65 to +10.90 | −31.37 to −30.96 | +0.534 to +0.536 |
+| `clustered` | 1,000,000 | `NOT_REPRODUCED` (two of three cycle intervals contain 0) | +1.51 to +2.64 | −0.94 to −0.51 | +13.59 to +13.76 | −3.87 to −3.52 | −7.70 to −6.53 | +0.026 |
 
-Linkage makes almost no difference on most arms: `expanse_rlib` (statically linked, LTO) and `expanse_dl` land at 0.812 [0.809, 0.815] and 0.825 [0.821, 0.827] on random 1M `get` in run 1, and within 0.02 of each other on every 1M cell of run 1; the widest 100k gap is sequential `get`, 1.050 against 1.102.
+*(measured: Intel Core i9-12900F reference host, P-cores, `6362f3376`; [`results/judyl_get_counters_6362f3376.json`](../results/judyl_get_counters_6362f3376.json) from [`results/judyl_get_counters/`](../results/judyl_get_counters/), `scripts/judyl_get_counters_analyze.py`; every counter 100% running, worst foreign load 0.16 core-equivalents. The probe vector is run 20 times at 100,000 keys and 3 times at 1,000,000, where the timed mode runs it once.)*
+
+libexpanse retires fewer instructions and spends more cycles front-end bound (`topdown-fe-bound`) on all three. Predictions: the cost above zero on all three cells (P0) is falsified by the clustered cell; front end on both 100,000-key cells (P1) holds, though on `random` bad speculation also clears the bar; back end on none (P2) holds; **no more mispredicts than stock (P3) is falsified on all three**; the sequential loss present at 100% and at 0% hits (P4) holds. On the two 100,000-key cells the extra mispredicts are mostly on lookups that hit: at 100% hits libexpanse mispredicts 0.399–0.402 more branches per lookup on `sequential` (stock: 0.000) and 0.788–0.790 more on `random`, against 0.013–0.015 and 0.235–0.238 at 0% hits (`br_misp_retired.all_branches`). It also takes 17.0 branches per lookup against stock's 8.5 on `sequential`, and 14.6 against 9.2 on `random` (`br_inst_retired.near_taken`, 50% hits, run 1). How much of the front-end share follows from the mispredicts is unmeasured.
+
+**Which branches mispredict (diagnostic).** Precise samples of libexpanse's own code in the same get loop, three repeats per cell that agree within 0.03 per lookup on every site named here, in mispredicts per lookup (workload: `capi_bench_vs_libjudy`; `br_misp_retired.all_branches`; sites named from the disassembly of libexpanse at the commit):
+
+| dist, 100,000 keys | hits | in `JudyLGet` | sites |
+|---|---:|---:|---|
+| `sequential` | 100% | 0.395–0.399 | `BranchL3` `digits[0] == digit`: 0.395–0.399, which is all of them |
+| `sequential` | 50% | 0.850–0.852 | `BranchL3` presence filter 0.352–0.365, `digits[0] == digit` 0.322–0.336, `BranchB` bitmap test 0.156–0.161 |
+| `sequential` | 0% | 0.334–0.336 | `BranchL3` presence filter 0.332–0.334 |
+| `random` | 100% | 1.210–1.217 | leaf population below 3 (`map_keys_offset`) 0.342–0.353, leaf key 0 equal 0.282–0.287, node-form dispatch 0.212–0.229, `BranchU` child is a `BranchU` 0.126–0.130, leaf key 1 equal 0.125–0.127 |
+| `random` | 50% | 1.349–1.356 | node-form dispatch 0.409–0.416, leaf population below 3 0.297–0.306, leaf key 0 equal 0.142–0.150, leaf key 1 equal 0.145–0.149, `BranchU` child is a `BranchU` 0.129–0.131 |
+| `random` | 0% | 1.083–1.095 | node-form dispatch 0.556–0.586, leaf population below 3 0.201–0.216, `BranchU` child is a `BranchU` 0.136–0.138 |
+
+*(measured: Intel Core i9-12900F reference host, CPU 2, `6362f3376`; [`results/judyl_get_branch_sites_6362f3376.json`](../results/judyl_get_branch_sites_6362f3376.json), `scripts/judyl_get_branch_sites.sh` and `.py`. The per-lookup totals match the counter runs above: 0.85 and 0.40 on `sequential`.)*
+
+On `sequential` the digit compare costs 0.322–0.336 mispredicts per lookup at 50% hits, the size of the whole excess over stock (+0.327 to +0.329); stock's own sites were not sampled, so this is a match in size and not an attribution of the difference. It is not the whole loss: at 0% hits libexpanse mispredicts 0.013–0.015 more than stock and still spends 8.5–8.8 more cycles, with `topdown-fe-bound` 10.4–10.9 cycles higher (`br_misp_retired.all_branches`, `topdown-fe-bound`). There the difference is 6.6 more taken branches per lookup (`br_inst_retired.near_taken`), and which of them cost cycles is unmeasured. The `BranchL3` path takes three branches per digit-0 hit (the compare, a jump to the shared slot arithmetic, the jump back to the dispatch), 5.2–5.3 of the 16.2–16.3 taken branches per lookup at 100% hits on `sequential`; the dispatch jump is another 3.9–4.0.
+
+**A branch-free `BranchL3` step: measured, rejected.** [`results/judyl_get_l3_select_preregistration.yaml`](../results/judyl_get_l3_select_preregistration.yaml) bounded a rewrite of that arm in `get::locate_slot` (no presence filter, the slot computed, one compare) to no arm above +0.1%. Callgrind, `.so` `JudyLGet` against main: sequential −2.14%, clustered −1.37%, **random +0.82%**; the one further form the file allows reads −3.57%, −1.85%, **+0.82%**. CI counts `blobmap_get/random` +0.47% and the two `blobmap_compact` arms +0.26%. The random cost is one instruction per lookup; in the first form's library it is an alignment `nop` ahead of the `BranchU` loop of the same function, placed there because the code before it changed size. Both forms fail the bound, so neither was timed and neither is merged; whether fewer mispredicts would have paid in cycles is unmeasured. *(measured: Callgrind, `cd4712ca5` against the candidate, CI run [46293678179](https://github.com/orieg/expanse/actions/runs/46293678179); [`results/judyl_get_l3_select_result.json`](../results/judyl_get_l3_select_result.json); workload: `capi_vs_stock`)*
+
+**The same step behind a loop-free `BranchU` step: measured, rejected.** [`results/judyl_get_placement_preregistration.yaml`](../results/judyl_get_placement_preregistration.yaml) allowed one form: the `BranchU` arm as two steps in line with no loop to align, plus the select. On x86-64 it meets the bound on every arm counted, `.so` `JudyLGet` sequential −1.43%, random −2.75%, clustered −0.51%, and the walk holds no `nop`. **On AArch64 it fails**: `judyl_get` sequential +2.19%, clustered +1.72%, random +1.52% against the bound of +0.1%. The select alone left these AArch64 arms flat or lower (CI run [46293678179](https://github.com/orieg/expanse/actions/runs/46293678179)); which AArch64 instructions the loop-free step adds was not read. Nothing was timed and nothing is merged. *(measured: Callgrind, main against `3e8b039e2`, x86-64 container and the CI Neoverse N2 job of PR 1829; [`results/judyl_get_placement_result.json`](../results/judyl_get_placement_result.json); workload: `capi_vs_stock`)*
+
+**Both steps on x86-64 only: instruction bounds met, rejected on cycles.** [`results/judyl_get_x86_preregistration.yaml`](../results/judyl_get_x86_preregistration.yaml) kept main's code on every other target. In CI no arm rises above +0.002% and no AArch64 arm moves (run [46317711846](https://github.com/orieg/expanse/actions/runs/46317711846)). On the reference host, three pairs of main and head runs in alternating order, head minus main, `expanse_dl`, lowest pair mean to highest (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | instructions | cycles | `br_misp_retired.all_branches` | `topdown-bad-spec` (cycles) | `topdown-fe-bound` (cycles) |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 50% | −5.0 | **+16.13 to +16.43** | −0.001 to 0.000 | +14.43 to +14.55 | +1.10 to +1.47 |
+| `sequential` 100k | 100% | −9.0 | **+10.38 to +11.09** | −0.008 to −0.005 | +6.93 to +7.05 | +2.00 to +2.23 |
+| `sequential` 100k | 0% | −1.0 | **+7.23 to +7.62** | −0.008 to −0.006 | +4.86 to +5.10 | +2.02 to +2.31 |
+| `sequential` 1M | 50% | −4.5 to −4.4 | **+4.34 to +6.21** | −0.003 | +3.33 to +3.58 | +0.79 to +0.96 |
+| `random` 100k | 50% | −5.4 | −4.16 to −3.75 | −0.001 to 0.000 | +2.27 to +2.28 | −6.03 to −5.76 |
+| `random` 1M | 50% | −6.1 to −5.9 | −6.16 to −5.28 | +0.003 to +0.005 | +2.30 to +2.42 | −8.93 to −8.19 |
+| `clustered` 1M | 50% | −3.8 to −3.4 | −5.06 to −2.54 | −0.014 | −0.68 to −0.52 | −1.18 to −0.71 |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, main `78b2feb35` against `0f8a62a14`; [`results/judyl_get_x86_host_result.json`](../results/judyl_get_x86_host_result.json) from [`results/judyl_get_x86_host/`](../results/judyl_get_x86_host/), `scripts/judyl_get_head_vs_base.py`; every counter 100% running, worst foreign load 0.16 core-equivalents; BCa 95% intervals per pair in the artifact.)*
+
+H1 (0.2 fewer mispredicts), H2 (fewer cycles) and H3 (no other cell slower in all pairs: `sequential` 100k at 0% and `sequential` 1M at 50% are) all fail, so H4's wall-clock runs were not taken and the change is not merged. The computed slot removed the compare's branch and not the mispredict (`br_misp_retired.all_branches` unchanged), and each one costs more (`topdown-bad-spec`). A hypothesis that fits, unmeasured: the two children have different forms, so the dispatch jump takes over the misprediction the compare had made, and resolves later. The random cells take fewer cycles; which of the two steps does that is unmeasured.
+
+**The loop-free step alone, x86-64 only: rejected on cycles.** [`results/judyl_get_loop_preregistration.yaml`](../results/judyl_get_loop_preregistration.yaml) drops the `BranchL3` select and allows `judyl_get` sequential and clustered one more instruction per lookup. Those limits are met (CI run [46347281190](https://github.com/orieg/expanse/actions/runs/46347281190): sequential and clustered 0.998 more, no other arm above +0.003%; `JudyLGet` through the `.so`, against a local count of main, takes 1.0 more on both). On the reference host, as above, head minus main, `expanse_dl`, lowest pair mean to highest (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | instructions | cycles | `br_misp_retired.all_branches` | `topdown-bad-spec` (cycles) | `topdown-fe-bound` (cycles) |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 50% | −0.8 | **+1.81 to +2.16** | −0.004 to −0.002 | −0.79 to −0.64 | +2.56 to +2.75 |
+| `sequential` 100k | 100% | −1.6 | **+1.66 to +2.16** | −0.025 to −0.021 | −2.11 to −1.80 | +4.92 to +5.05 |
+| `random` 100k | 50% | −5.4 | −1.27 to −0.63 | −0.003 to −0.001 | −0.21 to +0.21 | −0.30 to +0.09 |
+| `random` 1M | 50% | −6.0 to −5.8 | −1.83 to −0.74 | +0.002 to +0.004 | +0.64 to +1.20 | −1.32 to −0.49 |
+| `clustered` 1M | 50% | −3.6 to −3.4 | −2.02 to −0.57 | +0.001 | −1.32 to −1.22 | +3.48 to +3.78 |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, main `780eb6701` against `8e35dd502`; [`results/judyl_get_loop_host_result.json`](../results/judyl_get_loop_host_result.json) from [`results/judyl_get_loop_host/`](../results/judyl_get_loop_host/), `scripts/judyl_get_head_vs_base.py --study loop`; every counter 100% running, worst foreign load 0.16 core-equivalents; BCa 95% intervals per pair in the artifact.)*
+
+H2 holds: `random` 100k takes fewer cycles in every pair. H3 fails: `sequential` 100k is slower in all three pairs at 50% and at 100% hits, so H4's wall-clock runs were not taken and the change is not merged. Prediction P3 (under 1.5 cycles on `sequential` 100k) is wrong. The extra cycles sit in `topdown-fe-bound` while mispredicts and `topdown-bad-spec` fall; why the front end delivers less is unmeasured. The random cells gain less here than with the select (above, another pair of commits).
+
+**A shorter path into the walk: the jumps go, the instructions rise, rejected.** [`results/judyl_get_entry_preregistration.yaml`](../results/judyl_get_entry_preregistration.yaml) fixed three forms that remove jumps between `JudyLGet` and the tree walk and allowed no arm above +0.1%. Form E1 inlines `get::locate_slot` (the runtime check and a jump) into its callers, E2 also tests `Root::Tree` first in `ExpanseMap::get_slot_ptr`, and E3 moves the other roots out of line. Taken branches before the walk on a tree fall from three to two, one and one, and the walk's own code is unchanged. Every form pushes three registers on entry and pops them before the jump, so `.so` `JudyLGet` rises (Callgrind, against main): sequential +2.86%, +1.43% and +0.71%; random +3.27%, +1.63% and +0.82%; clustered +3.45%, +1.72% and +0.86%. The `judyl_small_array` arms rise by up to +0.71%, +0.71% and +1.78%, and `map_get`, which does not call `locate_slot`, by +0.44% to +0.89% in all three (cause not read). Lower under E2 and E3: `blobmap_get` −4.21% and −4.68%, `map_get_slot_ptr` −0.44%, `JudyHSGet` through the `.so` −1.86% and −2.32%. No form meets the bound, so the rule ended the study before CI and before any timing; whether fewer taken branches would pay in cycles is unmeasured. *(measured: Callgrind, x86-64 container, `03c43d3f0` (main `297e87325`'s `crates/`); every arm in [`results/judyl_get_entry_result.json`](../results/judyl_get_entry_result.json).)*
+
+**The shorter entry path without the frame: counts met, rejected on cycles.** [`results/judyl_get_entry2_preregistration.yaml`](../results/judyl_get_entry2_preregistration.yaml) allowed one form: `ExpanseMap::get_slot_ptr` tests `Root::Tree` first and, once the runtime check has found `popcnt`, calls the walk directly. Taken branches before the walk on a tree fall from three to one, no register is pushed, and the walk's own code is unchanged. `.so` `JudyLGet` takes 4.0 fewer instructions per lookup (Callgrind, against main: sequential −2.86%, random −3.27%, clustered −3.45%, random 1.5M −2.01%), no counted arm rises above +0.012%, and CI raises none (run [46478240442](https://github.com/orieg/expanse/actions/runs/46478240442); [`results/judyl_get_entry2_result.json`](../results/judyl_get_entry2_result.json)). On the reference host, as above, head minus main, `expanse_dl`, lowest pair mean to highest (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | instructions | cycles | `br_misp_retired.all_branches` | `topdown-bad-spec` (cycles) | `topdown-fe-bound` (cycles) |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 50% | −4.0 | −0.91 to −0.71 | −0.007 to −0.005 | −0.71 to −0.56 | +0.09 to +0.38 |
+| `sequential` 100k | 100% | −4.0 | **+1.87 to +2.14** | −0.011 to −0.010 | −1.46 to −1.35 | +4.24 to +4.39 |
+| `sequential` 1M | 50% | −4.1 to −3.9 | −1.22 to −0.82 | −0.001 | −0.72 to −0.54 | +0.13 to +0.50 |
+| `random` 100k | 50% | −4.0 | −5.00 to −4.74 | +0.003 to +0.007 | +3.99 to +4.84 | −10.69 to −9.66 |
+| `random` 100k | 100% | −4.0 | −4.15 to −3.00 | +0.011 | +2.65 to +3.06 | −8.23 to −7.92 |
+| `random` 1M | 50% | −4.1 to −3.8 | −8.07 to −6.25 | +0.007 to +0.009 | +3.44 to +3.64 | −14.58 to −14.40 |
+| `clustered` 1M | 50% | −4.4 to −3.7 | −3.03 to −1.67 | −0.000 to +0.001 | +0.35 to +0.54 | −2.34 to −2.10 |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, main `ad905b1aa` against `871be0eb6`; [`results/judyl_get_entry2_host_result.json`](../results/judyl_get_entry2_host_result.json) from [`results/judyl_get_entry2_host/`](../results/judyl_get_entry2_host/), `scripts/judyl_get_head_vs_base.py --study entry`; every counter 100% running, worst foreign load 0.69 core-equivalents; BCa 95% intervals per pair in the artifact.)*
+
+H2 holds: `sequential` 100k and `random` 100k at 50% hits take fewer cycles in every pair. H3 fails on one cell: `sequential` 100k at 100% hits is slower in all three pairs, so H4's wall-clock runs were not taken and the change is not merged. That cell retires fewer instructions and fewer taken branches and mispredicts less, while `topdown-fe-bound` rises; why is unmeasured. The walk's own code is unchanged, so where the linker puts it is one hypothesis that fits; the addresses were not compared, and this study, on the plain build only, cannot separate placement from the change.
+
+**The same entry change in the layout that ships: no harm, merged without a speed claim.** [`results/judyl_get_entry3_preregistration.yaml`](../results/judyl_get_entry3_preregistration.yaml) is a new study of that code under rule 20, fixed before any build or run of it with the plain-build deltas above known; the verdict above stands for the plain build. It built both sides in the release layout (r), in the same layout with every script offset moved by 0x40 (s1) and 0x800 (s2), and as the `x86-64-v3` package (v, reported only), then took one host session: three counter blocks of ten paired processes and two wall-clock runs per side. The band is the widest difference between the base's own r, s1 and s2 means. `expanse_dl`, head minus base cycles per lookup, % of the base in that layout (workload: `capi_bench_vs_libjudy`):
+
+| cell | hits | band, % | r, release | s1 | s2 | v, v3 release |
+|---|---:|---:|---:|---:|---:|---:|
+| `sequential` 100k | 0% | 0.46 | −3.63 [−4.47, −2.69] | −4.93 [−5.67, −4.10] | −3.65 [−4.32, −2.86] | −1.60 [−2.54, −0.54] |
+| `sequential` 100k | 50% | 0.30 | −2.91 [−3.19, −2.65] | −3.04 [−3.41, −2.71] | −3.42 [−3.64, −3.21] | −2.29 [−2.53, −2.08] |
+| `sequential` 100k | 100% | 0.55 | −3.63 [−4.19, −2.96] | −3.88 [−4.54, −3.18] | −3.97 [−4.66, −3.25] | −4.81 [−16.28, −1.77] |
+| `random` 100k | 0% | 0.17 | −3.25 [−3.68, −2.87] | −3.16 [−3.60, −2.73] | −3.27 [−3.68, −2.95] | −1.36 [−1.81, −0.92] |
+| `random` 100k | 50% | 0.07 | −2.47 [−2.67, −2.28] | −2.47 [−2.69, −2.28] | −2.50 [−2.95, −2.26] | −1.48 [−1.67, −1.30] |
+| `random` 100k | 100% | 0.27 | −2.88 [−3.29, −2.49] | −2.67 [−3.17, −2.24] | −2.42 [−2.75, −2.08] | −2.20 [−2.60, −1.70] |
+| `clustered` 1M | 0% | 9.54 | −4.96 [−15.39, +4.68] | −7.44 [−19.88, +3.28] | −15.97 [−25.88, −6.62] | −4.13 [−14.62, +4.83] |
+| `clustered` 1M | 50% | 1.84 | −5.65 [−7.99, −3.06] | −2.99 [−4.67, −1.08] | −3.23 [−4.90, −1.76] | +0.84 [−2.08, +3.52] |
+| `clustered` 1M | 100% | 1.89 | −1.39 [−6.37, +3.11] | −0.16 [−4.32, +4.37] | −1.46 [−6.55, +3.80] | +0.80 [−4.03, +4.76] |
+| `sequential` 1M | 0% | 4.27 | −2.75 [−15.84, +7.77] | +2.65 [−7.97, +14.51] | +2.53 [−13.89, +14.68] | −8.28 [−17.04, +0.27] |
+| `sequential` 1M | 50% | 0.82 | −2.81 [−5.73, +0.04] | −2.72 [−4.45, −1.28] | −3.28 [−6.09, −0.45] | −0.85 [−2.39, +0.97] |
+| `sequential` 1M | 100% | 4.18 | −1.94 [−6.34, +1.80] | −2.24 [−6.91, +2.94] | +2.30 [−2.80, +8.24] | −1.10 [−5.91, +3.34] |
+| `random` 1M | 0% | 0.80 | −1.67 [−3.72, +0.66] | −0.96 [−3.24, +1.47] | −0.56 [−2.24, +1.20] | −0.86 [−2.68, +1.03] |
+| `random` 1M | 50% | 0.37 | −0.91 [−1.65, −0.16] | −1.90 [−2.77, −0.77] | −1.68 [−2.51, −0.84] | −1.02 [−1.73, −0.26] |
+| `random` 1M | 100% | 1.64 | +1.85 [−0.01, +3.84] | −0.86 [−2.11, +0.36] | −0.45 [−2.84, +1.46] | −0.20 [−2.72, +2.14] |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, `powersave` governor, `918a5d9cc` against `7104de26b`, rustc 1.98.1; [`results/judyl_get_entry3_result.json`](../results/judyl_get_entry3_result.json) from [`results/judyl_get_entry3_host/`](../results/judyl_get_entry3_host/), `scripts/judyl_get_entry3.py`; every counter 100% running, worst foreign load 0.53 core-equivalents, nothing void or repeated; BCa 95% over 30 block-and-process-paired values.)*
+
+Verdict NO_HARM. No cell has its lower bound above +max(1%, band) in all three gated layouts, the `sequential` 100k 100% band is 0.55% (the study could see the plain-build loss, limit 3%), and `br_inst_retired.near_taken` falls by 1.99 to 2.01 per lookup on every cell. The cycle half of WIN needs both targets below −max(2%, band) in all three layouts: `random` 100k at 50% hits meets it, `clustered` 1M at 50% does not (upper bounds −1.08% in s1 and −1.76% in s2). The change is merged under rule 20 item 4, on its lower count, with no speed claim. Predictions: P1, P2, P4 and P5 hold; P3 (clustered misses) holds in its outcome and not in its reason, the band being 1.84% and not above 3%. The `sequential` 100k loss of the plain-build study does not recur in any of the four layouts; what caused it there is unmeasured.
+
+The wall-clock runs of the same r libraries, `expanse_dl` get over stock, runs 1 / 2 (workload: `capi_bench_vs_libjudy`):
+
+| dist | pop | base | with the change |
+|---|---:|---|---|
+| `sequential` | 100,000 | 1.187 [1.179, 1.196] / 1.192 [1.187, 1.206] | 1.135 [1.043, 1.172] / 1.168 [1.163, 1.173] |
+| `sequential` | 1,000,000 | 0.971 [0.956, 0.977] / 0.975 [0.965, 0.989] | 0.949 [0.948, 0.951] / 0.949 [0.948, 0.950] |
+| `random` | 100,000 | 1.089 [1.086, 1.091] / 1.089 [1.087, 1.094] | 1.064 [1.061, 1.067] / 1.064 [1.056, 1.070] |
+| `random` | 1,000,000 | 0.885 [0.883, 0.887] / 0.885 [0.884, 0.887] | 0.870 [0.868, 0.872] / 0.870 [0.867, 0.871] |
+| `clustered` | 100,000 | 0.990 [0.985, 0.992] / 0.993 [0.990, 0.998] | 0.966 [0.957, 0.969] / 0.965 [0.960, 0.969] |
+| `clustered` | 1,000,000 | 1.020 [1.014, 1.024] / 1.026 [1.023, 1.030] | 0.998 [0.996, 1.001] / 0.995 [0.993, 0.997] |
+
+*(measured: same host, commits and artifacts; stock Ubuntu 24.04 `libjudydebian1` 1.0.5-5.1build1; 15 paired rounds per run.)* Both targets read below the base in both runs and no cell above it in both; this wall-clock condition of WIN is met and does not replace the cycle condition that is not. The tables in this section that name `a26609bb` or `463b0c60` predate the change and are pending re-measurement ([#1759](https://github.com/orieg/expanse/issues/1759)).
+
+**The same cells in the libraries that ship.** The published table is a plain release build. Released x86-64 Linux libraries add 64-byte function alignment and `hot_layout.ld`, and the package also carries an `x86-64-v3` variant that glibc loads on this host. The pre-registration fixed four builds (plain P, an identical copy A for the noise, release R, v3 release V), two runs in opposite orders, the published outcome rule, and when a layout counts as faster or slower than P (intervals apart in both runs and the gap above A's noise). `expanse_dl` over stock, runs 1 / 2 (workload: `capi_bench_vs_libjudy`):
+
+| dist | pop | metric | P, plain | R, release | V, v3 release | R against P | V against P |
+|---|---:|---|---|---|---|---|---|
+| `sequential` | 100,000 | ins | 0.510 [0.505, 0.519] / 0.508 [0.502, 0.514] WIN | 0.503 [0.485, 0.514] / 0.499 [0.491, 0.508] WIN | 0.466 [0.459, 0.473] / 0.467 [0.460, 0.474] WIN | NONE | FASTER |
+| `sequential` | 100,000 | get | 1.215 [1.208, 1.219] / 1.233 [1.229, 1.238] LOSS | 1.132 [1.048, 1.154] / 1.171 [1.159, 1.219] LOSS | 1.249 [1.244, 1.253] / 1.240 [1.233, 1.246] LOSS | FASTER | NONE |
+| `sequential` | 1,000,000 | ins | 0.440 [0.437, 0.443] / 0.436 [0.435, 0.439] WIN | 0.445 [0.441, 0.450] / 0.429 [0.427, 0.432] WIN | 0.406 [0.404, 0.407] / 0.404 [0.403, 0.406] WIN | NONE | FASTER |
+| `sequential` | 1,000,000 | get | 0.985 [0.981, 0.989] / 0.982 [0.977, 0.985] WIN | 0.955 [0.952, 0.960] / 0.954 [0.951, 0.957] WIN | 0.980 [0.975, 0.985] / 0.983 [0.979, 0.986] WIN | FASTER | NONE |
+| `random` | 100,000 | ins | 0.927 [0.923, 0.931] / 0.924 [0.919, 0.928] WIN | 0.925 [0.922, 0.932] / 0.922 [0.918, 0.925] WIN | 0.879 [0.877, 0.881] / 0.883 [0.880, 0.885] WIN | NONE | FASTER |
+| `random` | 100,000 | get | 1.064 [1.060, 1.067] / 1.067 [1.065, 1.069] LOSS | 1.059 [1.056, 1.061] / 1.056 [1.046, 1.062] LOSS | 1.080 [1.076, 1.083] / 1.086 [1.083, 1.091] LOSS | NONE | SLOWER |
+| `random` | 1,000,000 | ins | 0.807 [0.802, 0.809] / 0.809 [0.807, 0.810] WIN | 0.815 [0.814, 0.816] / 0.815 [0.813, 0.817] WIN | 0.813 [0.808, 0.815] / 0.810 [0.806, 0.814] WIN | SLOWER | NONE |
+| `random` | 1,000,000 | get | 0.863 [0.859, 0.866] / 0.872 [0.869, 0.874] WIN | 0.877 [0.875, 0.880] / 0.871 [0.870, 0.873] WIN | 0.889 [0.886, 0.891] / 0.891 [0.886, 0.901] WIN | NONE | SLOWER |
+| `clustered` | 100,000 | ins | 0.885 [0.876, 0.893] / 0.814 [0.804, 0.824] WIN | 0.877 [0.863, 0.888] / 0.863 [0.855, 0.871] WIN | 0.805 [0.798, 0.811] / 0.807 [0.799, 0.815] WIN | NONE | NONE |
+| `clustered` | 100,000 | get | 0.990 [0.981, 0.995] / 0.997 [0.994, 0.999] WIN | 0.967 [0.964, 0.970] / 0.966 [0.959, 0.969] WIN | 1.012 [1.004, 1.015] / 1.018 [1.015, 1.022] LOSS | FASTER | SLOWER |
+| `clustered` | 1,000,000 | ins | 0.895 [0.892, 0.899] / 0.830 [0.828, 0.832] WIN | 0.907 [0.895, 0.919] / 0.878 [0.875, 0.881] WIN | 0.815 [0.813, 0.818] / 0.817 [0.815, 0.820] WIN | NONE | NONE |
+| `clustered` | 1,000,000 | get | 1.013 [1.012, 1.016] / 1.014 [1.012, 1.016] LOSS | 0.992 [0.982, 0.996] / 0.989 [0.986, 0.993] WIN | 1.002 [0.998, 1.007] / 1.012 [1.010, 1.013] BOUNDARY | FASTER | NONE |
+
+*(measured: Intel Core i9-12900F reference host, P-cores, `powersave` governor, `c3ec4534`, rustc 1.98.1, stock Ubuntu 24.04 `libjudydebian1` 1.0.5-5.1build1; [`results/vs_libjudy_remeasure_result.json`](../results/vs_libjudy_remeasure_result.json) from [`results/vs_libjudy_remeasure/`](../results/vs_libjudy_remeasure/), `scripts/release_layout_vs_libjudy.py`; BCa 95% over 15 paired rounds.)*
+
+**Which losses hold in the shipped builds.** P gives 9 wins and 3 losses, R 10 wins and 2 losses, V 8 wins, 3 losses and 1 boundary. Sequential and random 100,000-key lookup lose in all three. Clustered 1,000,000-key lookup wins in R, 0.992 [0.982, 0.996] and 0.989 [0.986, 0.993], and is a boundary in V; V loses clustered 100,000-key lookup. R is faster than P on four lookup cells and slower on random 1,000,000-key insert; V is faster on three inserts and slower on three lookups. Why is unmeasured. On the two clustered `ins` cells P's noise against its copy is 0.06, so no layout effect can be read there. The headline quotes P, as fixed before the run. The previous table (`463b0c60`, the engine of `a26609bb`: P 9 wins and 3 losses, R 8 wins, 3 losses and 1 boundary, V 8 wins and 4 losses; [`results/release_layout_vs_libjudy_result.json`](../results/release_layout_vs_libjudy_result.json)) is superseded.
+
+**Correction: the stock build moved the result.** At `cbbc762a` against the local build this table recorded eleven wins and one loss. Re-running that same commit against the Ubuntu package separates the library from the engine (workload: `capi_bench_vs_libjudy`):
+
+| dist | pop | metric | `cbbc762a`, local build, runs 1 / 2 | `cbbc762a`, Ubuntu package, runs 1 / 2 | `a26609bb`, Ubuntu package, runs 1 / 2 |
+|---|---:|---|---|---|---|
+| `sequential` | 100,000 | ins | 0.442 [0.439, 0.444] / 0.441 [0.435, 0.451] | 0.500 [0.495, 0.504] / 0.497 [0.491, 0.503] | 0.543 [0.533, 0.551] / 0.532 [0.523, 0.541] |
+| `sequential` | 100,000 | get | 1.102 [1.099, 1.107] / 1.098 [1.097, 1.100] | 1.279 [1.270, 1.293] / 1.258 [1.253, 1.261] | 1.225 [1.219, 1.234] / 1.214 [1.210, 1.221] |
+| `sequential` | 1,000,000 | ins | 0.379 [0.378, 0.380] / 0.379 [0.378, 0.380] | 0.431 [0.429, 0.433] / 0.436 [0.434, 0.437] | 0.440 [0.437, 0.448] / 0.430 [0.427, 0.436] |
+| `sequential` | 1,000,000 | get | 0.853 [0.850, 0.855] / 0.849 [0.845, 0.853] | 1.000 [0.997, 1.004] / 1.005 [1.000, 1.011] | 0.992 [0.988, 1.003] / 0.988 [0.983, 0.996] |
+| `random` | 100,000 | ins | 0.913 [0.896, 0.935] / 0.915 [0.899, 0.937] | 0.947 [0.929, 0.970] / 0.946 [0.929, 0.968] | 0.951 [0.933, 0.975] / 0.953 [0.934, 0.976] |
+| `random` | 100,000 | get | 0.978 [0.972, 0.983] / 0.983 [0.978, 0.991] | 1.103 [1.097, 1.108] / 1.103 [1.101, 1.106] | 1.115 [1.113, 1.117] / 1.113 [1.109, 1.117] |
+| `random` | 1,000,000 | ins | 0.786 [0.783, 0.788] / 0.785 [0.783, 0.787] | 0.816 [0.815, 0.817] / 0.817 [0.814, 0.819] | 0.832 [0.829, 0.841] / 0.830 [0.827, 0.834] |
+| `random` | 1,000,000 | get | 0.825 [0.821, 0.827] / 0.828 [0.825, 0.832] | 0.889 [0.878, 0.893] / 0.894 [0.892, 0.898] | 0.896 [0.892, 0.899] / 0.894 [0.883, 0.898] |
+| `clustered` | 100,000 | ins | 0.824 [0.821, 0.827] / 0.829 [0.824, 0.835] | 0.829 [0.820, 0.839] / 0.849 [0.840, 0.861] | 0.876 [0.872, 0.883] / 0.883 [0.875, 0.893] |
+| `clustered` | 100,000 | get | 0.893 [0.891, 0.895] / 0.891 [0.889, 0.894] | 1.007 [1.005, 1.010] / 1.010 [1.006, 1.013] | 1.006 [1.004, 1.008] / 1.004 [1.000, 1.006] |
+| `clustered` | 1,000,000 | ins | 0.794 [0.792, 0.796] / 0.796 [0.793, 0.797] | 0.817 [0.815, 0.820] / 0.884 [0.880, 0.890] | 0.905 [0.901, 0.910] / 0.904 [0.902, 0.907] |
+| `clustered` | 1,000,000 | get | 0.884 [0.881, 0.892] / 0.879 [0.876, 0.882] | 1.046 [1.039, 1.050] / 1.050 [1.045, 1.054] | 1.044 [1.039, 1.048] / 1.041 [1.038, 1.053] |
+
+*(measured: same host; `cbbc762a` local build [43689413621](https://github.com/orieg/expanse/actions/runs/43689413621) and [43689749825](https://github.com/orieg/expanse/actions/runs/43689749825), Ubuntu package [46220192466](https://github.com/orieg/expanse/actions/runs/46220192466) and [46220349674](https://github.com/orieg/expanse/actions/runs/46220349674); per-round data under [`results/stock_library/`](../results/stock_library/).)*
+
+At one engine commit, the library swap raises the ratio on 10 of the 12 cells, with disjoint intervals in every pairing of the runs; random and clustered 100k `ins` overlap. All six `get` cells are among the ten. The engine commit is a smaller effect. Fifteen runs against the one package, over eight commits from `cbbc762a` to `a26609bb`, are committed in [`results/stock_library/vs_libjudy_run_series.json`](../results/stock_library/vs_libjudy_run_series.json) (workload: `capi_bench_vs_libjudy`):
+
+- **Sequential `ins` has run states an interval within one run does not cover.** At `a26609bb` sequential 100k `ins` reads 0.543 [0.533, 0.551], 0.532 [0.523, 0.541] and 0.516 [0.509, 0.524] in three runs; at `864f8e00` it reads 0.611 [0.583, 0.636], 0.511 [0.506, 0.516] and 0.509 [0.502, 0.517]. The slow runs are slow in the `rlib` arm too and the stock arm does not move. The cause is unmeasured. Every state is a win; the table above carries the first two runs, the slower of the three. The foreign load was 0.03 core-equivalents in each of the three slow runs.
+- **The remaining differences are in the `.so` arm, repeat at one commit, and are not monotone across commits.** Random 100k `get` reads 1.103 at `cbbc762a` (both runs) and 1.113–1.115 at `a26609bb` (three runs); random 1M `ins` 0.816 and 0.817 against 0.830–0.832; clustered 1M `ins` 0.817 and 0.884 against 0.904–0.908; the `rlib` arm's nanoseconds stay within 1.8% across all fifteen runs on these cells. Callgrind counts the `.so`'s sequential, random and clustered `JudyLIns` within 0.02% of each other between the two commits (6,139,494 and 6,138,550 instructions for sequential; runs [43689888414](https://github.com/orieg/expanse/actions/runs/43689888414) and [46218913542](https://github.com/orieg/expanse/actions/runs/46218913542)), so the engine does not execute more work. Code placement in the `.so` would produce this shape; it is unmeasured.
+
+**Correction.** This paragraph previously said that the engine change between the two commits raises five cells, sequential 100k `ins` among them. The sequential cell does not reproduce as an engine effect; the others are the `.so` differences described above.
+
+**Bytes per key** are exact `JudyLMemUsed` accounting, identical in every round of both runs, so they carry no interval (§8.4), and identical against both stock builds. `expanse_dl` over stock: sequential 1.019× (100k) and 1.029× (1M), random 0.996× and 0.995×, clustered 0.973× and 0.925×. The B/key figures published before `cbbc762a` had no committed source (#1662); the random 1M figure among them, 16.70 B/key against 17.67, is superseded by 17.58 against 17.67.
+
+Linkage makes little difference: `expanse_rlib` (statically linked, LTO) and `expanse_dl` land within 0.019 of each other on every cell of run 1, the widest being sequential 1M `ins`, 0.420 against 0.440 (workload: `capi_bench_vs_libjudy`).
 
 #### Instructions retired, same surface (workload: `capi_vs_stock`)
 
@@ -93,77 +255,81 @@ Callgrind counts through the same C ABI, in millions of instructions, from `crat
 
 | Operation | Keys | libexpanse `.so` | libexpanse rlib | stock libjudy | `.so` / stock | rlib / stock |
 |---|---:|---:|---:|---:|---:|---:|
-| `JudyLIns`, sequential | 30,000 | **6.14** | 6.00 | 14.71 | **0.417×** | 0.408× |
-| `JudyLIns`, random | 30,000 | **17.11** | 16.67 | 18.98 | **0.901×** | 0.878× |
-| `JudyLIns`, clustered | 30,000 | **11.05** | 10.74 | 13.37 | **0.827×** | 0.804× |
-| `JudyLGet`, sequential | 30,000 | **4.20** | 4.35 | 6.69 | **0.628×** | 0.650× |
-| `JudyLGet`, random | 30,000 | **3.67** | 3.82 | 6.77 | **0.543×** | 0.565× |
-| `JudyLGet`, clustered | 30,000 | **3.48** | 3.63 | 5.86 | **0.594×** | 0.619× |
-| `JudyLGet`, random | 1,500,000 | **296.27** | 303.77 | 478.17 | **0.620×** | 0.635× |
-| `JudyLDel`, random | 30,000 | **14.31** | 13.98 | 23.97 | **0.597×** | 0.583× |
-| `JudyLDel`, clustered | 30,000 | **12.19** | 11.87 | 19.92 | **0.612×** | 0.596× |
-| `JudyL` churn (upsert, insert neighbour, delete it), random | 30,000 | **38.35** | 36.72 | 56.30 | **0.681×** | 0.652× |
-| `JudyLFirst`, random | 30,000 | **12.61** | 12.34 | 20.52 | **0.614×** | 0.601× |
-| `JudyLNext`, random | 30,000 | **12.43** | 12.16 | 13.19 | **0.942×** | 0.922× |
-| `JudyLLast`, random | 30,000 | **11.36** | 11.09 | 19.64 | **0.578×** | 0.565× |
-| `JudyLPrev`, random | 30,000 | **11.18** | 10.91 | 12.52 | **0.893×** | 0.871× |
-| `JudyLPrev`, sequential | 30,000 | 10.89 | 11.10 | **6.46** | 1.687×, **loss** | 1.719×, **loss** |
-| `JudyLPrev`, clustered | 30,000 | 8.46 | 8.63 | **5.41** | 1.564×, **loss** | 1.594×, **loss** |
-| `JudyLFirstEmpty`, clustered | 30,000 | **0.377** | 0.352 | 0.825 | **0.457×** | 0.427× |
-| `JudyLNextEmpty`, clustered | 30,000 | **0.378** | 0.353 | 0.728 | **0.520×** | 0.485× |
-| `JudyLLastEmpty`, clustered | 30,000 | **0.391** | 0.366 | 0.936 | **0.418×** | 0.391× |
-| `JudyLPrevEmpty`, clustered | 30,000 | **0.392** | 0.368 | 0.839 | **0.468×** | 0.439× |
-| `JudyLCount`, random | 30,000 | **108.44** | 108.53 | 265.86 | **0.408×** | 0.408× |
-| `JudyLByCount`, random | 30,000 | **136.89** | 136.80 | 247.83 | **0.552×** | 0.552× |
-| `JudyLFreeArray`, random | 30,000 | **0.857** | 0.854 | 2.48 | **0.345×** | 0.344× |
-| `JudyL` small-array lifetimes | 1,000 arrays × 1 | 7.78 | 7.62 | **0.780** | 9.975×, **loss** | 9.769×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 10 | 35.34 | 35.15 | **7.50** | 4.712×, **loss** | 4.687×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 20 | 43.61 | 43.33 | **14.86** | 2.934×, **loss** | 2.915×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 31 | 52.10 | 51.92 | **22.92** | 2.273×, **loss** | 2.265×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 32 | 101.87 | 100.68 | **46.19** | 2.205×, **loss** | 2.180×, **loss** |
-| `JudyL` small-array lifetimes | 1,000 arrays × 64 | 144.27 | 143.10 | **96.40** | 1.497×, **loss** | 1.484×, **loss** |
-| `Judy1Set`, random | 30,000 | **14.17** | 14.27 | 17.26 | **0.821×** | 0.827× |
-| `Judy1Set`, clustered | 30,000 | **6.79** | 6.87 | 11.90 | **0.571×** | 0.577× |
-| `Judy1Unset`, random | 30,000 | **14.10** | 14.00 | 20.58 | **0.685×** | 0.681× |
-| `Judy1Unset`, clustered | 30,000 | **8.53** | 8.35 | 16.40 | **0.520×** | 0.510× |
-| `Judy1Test`, random | 30,000 | **3.88** | 3.88 | 5.77 | **0.673×** | 0.673× |
-| `Judy1First`, random | 30,000 | **11.97** | 11.70 | 19.37 | **0.618×** | 0.604× |
-| `Judy1Next`, random | 30,000 | **11.76** | 11.49 | 12.84 | **0.915×** | 0.894× |
-| `Judy1Last`, random | 30,000 | **10.49** | 9.95 | 18.63 | **0.563×** | 0.534× |
-| `Judy1Prev`, random | 30,000 | **10.28** | 9.80 | 12.13 | **0.848×** | 0.808× |
-| `Judy1FirstEmpty`, clustered | 30,000 | **0.114** | 0.115 | 0.194 | **0.589×** | 0.594× |
-| `Judy1NextEmpty`, clustered | 30,000 | **0.117** | 0.117 | 0.121 | **0.961×** | 0.961× |
-| `Judy1LastEmpty`, clustered | 30,000 | **0.110** | 0.111 | 0.190 | **0.579×** | 0.584× |
-| `Judy1PrevEmpty`, clustered | 30,000 | **0.113** | 0.113 | 0.118 | **0.964×** | 0.961× |
-| `Judy1Count`, random | 30,000 | **116.43** | 116.52 | 283.73 | **0.410×** | 0.411× |
-| `Judy1ByCount`, random | 30,000 | **138.38** | 138.35 | 267.09 | **0.518×** | 0.518× |
-| `Judy1FreeArray`, random | 30,000 | **0.466** | 0.463 | 1.04 | **0.448×** | 0.445× |
-| `Judy1` breadth-first colouring | 10,000 vertices | **21.93** | 22.00 | 28.19 | **0.778×** | 0.780× |
-| `Judy1` breadth-first colouring | 100,000 vertices | **251.47** | 251.06 | 336.28 | **0.748×** | 0.747× |
-| `JudySLIns`, sequential | 30,000 | **26.58** | 25.11 | 33.84 | **0.786×** | 0.742× |
-| `JudySLIns`, random | 30,000 | **40.80** | 39.48 | 43.78 | **0.932×** | 0.902× |
-| `JudySLIns`, clustered | 30,000 | **30.04** | 28.34 | 41.25 | **0.728×** | 0.687× |
-| `JudySLGet`, sequential | 30,000 | **16.16** | 15.59 | 20.36 | **0.794×** | 0.765× |
-| `JudySLGet`, random | 30,000 | **14.57** | 14.14 | 16.63 | **0.876×** | 0.850× |
-| `JudySLGet`, clustered | 30,000 | **20.67** | 20.10 | 27.21 | **0.760×** | 0.739× |
-| `JudySLDel`, random | 30,000 | **39.51** | 38.45 | 57.76 | **0.684×** | 0.666× |
-| `JudySLFirst`, random | 30,000 | **26.32** | 26.13 | 50.71 | **0.519×** | 0.515× |
-| `JudySLNext`, random | 30,000 | **25.29** | 25.11 | 36.45 | **0.694×** | 0.689× |
-| `JudySLLast`, random | 30,000 | **26.75** | 25.99 | 50.30 | **0.532×** | 0.517× |
-| `JudySLPrev`, random | 30,000 | **25.72** | 24.97 | 36.05 | **0.714×** | 0.693× |
-| `JudySLFreeArray`, random | 30,000 | **8.85** | 8.84 | 23.55 | **0.376×** | 0.375× |
-| `JudyHSIns`, fixed 8-byte keys | 30,000 | **25.20** | 24.72 | 28.92 | **0.871×** | 0.855× |
-| `JudyHSGet`, fixed 8-byte keys | 30,000 | **12.98** | 13.16 | 25.40 | **0.511×** | 0.518× |
-| `JudyHSDel`, fixed 8-byte keys | 30,000 | **20.74** | 19.70 | 44.86 | **0.462×** | 0.439× |
-| `JudyHSIns`, route keys | 30,000 | **37.79** | 35.31 | 45.04 | **0.839×** | 0.784× |
-| `JudyHSGet`, route keys | 30,000 | **29.38** | 29.37 | 45.43 | **0.647×** | 0.647× |
-| `JudyHSDel`, route keys | 30,000 | **38.16** | 37.77 | 75.98 | **0.502×** | 0.497× |
+| `JudyLIns`, sequential | 30,000 | **6.14** | 6.00 | 12.99 | **0.473×** | 0.462× |
+| `JudyLIns`, random | 30,000 | **17.11** | 16.67 | 18.05 | **0.948×** | 0.924× |
+| `JudyLIns`, clustered | 30,000 | **11.05** | 10.74 | 12.16 | **0.909×** | 0.883× |
+| `JudyLGet`, sequential | 30,000 | **4.08** | 4.32 | 5.07 | **0.805×** | 0.852× |
+| `JudyLGet`, random | 30,000 | **3.55** | 3.79 | 5.09 | **0.698×** | 0.745× |
+| `JudyLGet`, clustered | 30,000 | **3.36** | 3.60 | 4.24 | **0.793×** | 0.850× |
+| `JudyLGet`, random | 1,500,000 | **290.27** | 302.27 | 403.15 | **0.720×** | 0.750× |
+| `JudyLDel`, random | 30,000 | **14.31** | 13.98 | 22.82 | **0.627×** | 0.612× |
+| `JudyLDel`, clustered | 30,000 | **12.19** | 11.87 | 18.97 | **0.643×** | 0.626× |
+| `JudyL` churn (upsert, insert neighbour, delete it), random | 30,000 | **38.35** | 36.72 | 51.65 | **0.742×** | 0.711× |
+| `JudyLFirst`, random | 30,000 | **12.61** | 12.34 | 17.82 | **0.707×** | 0.692× |
+| `JudyLNext`, random | 30,000 | 12.43 | 12.16 | **12.13** | 1.024×, **loss** | 1.002×, **loss** |
+| `JudyLLast`, random | 30,000 | **11.36** | 11.09 | 17.31 | **0.656×** | 0.640× |
+| `JudyLPrev`, random | 30,000 | **11.18** | 10.91 | 11.84 | **0.944×** | 0.921× |
+| `JudyLPrev`, sequential | 30,000 | 10.89 | 11.10 | **5.71** | 1.909×, **loss** | 1.945×, **loss** |
+| `JudyLPrev`, clustered | 30,000 | 8.46 | 8.63 | **4.71** | 1.794×, **loss** | 1.830×, **loss** |
+| `JudyLFirstEmpty`, clustered | 30,000 | **0.377** | 0.352 | 0.744 | **0.507×** | 0.473× |
+| `JudyLNextEmpty`, clustered | 30,000 | **0.378** | 0.353 | 0.672 | **0.564×** | 0.526× |
+| `JudyLLastEmpty`, clustered | 30,000 | **0.391** | 0.366 | 0.910 | **0.429×** | 0.402× |
+| `JudyLPrevEmpty`, clustered | 30,000 | **0.392** | 0.368 | 0.838 | **0.468×** | 0.439× |
+| `JudyLCount`, random | 30,000 | **108.44** | 108.53 | 252.72 | **0.429×** | 0.429× |
+| `JudyLByCount`, random | 30,000 | **136.89** | 136.80 | 244.49 | **0.560×** | 0.560× |
+| `JudyLFreeArray`, random | 30,000 | **0.857** | 0.854 | 2.46 | **0.348×** | 0.347× |
+| `JudyL` small-array lifetimes | 1,000 arrays × 1 | 7.78 | 7.62 | **0.817** | 9.523×, **loss** | 9.326×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 10 | 35.34 | 35.13 | **7.72** | 4.576×, **loss** | 4.549×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 20 | 43.61 | 43.29 | **15.33** | 2.844×, **loss** | 2.823×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 31 | 52.10 | 51.86 | **23.68** | 2.200×, **loss** | 2.190×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 32 | 101.62 | 100.62 | **42.18** | 2.409×, **loss** | 2.385×, **loss** |
+| `JudyL` small-array lifetimes | 1,000 arrays × 64 | 143.77 | 142.97 | **86.10** | 1.670×, **loss** | 1.661×, **loss** |
+| `Judy1Set`, random | 30,000 | **14.17** | 14.27 | 15.97 | **0.887×** | 0.893× |
+| `Judy1Set`, clustered | 30,000 | **6.79** | 6.87 | 10.54 | **0.645×** | 0.652× |
+| `Judy1Unset`, random | 30,000 | **14.02** | 13.92 | 19.37 | **0.724×** | 0.718× |
+| `Judy1Unset`, clustered | 30,000 | **8.53** | 8.35 | 15.21 | **0.561×** | 0.549× |
+| `Judy1Test`, random | 30,000 | **3.88** | 3.88 | 3.97 | **0.978×** | 0.978× |
+| `Judy1First`, random | 30,000 | **11.97** | 11.70 | 16.46 | **0.727×** | 0.711× |
+| `Judy1Next`, random | 30,000 | 11.76 | 11.49 | **11.71** | 1.004×, **loss** | 0.981× |
+| `Judy1Last`, random | 30,000 | **10.49** | 9.95 | 16.14 | **0.650×** | 0.616× |
+| `Judy1Prev`, random | 30,000 | **10.28** | 9.80 | 11.41 | **0.901×** | 0.859× |
+| `Judy1FirstEmpty`, clustered | 30,000 | **0.114** | 0.115 | 0.163 | **0.701×** | 0.707× |
+| `Judy1NextEmpty`, clustered | 30,000 | **0.117** | 0.117 | 0.118 | **0.987×** | 0.987× |
+| `Judy1LastEmpty`, clustered | 30,000 | **0.110** | 0.111 | 0.161 | **0.683×** | 0.690× |
+| `Judy1PrevEmpty`, clustered | 30,000 | **0.113** | 0.113 | 0.116 | **0.975×** | 0.972× |
+| `Judy1Count`, random | 30,000 | **116.43** | 116.52 | 270.23 | **0.431×** | 0.431× |
+| `Judy1ByCount`, random | 30,000 | **138.38** | 138.35 | 264.63 | **0.523×** | 0.523× |
+| `Judy1FreeArray`, random | 30,000 | **0.466** | 0.463 | 1.03 | **0.451×** | 0.447× |
+| `Judy1` breadth-first colouring | 10,000 vertices | 21.93 | 22.00 | **20.71** | 1.059×, **loss** | 1.062×, **loss** |
+| `Judy1` breadth-first colouring | 100,000 vertices | **251.47** | 251.06 | 260.19 | **0.966×** | 0.965× |
+| `JudySLIns`, sequential | 30,000 | **26.58** | 25.11 | 32.37 | **0.821×** | 0.776× |
+| `JudySLIns`, random | 30,000 | **40.80** | 39.48 | 40.96 | **0.996×** | 0.964× |
+| `JudySLIns`, clustered | 30,000 | **30.04** | 28.34 | 38.05 | **0.789×** | 0.745× |
+| `JudySLGet`, sequential | 30,000 | **16.16** | 15.59 | 18.88 | **0.856×** | 0.825× |
+| `JudySLGet`, random | 30,000 | **14.57** | 14.14 | 15.05 | **0.968×** | 0.940× |
+| `JudySLGet`, clustered | 30,000 | **20.67** | 20.10 | 23.64 | **0.875×** | 0.850× |
+| `JudySLDel`, random | 30,000 | **39.51** | 38.45 | 56.26 | **0.702×** | 0.683× |
+| `JudySLFirst`, random | 30,000 | **26.32** | 26.13 | 47.14 | **0.558×** | 0.554× |
+| `JudySLNext`, random | 30,000 | **25.29** | 25.11 | 34.43 | **0.734×** | 0.729× |
+| `JudySLLast`, random | 30,000 | **26.75** | 25.99 | 46.99 | **0.569×** | 0.553× |
+| `JudySLPrev`, random | 30,000 | **25.72** | 24.97 | 34.29 | **0.750×** | 0.728× |
+| `JudySLFreeArray`, random | 30,000 | **8.85** | 8.84 | 22.61 | **0.392×** | 0.391× |
+| `JudyHSIns`, fixed 8-byte keys | 30,000 | **25.20** | 24.72 | 26.64 | **0.946×** | 0.928× |
+| `JudyHSGet`, fixed 8-byte keys | 30,000 | **12.68** | 12.98 | 23.30 | **0.544×** | 0.557× |
+| `JudyHSDel`, fixed 8-byte keys | 30,000 | **20.74** | 19.70 | 43.75 | **0.474×** | 0.450× |
+| `JudyHSIns`, route keys | 30,000 | **37.79** | 35.31 | 42.98 | **0.879×** | 0.822× |
+| `JudyHSGet`, route keys | 30,000 | **29.38** | 29.37 | 42.99 | **0.683×** | 0.683× |
+| `JudyHSDel`, route keys | 30,000 | **38.16** | 37.77 | 72.89 | **0.524×** | 0.518× |
 
-*(measured: Intel Core i9-12900F reference host, `31d493da`, [run 46172054502](https://github.com/orieg/expanse/actions/runs/46172054502); [`results/baseline_vs_stock.json`](../results/baseline_vs_stock.json), 195 arms, 65 operations.)*
+*(measured: Intel Core i9-12900F reference host, `f21bdd94`, stock Ubuntu 24.04 `libjudydebian1` 1.0.5-5.1build1, [run 46765608957](https://github.com/orieg/expanse/actions/runs/46765608957); [`results/baseline_vs_stock.json`](../results/baseline_vs_stock.json), 195 arms, 65 operations.)*
 
-Eight operations retire more instructions than stock through the `.so`, and every other operation retires fewer: the six `JudyL` small-array lifetimes, 1.497× to 9.975× (the many-small-arrays shape of [#1742](https://github.com/orieg/expanse/issues/1742)), and `JudyLPrev` on sequential and clustered keys, 1.687× and 1.564×. The two `JudyLPrev` operations are new arms ([#1797](https://github.com/orieg/expanse/pull/1797)) and were not in the 189-arm table; random keys remain a win at 0.893×.
+Eleven operations retire more instructions than stock through the `.so`, and the other 54 retire fewer: the six `JudyL` small-array lifetimes, 1.670× to 9.523× (the many-small-arrays shape of [#1742](https://github.com/orieg/expanse/issues/1742)), `JudyLPrev` on sequential and clustered keys, 1.909× and 1.794×, `JudyLNext` random, 1.024×, `Judy1Next` random, 1.004×, and the 10,000-vertex `Judy1` colouring, 1.059×.
 
-**The ratios depend on the stock build.** The stock column is the library `dlopen` resolves on the reference host. CI links Ubuntu's `libjudy-dev`, and there 64 of the 65 stock counts differ from this table by more than 0.5%; the cause is not established. Against CI's stock library, libexpanse's `.so` retires more instructions than stock on 11 operations rather than eight: the eight above, with `JudyLPrev` at 1.909× sequential and 1.794× clustered, plus three operations this table shows as wins, `JudyLNext` random (1.019×), `Judy1Next` random (1.002×) and the 10,000-vertex `Judy1` colouring (1.054×) (workload: `capi_vs_stock`) *(measured: CI x86-64 Callgrind, `7bb6dc0d`, the head merged as `31d493da`, [run 46127774097](https://github.com/orieg/expanse/actions/runs/46127774097))*.
+**The ratios depend on the stock build.** With one harness binary and one libc, exchanging only the stock `.so` (Ubuntu 24.04's package against 22.04's) moves every one of the 65 stock counts, median 7.8% and up to 38.8%; the 24.04 package reproduces CI's 65 counts within 0.02%, 43 of them exactly (local x86-64 containers, [`results/stock_library/vs_stock_library_swap.json`](../results/stock_library/vs_stock_library_swap.json); workload: `capi_vs_stock`). On the reference host the pinned package agrees with CI within 0.5% on 51 of 65 arms, worst 6.5%; what separates the remaining 14 is not established. CI's job counts the same eleven losses.
+
+**Correction.** At `a26609bb` ([run 46218913542](https://github.com/orieg/expanse/actions/runs/46218913542)) this table predated the frame-free `JudyLGet` entry (`13d37ca8`). Between the two runs every stock count is identical and 27 libexpanse counts moved: `JudyLGet` through the `.so` −3.45% clustered, −3.27% random, −2.86% sequential and −2.03% at 1,500,000 keys (rlib −0.49% to −0.83%), `JudyHSGet` on fixed 8-byte keys `.so` −2.31% and rlib −1.37%, small-array lifetimes −0.06% to −0.35%, and ten insert counts up by at most 0.013%. No operation changed between win and loss. [Run 46764662439](https://github.com/orieg/expanse/actions/runs/46764662439) at the same commit was voided by the host guard and is not used; its 195 counts are identical. The `a26609bb` counts are superseded, not adjusted.
+
+**Correction.** At `31d493da` ([run 46172054502](https://github.com/orieg/expanse/actions/runs/46172054502), [`results/stock_library/vs_stock_31d493da_local.json`](../results/stock_library/vs_stock_31d493da_local.json)) this table divided by a local GCC 11.4 build of stock 1.0.5 and recorded eight losses. Between that run and this one all 65 stock counts changed, the worst by 45.4%, because the host's stock library was replaced, and two libexpanse counts moved, `Judy1Unset` random, −0.619% (`.so`) and −0.623% (rlib). `JudyLNext` random, `Judy1Next` random and the 10,000-vertex colouring were wins at 0.942×, 0.915× and 0.778× against the local build and are losses against the package. The `31d493da` ratios are superseded, not adjusted.
 
 **Correction.** At `7c7914ca` ([run 45880115469](https://github.com/orieg/expanse/actions/runs/45880115469)) this table held 189 arms. Between that run and `31d493da` every stock count is identical, and 54 libexpanse counts moved, 47 down and 7 up; the largest rise is `JudyLCount` random rlib, +0.223%. The largest falls are `Judy1Unset` (`.so` −4.72% clustered and −4.75% random, rlib −7.15% and −6.19%), `JudyLPrev` random `.so` −1.73%, `JudyLLast` random `.so` −1.70%, the `Judy1` breadth-first colouring (−1.17% to −1.62%) and `Judy1Count` random (`.so` −1.06%). No operation changed between win and loss. The `7c7914ca` counts are superseded, not adjusted.
 
@@ -1031,6 +1197,43 @@ Bench targets deliberately **not** reachable from a slash command:
       shuffles deliberately so neither engine sees a favourable monotonic
       build. The declarations say so per harness; do not generalise one
       suite's regime to another.
+20. **A lookup change is judged by cycles in the layout that ships.** Applies to
+    a change to lookup code whose pre-registration is committed after this rule;
+    a frozen one keeps its own gate. Instruction counts have failed as the
+    verdict here in both directions: in
+    [`judyl_get_x86_host_result.json`](../results/judyl_get_x86_host_result.json)
+    all 15 cells retire fewer instructions, five take fewer cycles in every
+    pair and four take more, up to 24% (workload: `capi_bench_vs_libjudy`).
+    1. The CI gate is unchanged. On an arm the change does not target, a rise
+       above +0.1% is explained in the PR. A rise confined to the benchmark's
+       own loop, with every engine function's disassembly unchanged, is
+       disclosed and does not fail the change.
+    2. Before any code, the pre-registration names the target cells, the
+       mechanism and its hardware counter, and the arms that may rise, by at
+       most two instructions per primitive call each. AArch64 and wasm arms
+       are held to +0.1%. The approved rises on one arm, summed over the changes
+       merged under this rule, stay within +1% of that arm's count when the
+       first of them was measured.
+    3. Both sides are built with the x86-64 Linux release flags (64-byte
+       function alignment and `hot_layout.ld`), in three layouts: the release
+       one and two pre-named shifts of it by multiples of 64 bytes. Identical
+       code is compared with itself across those layouts in the same session;
+       the widest difference on a cell is its noise band. **Win:** on every
+       target cell the BCa 95% upper bound of the cycle change lies below
+       −max(2%, band) in every layout, and two `vs_libjudy` runs agree.
+       **Harm:** on any pre-named cell the lower bound lies above
+       +max(1%, band) in every layout. A wide band raises the bar for both; it
+       never removes a cell from the harm check.
+    4. A claim of speed needs the win, even when instructions fall. A change
+       that uses no allowance of item 2, lowers the count and shows no harm may
+       merge without a speed claim.
+    5. One owner-approved host session, at most three candidates against one
+       base, no retries. A microbenchmark win counts only on a cell published as
+       a loss. A verdict holds for the architecture it was measured on.
+
+    The 1%, 2% and two-instruction figures are choices, not measurements; they
+    are fixed before a candidate is timed, and a change after data relabels the
+    result INTERMEDIATE.
 
 ## Bench matrix
 
@@ -1250,7 +1453,7 @@ Every published performance claim in the documentation has been traced verbatim 
 | Published Claim / Verbatim Document Citation | Originating File | Status / Verification Finding | Action Required |
 |---|---|---|---|
 | **docs/DATABASE.md (L184, L502)**: `"• Latency: ~4.2–9.8 ns"` and `"~4.2–9.8 ns (clustered/sequential) / up to 38.6 ns (1M uniform-random DRAM)"` | `compare.rs` / `bench_lookup_compare.rs` | ✅ **RESOLVED in #470 — was COMPROMISED**: 4096-probe working set in `compare.rs` fit in L1/L2 cache; `bench_lookup_compare.rs` used XOR misses; `bench_cold_dram_lookup` used XOR misses. | Update citation to reflect measured `bench_vs_libjudy.rs` / `vs_stock.rs` numbers (5.39–9.96 ns baseline, ~4.2–7.5 ns on `x86-64-v3`). |
-| **README.md (L37) & docs/BENCHMARKING.md**: JudyL random 1M `get` at `"1.031x, BCa 95% CI [1.024, 1.038]"` | `bench_vs_libjudy.rs` (`results/baseline_vs_libjudy.json`) | ⚠️ **SUPERSEDED**: measured at `4c4e852a`; the re-run at `cbbc762a` measures 0.825× [0.821, 0.827] and 0.828× [0.825, 0.832], a win ([§ Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy)). | README and this file carry the `cbbc762a` figures. |
+| **README.md (L37) & docs/BENCHMARKING.md**: JudyL random 1M `get` at `"1.031x, BCa 95% CI [1.024, 1.038]"` | `bench_vs_libjudy.rs` (`results/baseline_vs_libjudy.json`) | ⚠️ **SUPERSEDED**: measured at `4c4e852a`; the re-run at `c3ec4534` against Ubuntu 24.04's stock package measures 0.863× [0.859, 0.866] and 0.872× [0.869, 0.874], a win ([§ Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy)). | README and this file carry the `c3ec4534` figures. |
 | **docs/BENCHMARKING.md (L1089–L1100)**: `"5.39 ns / 185.4 Mops (clustered), 9.96 ns / 100.4 Mops (random), 5.34 ns / 187.3 Mops (sequential)"` (workload: `capi_vs_stock`) | `vs_stock.rs` / `bench_vs_libjudy.rs` | ✅ **VERIFIED**: Reference host quiet baseline. Teardown excluded from timed loop. | None — exact quiet-host baseline. |
 | **docs/BENCHMARKING.md**: 22 Callgrind Instruction Arms | `crates/expanse/benches/instructions.rs` | ✅ **VERIFIED**: Deterministic instruction counts; iai Callgrind runner. | None — exact instruction baseline. |
 | **docs/DATABASE.md (L516–L526)**: YCSB Workloads A–F Throughput Table | `crates/expanse/benches/ycsb.rs` | ✅ **RESOLVED in #1005 — was IMPACTED**: Re-measured on the reference host across 8 paired rounds, 100k/1M/10M populations, both insertion orders and two key shapes with BCa 95% intervals (see "Standardized YCSB Workload Suite", §2). | None — re-measurement completed in #1005. |
@@ -3014,21 +3217,21 @@ out of a throwaway probe is tracked in issue #1.
 
 A wall-clock table of `bench_vs_libjudy` ratios taken on a 2-core GitHub `ubuntu-latest` runner stood here. It is withdrawn: it named no commit, carried no intervals and had no committed artifact, and it labelled wall-clock ratios as an instruction baseline. The wall-clock reference is the quiet-host table below; the instruction reference is the `capi_vs_stock` Callgrind suite (`crates/expanse-capi/benches/vs_stock.rs`, artifact [`results/baseline_vs_stock.json`](../results/baseline_vs_stock.json)).
 
-### libexpanse vs stock libjudy, JudyL surface — dedicated quiet host *(measured: Intel Core i9-12900F reference host, 24 threads, 30 MiB L3, Linux 6.8.0, `cbbc762a` — the engine of `main` at `aacc1add`; run 1 [43689413621](https://github.com/orieg/expanse/actions/runs/43689413621), run 2 [43689749825](https://github.com/orieg/expanse/actions/runs/43689749825); harness `crates/expanse-capi/examples/bench_vs_libjudy.rs`, 15 paired rounds per run with arms interleaved per round, one load window per cell; stock `libJudy.so.1` `dlopen`'d; workload: `capi_bench_vs_libjudy`)*
+### libexpanse vs stock libjudy, JudyL surface — dedicated quiet host *(measured: Intel Core i9-12900F reference host, 24 threads, 30 MiB L3, Linux 6.8.0, `powersave` governor, `c3ec4534`; harness `crates/expanse-capi/examples/bench_vs_libjudy.rs`, 15 paired rounds per run with arms interleaved per round, one load window per cell; stock Ubuntu 24.04 `libjudydebian1` 1.0.5-5.1build1 `dlopen`'d; workload: `capi_bench_vs_libjudy`)*
 
 Wall-clock ns per operation, 1,000,000-key populations, `expanse_dl` (the like-for-like `dlopen`'d arm) over stock, run 1; `< 1.00` = libexpanse faster / smaller:
 
 | dist | insert ours / stock (ratio [BCa 95% CI]) | get ours / stock (ratio [BCa 95% CI]) | B/key ours / stock (ratio) |
 |---|---|---|---|
-| **sequential 1M** | **8.5 / 22.4 ns (0.379× [0.378, 0.380])** | **11.9 / 14.0 ns (0.853× [0.850, 0.855])** | 8.56 / 8.32 (1.03×) |
-| **random 1M** | **55.2 / 70.2 ns (0.786× [0.783, 0.788])** | **32.4 / 39.3 ns (0.825× [0.821, 0.827])** | **17.58 / 17.67 (0.99×)** |
-| **clustered 1M** | **17.1 / 21.6 ns (0.794× [0.792, 0.796])** | **12.7 / 14.4 ns (0.884× [0.881, 0.892])** | **8.61 / 9.32 (0.92×)** |
+| **sequential 1M** | **8.6 / 19.6 ns (0.440× [0.437, 0.443])** | **11.9 / 12.1 ns (0.985× [0.981, 0.989])** | 8.56 / 8.32 (1.03×) |
+| **random 1M** | **55.4 / 68.6 ns (0.807× [0.802, 0.809])** | **32.5 / 37.7 ns (0.863× [0.859, 0.866])** | **17.58 / 17.67 (0.99×)** |
+| **clustered 1M** | **17.4 / 19.4 ns (0.895× [0.892, 0.899])** | 12.4 / 12.3 ns (1.013× [1.012, 1.016]) | **8.61 / 9.32 (0.92×)** |
 
-Every ratio and interval is the `expanse_dl_over_stock` series of [`results/baseline_vs_libjudy.json`](../results/baseline_vs_libjudy.json); run 2 ([`results/baseline_vs_libjudy_run2.json`](../results/baseline_vs_libjudy_run2.json)) reproduces each 1M ratio within 0.005, with the intervals in [Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy). B/key is the artifacts' `memory` list — exact `JudyLMemUsed` accounting, the same count in every round of both runs, so it carries no interval. The ns columns are per-arm means over the 15 rounds, from the runs' step logs (the artifacts hold ratios and byte counts, not nanoseconds); their quotient need not equal the paired ratio, which is the figure to cite.
+Every ratio and interval is the `expanse_dl_over_stock` series of [`results/baseline_vs_libjudy.json`](../results/baseline_vs_libjudy.json); run 2 ([`results/baseline_vs_libjudy_run2.json`](../results/baseline_vs_libjudy_run2.json)) reproduces each 1M ratio within 0.010 except clustered insert, 0.830× [0.828, 0.832], with the intervals in [Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy). B/key is the artifacts' `memory` list — exact `JudyLMemUsed` accounting, the same count in every round of both runs, so it carries no interval. The ns columns are per-arm means over the 15 rounds, from [`run1-P.txt`](../results/vs_libjudy_remeasure/run1-P.txt) (the JSON artifacts hold ratios and byte counts, not nanoseconds); their quotient need not equal the paired ratio, which is the figure to cite.
 
-Honest reading: libexpanse wins insert and lookup on all three distributions at 1M, in both runs. The one loss on this surface is at 100k: sequential `get`, 1.102× [1.099, 1.107] and 1.098× [1.097, 1.100]. What sets either the wins or that loss is **unmeasured**: no counter run covers these arms. On the `x86-64-v1` CI runner above, without the SIMD leaf/branch kernels, the same operations were slower than stock; that comparison has not been re-run since, so it is not evidence about this engine. The 100k-population rows are in [Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy).
+Honest reading: at 1M, libexpanse wins insert on all three distributions, random lookup and, by under 3%, sequential lookup, in both runs; clustered lookup is a loss of 1.3% to 1.4%. At 100k, sequential and random `get` are losses in both runs and clustered `get` is a win inside the noise. Counters for the earlier engine are in [Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy); none cover this commit. The superseded figures at `cbbc762a`, which divided by a local build of stock and read as wins on every 1M cell, and the swap that separates library from engine, are in [Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy). On the `x86-64-v1` CI runner above, without the SIMD leaf/branch kernels, the same operations were slower than stock; that comparison has not been re-run since, so it is not evidence about this engine. The 100k-population rows are in [Measured: libexpanse vs stock libjudy](#measured-libexpanse-vs-stock-libjudy).
 
-**Correction (#1662).** This table previously carried commit `4c4e852a` (run 33151981386): sequential 1M insert 0.545× and get 0.872×, random 1M insert 0.804× and get **1.031× [1.024, 1.038], a loss**, clustered 1M insert 0.933× and get 0.904×, and B/key 16.70 / 17.67 on random 1M. Those figures are superseded by the table above: the engine changed on the measured paths between the two commits, which invalidates a published number until it is re-measured (AGENTS.md §8.7). The random 1M lookup loss does not reproduce at `cbbc762a`. The B/key cells had no committed source; they now resolve to the artifact. Before that, the sequential and random rows carried figures from commit `43b46f38` (5-round medians, no intervals) that the repaired harness did not reproduce — sequential lookup was published at 0.68× against 0.872× [0.869, 0.877] at `4c4e852a`. Those are superseded and registered in `.github/superseded-figures.json`.
+**Correction (#1662).** This table previously carried commit `4c4e852a` (run 33151981386): sequential 1M insert 0.545× and get 0.872×, random 1M insert 0.804× and get **1.031× [1.024, 1.038], a loss**, clustered 1M insert 0.933× and get 0.904×, and B/key 16.70 / 17.67 on random 1M. Those figures were superseded at `cbbc762a`: the engine changed on the measured paths between the two commits, which invalidates a published number until it is re-measured (AGENTS.md §8.7). The random 1M lookup loss does not reproduce at `cbbc762a`. The B/key cells had no committed source; they now resolve to the artifact. Before that, the sequential and random rows carried figures from commit `43b46f38` (5-round medians, no intervals) that the repaired harness did not reproduce — sequential lookup was published at 0.68× against 0.872× [0.869, 0.877] at `4c4e852a`. Those are superseded and registered in `.github/superseded-figures.json`.
 
 ## Microarchitecture Scaling: x86-64-v1 vs v2 vs v3 vs v4
 

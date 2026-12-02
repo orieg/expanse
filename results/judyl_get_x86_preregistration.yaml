@@ -1,0 +1,52 @@
+# #1759: form B of results/judyl_get_placement_preregistration.yaml on x86-64
+# only (AGENTS.md section 8.8, commit 2). A new study; the two earlier verdicts
+# stand. Written and committed before the code below is compiled or counted;
+# never reconciled in place (8.7). A bound changed after data is seen relabels
+# the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_vs_stock
+
+prior_data_seen_before_this_file:
+  - >-
+    Form B's x86-64 counts in a local container: .so JudyLGet sequential -1.43%,
+    random -2.75%, clustered -0.51%, no arm of the 26 counted above +0.1%. So K1
+    on those arms is not a blind test here; CI's full x86-64 arm list is.
+  - "Form B's AArch64 counts: judyl_get +1.5% to +2.2% (CI, PR 1829)."
+  - "The select alone: x86-64 random +0.82%, AArch64 flat or lower (PR 1826)."
+
+change: >-
+  In get::locate_slot_impl's BranchU and BranchL3 arms, form B when
+  target_arch = "x86_64" and main's code otherwise, chosen by a compile-time
+  condition. The validator gains the null-edge check on every target.
+why_per_target: >-
+  The two arms are maintained in both forms, a cost this study accepts only if
+  the host stage shows a wall-clock gain on x86-64.
+
+gate:
+  K1: >-
+    instruction-counts, callgrind-smoke and the AArch64 job: no arm of any harness
+    above +0.1%. No allow-regression line, no exemption.
+  K2: the wasm-fuel gate passes.
+  K3: no .so JudyLGet arm of vs_stock rises (<= 0.0%) against main on x86-64.
+  K4: >-
+    locate_slot's AArch64 code is the same instructions as main's (compiled
+    assembly compared after label renumbering).
+  K5: >-
+    No nop lies on the fall-through path into a block of locate_slot_popcnt in
+    the x86-64 library.
+  verdict: all hold -> K-PASS, and the host stage may be asked for. Any fails -> FAIL.
+tries: one.
+
+host_stage: >-
+  As in results/judyl_get_l3_select_preregistration.yaml (counters H1 and H2,
+  harm H3, wall_clock H4, merge_rule), unchanged, with this head. It needs the
+  owner's approval for host use and is not run on K-PASS alone.
+
+predictions:
+  P1: K1 to K5 hold.
+  P2: H1 holds.
+  P3: >-
+    H2 is uncertain: the computed slot makes the child's address wait for the
+    compares, where a predicted branch did not.
+  P4: if it merges, the sequential 100k loss shrinks and stays a loss.

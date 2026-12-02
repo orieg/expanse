@@ -1839,6 +1839,13 @@ def callgrind_artifact(
             "run_id": run_id,
             "generated_by": "scripts/perf_report.py --emit-json",
             "source": "iai-callgrind stdout, parsed by perf_report.parse_full",
+            # Which stock build a vs_stock ratio divides by; set by the
+            # bare-metal workflow from scripts/stock_libjudy.py.
+            **(
+                {"stock_libjudy": os.environ["EXPANSE_STOCK_LIBJUDY"]}
+                if suite == "vs_stock" and os.environ.get("EXPANSE_STOCK_LIBJUDY")
+                else {}
+            ),
         },
         "statistics": {
             "estimator": "exact counts retired under Valgrind/Callgrind",

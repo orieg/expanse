@@ -1,0 +1,208 @@
+{
+ "issue": 1759,
+ "preregistration": "results/judyl_get_l3_select_preregistration.yaml",
+ "verdict": "FAIL (K1)",
+ "base": "cd4712ca5 (crates/ identical to a3c75df88)",
+ "form1_head": "363529778679567db4e8c36995a0f470de12fa93",
+ "form1": "slot = (d0!=d) + ((d0!=d)&(d1!=d)), one compare on digits[slot], no presence filter",
+ "form2": "form1 with slot = (d0!=d); slot += (digits[slot]!=d)",
+ "ci_run": "https://github.com/orieg/expanse/actions/runs/46293678179 (form1; instruction-counts, AArch64 and wasm-fuel jobs pass their automated gates)",
+ "ci_form1_moves_over_0.1pct": {
+  "instructions::blobmap_get/random": 0.468,
+  "instructions::blobmap_compact/random": 0.258,
+  "instructions::sync_blobmap_compact/random": 0.258,
+  "instructions::map_get_slot_ptr/sm_10k": -3.048,
+  "instructions::map_get_slot_ptr/sm_1m": -2.791
+ },
+ "ci_aarch64_smoke_form1": {
+  "judyl_get/sequential": 0.0,
+  "judyl_get/random": 0.0,
+  "judyl_get/clustered": -0.238
+ },
+ "local": "Callgrind, x86-64 container, CI's bench profile; form1's .so JudyLGet counts equal CI's (4110109, 3704651, 3433549)",
+ "cause_of_random": "form1: one executed alignment nop ahead of the BranchU loop in locate_slot_popcnt, per lookup, read from the disassembly of both libraries; form2's random arms move by the same 30,000 instructions over 30,000 lookups, its disassembly was not read",
+ "arms": {
+  "vs_stock::judyl_get_expanse/sequential": {
+   "base": 4350106,
+   "form1": 4260106,
+   "form2": 4200106,
+   "form1_pct": -2.069,
+   "form2_pct": -3.448
+  },
+  "vs_stock::judyl_get_expanse_dl/sequential": {
+   "base": 4200109,
+   "form1": 4110109,
+   "form2": 4050109,
+   "form1_pct": -2.143,
+   "form2_pct": -3.571
+  },
+  "vs_stock::judyl_insert_expanse/sequential": {
+   "base": 6007399,
+   "form1": 6007396,
+   "form2": 6007394,
+   "form1_pct": -0.0,
+   "form2_pct": -0.0
+  },
+  "vs_stock::judyl_insert_expanse_dl/sequential": {
+   "base": 6121643,
+   "form1": 6121640,
+   "form2": 6121638,
+   "form1_pct": -0.0,
+   "form2_pct": -0.0
+  },
+  "vs_stock::judyl_churn_expanse/sequential": {
+   "base": 36744323,
+   "form1": 36744323,
+   "form2": 36744323,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "vs_stock::judyl_churn_expanse_dl/sequential": {
+   "base": 37693534,
+   "form1": 37693534,
+   "form2": 37693534,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "vs_stock::judyl_get_expanse/random": {
+   "base": 3824648,
+   "form1": 3854648,
+   "form2": 3854648,
+   "form1_pct": 0.784,
+   "form2_pct": 0.784
+  },
+  "vs_stock::judyl_get_expanse_dl/random": {
+   "base": 3674651,
+   "form1": 3704651,
+   "form2": 3704651,
+   "form1_pct": 0.816,
+   "form2_pct": 0.816
+  },
+  "vs_stock::judyl_insert_expanse/random": {
+   "base": 16826055,
+   "form1": 16826055,
+   "form2": 16826055,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "vs_stock::judyl_insert_expanse_dl/random": {
+   "base": 16825141,
+   "form1": 16825141,
+   "form2": 16825141,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "vs_stock::judyl_get_expanse/clustered": {
+   "base": 3631162,
+   "form1": 3583546,
+   "form2": 3566650,
+   "form1_pct": -1.311,
+   "form2_pct": -1.777
+  },
+  "vs_stock::judyl_get_expanse_dl/clustered": {
+   "base": 3481165,
+   "form1": 3433549,
+   "form2": 3416653,
+   "form1_pct": -1.368,
+   "form2_pct": -1.853
+  },
+  "vs_stock::judyl_insert_expanse/clustered": {
+   "base": 10708167,
+   "form1": 10708164,
+   "form2": 10708162,
+   "form1_pct": -0.0,
+   "form2_pct": -0.0
+  },
+  "vs_stock::judyl_insert_expanse_dl/clustered": {
+   "base": 10914219,
+   "form1": 10914216,
+   "form2": 10914214,
+   "form1_pct": -0.0,
+   "form2_pct": -0.0
+  },
+  "vs_stock::judyl_get_expanse/random_big": {
+   "base": 306309790,
+   "form1": 307809790,
+   "form2": 307809790,
+   "form1_pct": 0.49,
+   "form2_pct": 0.49
+  },
+  "instructions::map_ins_slot/random": {
+   "base": 25488153,
+   "form1": 25488153,
+   "form2": 25488153,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_get_slot_ptr/sm_10k": {
+   "base": 4597794,
+   "form1": 4457657,
+   "form2": 4377347,
+   "form1_pct": -3.048,
+   "form2_pct": -4.795
+  },
+  "instructions::map_insert/sequential": {
+   "base": 8808300,
+   "form1": 8808300,
+   "form2": 8808300,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_get/sequential": {
+   "base": 6950214,
+   "form1": 6950214,
+   "form2": 6950214,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_churn/sequential": {
+   "base": 58876256,
+   "form1": 58876256,
+   "form2": 58876256,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_ins_slot/gen_4m": {
+   "base": 2673303440,
+   "form1": 2673303437,
+   "form2": 2673303435,
+   "form1_pct": -0.0,
+   "form2_pct": -0.0
+  },
+  "instructions::map_get_slot_ptr/sm_1m": {
+   "base": 457177921,
+   "form1": 444419710,
+   "form2": 436419710,
+   "form1_pct": -2.791,
+   "form2_pct": -4.541
+  },
+  "instructions::map_insert/random": {
+   "base": 25239040,
+   "form1": 25239040,
+   "form2": 25239040,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_get/random": {
+   "base": 6265115,
+   "form1": 6265115,
+   "form2": 6265115,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_insert/clustered": {
+   "base": 17262558,
+   "form1": 17262558,
+   "form2": 17262558,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  },
+  "instructions::map_get/clustered": {
+   "base": 5619910,
+   "form1": 5619910,
+   "form2": 5619910,
+   "form1_pct": 0.0,
+   "form2_pct": 0.0
+  }
+ }
+}
