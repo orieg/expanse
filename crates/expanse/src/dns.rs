@@ -855,8 +855,74 @@ pub fn encode_wire_name(wire: &[u8], out: &mut [u8; DNS_KEY_MAX]) -> Result<usiz
 /// Writes the wire name whose stored key is `key` into `out` and returns its
 /// length: the inverse of [`encode_wire_name`], up to the case it folds.
 ///
-/// `key` is a key the map stores, so its labels fit a wire name.
+/// `key` is a key the map stores, so its labels fit a wire name. Only
+/// `out[..length]` means anything afterwards.
+///
+/// The key holds the rightmost label first and the name the leftmost, so
+/// the key is read from its end, a word at a time: a separator is the one
+/// octet equal to `SEP`, and each one found closes the label before it.
+/// With nothing escaped a label has the same octets in both forms, and the
+/// name is written front to back with no second pass.
 fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
+    const ONES: u64 = u64::from_le_bytes([0x01; 8]);
+    const LOW7: u64 = u64::from_le_bytes([0x7F; 8]);
+    const TOP: u64 = u64::from_le_bytes([0x80; 8]);
+    let len = key.len();
+    debug_assert!(len == 0 || key[len - 1] == SEP);
+    // `hi` is the separator that closes the label being looked for; `pos`
+    // is where the next label goes in the name.
+    let (mut hi, mut pos) = (len.wrapping_sub(1), 0);
+    // The word holding the key's last octet.
+    let mut base = len.saturating_sub(1) & !7;
+    loop {
+        let word = if base + 8 <= len {
+            u64::from_le_bytes(*key[base..].first_chunk::<8>().expect("eight octets"))
+        } else {
+            // The key's last, partial word, zero-filled: zero is neither a
+            // separator nor the escape.
+            let mut w = [0u8; 8];
+            w[..len - base].copy_from_slice(&key[base..]);
+            u64::from_le_bytes(w)
+        };
+        let esc = word ^ (ESC as u64 * ONES);
+        if esc.wrapping_sub(ONES) & !esc & TOP != 0 {
+            return decode_key_escaped(key, out);
+        }
+        // Bit 7 of each lane that equals `SEP`, exactly.
+        let x = word ^ ONES;
+        let mut seps = !(((x & LOW7) + LOW7) | x | LOW7);
+        while seps != 0 {
+            let lane = 7 - (seps.leading_zeros() as usize >> 3);
+            seps &= !(0x80u64 << (8 * lane));
+            let at = base + lane;
+            if at != hi {
+                let label = &key[at + 1..hi];
+                out[pos] = label.len() as u8;
+                out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
+                pos += 1 + label.len();
+                hi = at;
+            }
+        }
+        if base == 0 {
+            break;
+        }
+        base -= 8;
+    }
+    if len != 0 {
+        let label = &key[..hi];
+        out[pos] = label.len() as u8;
+        out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
+        pos += 1 + label.len();
+    }
+    out[pos] = 0;
+    pos + 1
+}
+
+/// [`decode_key`] for a key that holds an escaped octet: label by label,
+/// octet by octet, from the name's end, then moved to the front.
+#[cold]
+#[inline(never)]
+fn decode_key_escaped(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
     // The key holds the rightmost label first, so the name is written from
     // its end and moved to the front once its length is known.
     let mut pos = WIRE_NAME_MAX - 1;
@@ -1140,6 +1206,54 @@ mod tests {
         }
         let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
         wire(&refs)
+    }
+
+    /// `decode_key` is the inverse of the encoder on names of every length,
+    /// with and without octets the key escapes: both of its paths, labels
+    /// that end at every offset in a word, and names up to the longest.
+    #[test]
+    fn decode_key_inverts_the_encoder() {
+        let mut rng = XorShift(0xDEC0_DE5E_ED01 | 1);
+        let (mut plain, mut escaped, mut long) = (0, 0, 0);
+        for round in 0..(if cfg!(miri) { 200 } else { 20_000 }) {
+            // Every fourth name draws from an alphabet with escaped octets.
+            let alphabet: &[u8] = if round % 4 == 0 {
+                &[0, 1, 2, 3, b'a', 0xFF]
+            } else {
+                b"abcxyz0189-_\x03\x7f\xfe"
+            };
+            let mut labels: Vec<Vec<u8>> = Vec::new();
+            let mut room = WIRE_NAME_MAX - 1;
+            for _ in 0..rng.next() % 9 {
+                let len = 1 + (rng.next() % if rng.next() % 5 == 0 { 63 } else { 12 }) as usize;
+                if len + 1 > room {
+                    break;
+                }
+                room -= len + 1;
+                labels.push(
+                    (0..len)
+                        .map(|_| alphabet[(rng.next() % alphabet.len() as u64) as usize])
+                        .collect(),
+                );
+            }
+            let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
+            let name = wire(&refs);
+            let mut key = [0u8; DNS_KEY_MAX];
+            let klen = encode_wire_name(&name, &mut key).unwrap();
+            let mut out = [0xEEu8; WIRE_NAME_MAX];
+            let len = decode_key(&key[..klen], &mut out);
+            assert_eq!(&out[..len], &name[..], "{name:?}");
+            if key[..klen].contains(&ESC) {
+                escaped += 1;
+            } else {
+                plain += 1;
+                long += usize::from(klen > 64);
+            }
+        }
+        assert!(
+            plain > 0 && escaped > 0 && long > 0,
+            "{plain} {escaped} {long}"
+        );
     }
 
     #[test]
