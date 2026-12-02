@@ -3900,8 +3900,7 @@ impl MapCore {
                 Some(self.leaf_entry_slot(at))
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } => unsafe { crate::nav::prev_slot(Self::top_ptr(top), key, 8) }
-                .and_then(|(k, p)| Some((k, NonNull::new(p)?))),
+            Root::Tree { top, .. } => unsafe { crate::nav::prev_slot(Self::top_ptr(top), key, 8) },
         }
     }
 
@@ -5326,6 +5325,18 @@ impl ExpanseMap {
     #[doc(hidden)]
     #[must_use]
     pub fn prev_at_or_before_slot(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
+        // A tree first: it falls through to the walk.
+        if let Root::Tree { top, .. } = &self.core.root {
+            // SAFETY: top is the live root edge of this map's tree.
+            return unsafe { crate::nav::prev_slot_entry(&raw const *top, key, 8) };
+        }
+        self.prev_at_or_before_slot_small(key)
+    }
+
+    /// [`Self::prev_at_or_before_slot`] on an empty map or a root leaf, out
+    /// of line so the tree path into the walk saves no registers.
+    #[inline(never)]
+    fn prev_at_or_before_slot_small(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
         self.core.prev_at_or_before_slot(key)
     }
 
@@ -5336,7 +5347,13 @@ impl ExpanseMap {
     #[doc(hidden)]
     #[must_use]
     pub fn prev_before_slot(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
-        self.core.prev_at_or_before_slot(key.checked_sub(1)?)
+        let key = key.checked_sub(1)?;
+        // A tree first: it falls through to the walk.
+        if let Root::Tree { top, .. } = &self.core.root {
+            // SAFETY: top is the live root edge of this map's tree.
+            return unsafe { crate::nav::prev_slot_entry(&raw const *top, key, 8) };
+        }
+        self.prev_at_or_before_slot_small(key)
     }
 
     /// [`by_count`](Self::by_count) returning the value slot (as
