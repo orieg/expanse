@@ -173,13 +173,21 @@ impl KnotTrie {
         let mut slot: *mut *mut c_void = std::ptr::null_mut();
         // SAFETY: as `get`; `slot` is a valid out-pointer for the call.
         let rc = unsafe { trie_get_leq(self.0, key.as_ptr(), key.len() as u32, &mut slot) };
-        if rc == 0 || rc == 1 {
-            // SAFETY: on an exact match (0) or a previous key (1) Knot sets
-            // `slot` to that key's initialised value word.
-            Some(unsafe { *slot } as usize as u64)
-        } else {
-            assert_eq!(rc, KNOT_ENOENT, "trie_get_leq failed");
-            None
+        // The out-pointer decides, not the return code: Knot's header gives
+        // NULL for "nothing at or before the key" and for an error, and a
+        // pointer to the key's value word otherwise. One test either way.
+        match std::ptr::NonNull::new(slot) {
+            Some(slot) => {
+                debug_assert!(rc == 0 || rc == 1, "trie_get_leq set a value for rc {rc}");
+                // SAFETY: non-null, and so the initialised value word of
+                // the key Knot found: an exact match (0) or a previous
+                // key (1).
+                Some(unsafe { *slot.as_ptr() } as usize as u64)
+            }
+            None => {
+                assert_eq!(rc, KNOT_ENOENT, "trie_get_leq failed");
+                None
+            }
         }
     }
 

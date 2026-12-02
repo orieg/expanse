@@ -301,6 +301,16 @@ def timing_table(arts, workload: str, arms: tuple, pairs: tuple) -> list[str]:
     return lines
 
 
+def remeasured(first: dict, before: str, *runs: str) -> str:
+    """The correction a re-measured section carries beside its figures (AGENTS.md §8.7)."""
+    now = first["provenance"]["commit"]
+    return (f"**Correction.** The figures in this section were measured at `{now}`, after "
+            f"`KnotTrie::get_leq`, the call behind every `{KNOT}` predecessor and closest-encloser "
+            "lookup, gained a check of the pointer Knot returns before reading through it. They "
+            f"replace the figures measured at `{before}` ({', '.join(runs)}), whose artifacts "
+            "remain in the branch history; the two sets are not mixed in any table.")
+
+
 def c_section(C: dict, PRE: str) -> list[str]:
     """Amendment A3's section: tables and unpredicted cells against Knot DNS's qp-trie."""
     c_get, c_pred, c_enc, c_mem = (C[w] for w in C_FILES)
@@ -318,7 +328,10 @@ def c_section(C: dict, PRE: str) -> list[str]:
            "`crates/expanse-dns-bench`, and no table above is drawn from them. Every ratio in this "
            f"section is an arm's time over `{KNOT}`'s unless it names another pair: below 1.0 "
            f"the arm is faster than `{KNOT}`. The comparison is with this one index as built "
-           "here, on synthetic names; it is not a comparison with Knot DNS as a server.", ""]
+           "here, on synthetic names; it is not a comparison with Knot DNS as a server.", "",
+           remeasured(first, "3fb37af8",
+                      "https://github.com/orieg/expanse/actions/runs/46193156776",
+                      "https://github.com/orieg/expanse/actions/runs/46196035906"), ""]
     out += provenance(C, "c_*") + [""]
 
     def unpredicted(arts, wid, names_for):
@@ -409,7 +422,10 @@ def b_section(B: dict, PRE: str) -> list[str]:
            f"time over the named BIND arm's: below 1.0 the arm is faster than BIND's. The "
            "comparison is with this index as built and called here, on synthetic names; it is "
            "not a comparison with BIND as a server, whose query path uses the concurrent "
-           "variant of the trie.", ""]
+           "variant of the trie.", "",
+           remeasured(first, "b52d860d",
+                      "https://github.com/orieg/expanse/actions/runs/46197327039",
+                      "https://github.com/orieg/expanse/actions/runs/46201006068"), ""]
     out += provenance(B, "c_bind_*") + [""]
 
     def unpredicted(arts, wid, names_for):
@@ -1098,7 +1114,30 @@ def render(results: Path = RESULTS) -> str:
             "`crates/expanse/benches/dns_*.rs` and, for A3, "
             "`crates/expanse-dns-bench/src/bin/dns_c_*.rs`; each carries its `# Workload shape` "
             "table.", ""]
-    return "\n".join(out)
+    return "\n".join(mark_foreign_retirements(out))
+
+
+def mark_foreign_retirements(lines: list[str]) -> list[str]:
+    """Mark a measured figure that coincides with one another suite retired.
+
+    `.github/superseded-figures.json` matches a retired figure by its digits, so a ratio
+    measured here can equal one. Such a line gets the gate's allow marker, naming the entry
+    it coincides with. An entry whose id names this suite is never marked: that one is ours
+    to retract.
+    """
+    import re
+    registry = json.loads((BASE.parents[2] / ".github" / "superseded-figures.json")
+                          .read_text(encoding="utf-8"))
+    foreign = [(item["id"], [re.compile(p, re.IGNORECASE) for p in item.get("patterns", [])])
+               for item in registry.get("figures", []) if "dns" not in item["id"]]
+    out = []
+    for line in lines:
+        ids = sorted({fid for fid, pats in foreign if any(p.search(line) for p in pats)})
+        if ids and line.startswith("- "):
+            line += (" <!-- docs-lint: allow (measured in this suite; the digits coincide with "
+                     f"the retired figure {', '.join(ids)}) -->")
+        out.append(line)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
