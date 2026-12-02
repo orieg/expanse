@@ -960,6 +960,42 @@ fn decode_key_escaped(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
     WIRE_NAME_MAX - pos
 }
 
+/// Length of the longest common prefix of two stored keys that ends at a
+/// label's end: the octets of the labels they share, rightmost first.
+#[inline(always)]
+fn shared_labels(a: &[u8], b: &[u8]) -> usize {
+    let mut at = 0;
+    while let (Some(x), Some(y)) = (
+        a.get(at..).and_then(<[u8]>::first_chunk::<8>),
+        b.get(at..).and_then(<[u8]>::first_chunk::<8>),
+    ) {
+        let diff = u64::from_le_bytes(*x) ^ u64::from_le_bytes(*y);
+        if diff != 0 {
+            at += diff.trailing_zeros() as usize >> 3;
+            break;
+        }
+        at += 8;
+    }
+    while at < a.len() && at < b.len() && a[at] == b[at] {
+        at += 1;
+    }
+    // Back to the separator that closes the last whole label in common.
+    while at > 0 && a[at - 1] != SEP {
+        at -= 1;
+    }
+    at
+}
+
+/// Copies `src` to `dst` with `A..=Z` folded to lower case. The slices are
+/// one length. A length octet of a wire name is at most 63, below `A`, so a
+/// run of whole labels with their length octets is folded as it stands.
+#[inline(always)]
+fn copy_folded(src: &[u8], dst: &mut [u8]) {
+    for (d, &s) in dst.iter_mut().zip(src) {
+        *d = s | (u8::from(s.is_ascii_uppercase()) << 5);
+    }
+}
+
 /// A map from domain names, given in wire form, to `u64` values.
 ///
 /// See the [module docs](self) for the stored key and its order.
@@ -1119,7 +1155,23 @@ impl ExpanseDnsMap {
         // stored key it returns the length of; `MaybeUninit<u8>` has `u8`'s
         // layout.
         let key = unsafe { core::slice::from_raw_parts(key.as_ptr().cast::<u8>(), len) };
-        Some((decode_key(key, out), value))
+        // With nothing escaped in the name asked for, a label takes the same
+        // octets in its key as in the name, so the labels the answer shares
+        // with it are copied from the name, not converted back.
+        let shared = if w.len + 1 == name.len() {
+            shared_labels(key, buf.bytes(w))
+        } else {
+            0
+        };
+        let own = decode_key(&key[shared..], out);
+        if shared == 0 {
+            return Some((own, value));
+        }
+        // The shared labels are the name's last `shared` octets before the
+        // root; they go over the root octet `decode_key` closed with.
+        let tail = &name[name.len() - 1 - shared..];
+        copy_folded(tail, &mut out[own - 1..own + shared]);
+        Some((own + shared, value))
     }
 }
 
@@ -1281,6 +1333,96 @@ mod tests {
         let exact = key[..klen].to_vec().into_boxed_slice();
         let len = decode_key(&exact, &mut out);
         assert_eq!(&out[..len], &name[..]);
+    }
+
+    /// `predecessor_name` on names that share labels with the name asked
+    /// for, in either case: the shared labels come back in lower case, the
+    /// answer's own labels from its key. A zone of registrations with a few
+    /// hosts each, probed below a registration, beside one, and exactly.
+    #[test]
+    fn predecessor_name_reuses_the_labels_of_the_name_asked_for() {
+        let mut rng = XorShift(0x5AFE_7A11_0001 | 1);
+        let label = |rng: &mut XorShift, max: u64| -> Vec<u8> {
+            (0..1 + rng.next() % max)
+                .map(|_| b"abcdefxyz019-ABCDEFXYZ"[(rng.next() % 22) as usize])
+                .collect()
+        };
+        let lower = |w: &[u8]| -> Vec<u8> {
+            let labels = labels_of(w);
+            wire(&labels.iter().map(Vec::as_slice).collect::<Vec<_>>())
+        };
+        let mut zone = ExpanseDnsMap::new();
+        let mut model: BTreeMap<Vec<Vec<u8>>, (Vec<u8>, u64)> = BTreeMap::new();
+        let model_key = |w: &[u8]| -> Vec<Vec<u8>> { labels_of(w).into_iter().rev().collect() };
+        let mut regs: Vec<Vec<Vec<u8>>> = Vec::new();
+        let n = if cfg!(miri) { 40 } else { 1_500 };
+        for i in 0..n {
+            let reg = vec![label(&mut rng, 14), label(&mut rng, 3)];
+            let mut names = vec![reg.clone()];
+            for _ in 0..rng.next() % 4 {
+                let mut host = vec![label(&mut rng, 9)];
+                host.extend(reg.iter().cloned());
+                names.push(host);
+            }
+            for (j, labels) in names.iter().enumerate() {
+                let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
+                let w = wire(&refs);
+                let v = (i * 8 + j) as u64;
+                zone.insert(&w, v).unwrap();
+                model.insert(model_key(&w), (lower(&w), v));
+            }
+            regs.push(reg);
+        }
+        let (mut shared, mut exact, mut own) = (0, 0, 0);
+        for round in 0..(if cfg!(miri) { 200 } else { 30_000 }) {
+            let reg = &regs[(rng.next() % regs.len() as u64) as usize];
+            let mut labels: Vec<Vec<u8>> = match round % 3 {
+                // One or two new labels below a registration.
+                0 => (0..1 + rng.next() % 2)
+                    .map(|_| label(&mut rng, 9))
+                    .collect(),
+                // The registration itself, or a name beside it.
+                1 => Vec::new(),
+                _ => vec![label(&mut rng, 9)],
+            };
+            if round % 3 == 2 {
+                labels.push(label(&mut rng, 14));
+                labels.push(reg[1].clone());
+            } else {
+                labels.extend(reg.iter().cloned());
+            }
+            // The probe in a case of its own.
+            for l in &mut labels {
+                for b in l.iter_mut() {
+                    if rng.next().is_multiple_of(2) {
+                        *b = b.to_ascii_uppercase();
+                    }
+                }
+            }
+            let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
+            let probe = wire(&refs);
+            let want = model
+                .range(..=model_key(&probe))
+                .next_back()
+                .map(|(_, (w, v))| (w.clone(), *v));
+            let mut owner = [0xEEu8; WIRE_NAME_MAX];
+            let got = zone
+                .predecessor_name(&probe, &mut owner)
+                .map(|(len, v)| (owner[..len].to_vec(), v));
+            assert_eq!(got, want, "{probe:?}");
+            if let Some((w, _)) = &want {
+                let common = labels_of(w)
+                    .iter()
+                    .rev()
+                    .zip(labels_of(&probe).iter().rev())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                shared += usize::from(common > 0);
+                exact += usize::from(*w == lower(&probe));
+                own += usize::from(common > 0 && common < labels_of(w).len());
+            }
+        }
+        assert!(shared > 0 && exact > 0 && own > 0, "{shared} {exact} {own}");
     }
 
     #[test]
