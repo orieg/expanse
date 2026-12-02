@@ -11,7 +11,7 @@
 
 ## Pre-registered verdicts
 
-Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md §4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, registered after the others were judged and read on their own artifacts; the A3 rows are amendment A3's, against Knot DNS's qp-trie, on theirs. K1, K4, K5 and KM1 predict that Expanse loses, so a PASS on them is a loss; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 predict that Expanse loses; the A5 rows are amendment A5's, for the DNS name map, and all predict that Expanse wins; the A6 rows are amendment A6's, the same arms with every probe set read from one buffer; the A7 rows are amendment A7's, the same harness with the map's key assembled in whole words; the A9 rows are amendment A9's, for the map on a trie of its own, with its census. A timing cell is PASS only when its interval lies on the predicted side of the threshold in both dispatches. No result here has had independent review.
+Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md §4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, registered after the others were judged and read on their own artifacts; the A3 rows are amendment A3's, against Knot DNS's qp-trie, on theirs. K1, K4, K5 and KM1 predict that Expanse loses, so a PASS on them is a loss; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 predict that Expanse loses; the A5 rows are amendment A5's, for the DNS name map, and all predict that Expanse wins; the A6 rows are amendment A6's, the same arms with every probe set read from one buffer; the A7 rows are amendment A7's, the same harness with the map's key assembled in whole words; the A9 rows are amendment A9's, for the map on a trie of its own, with its census; the A10 rows are amendment A10's, for the predecessor lookup that returns the name. A timing cell is PASS only when its interval lies on the predicted side of the threshold in both dispatches. No result here has had independent review.
 
 | Prediction | Cells | Verdict | Breakdown |
 |---|---|---|---|
@@ -64,6 +64,10 @@ Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.
 | A9 J3 `dns_c_memory`: `expanse_dns` fewer requested bytes than `knot_qp` and than `bind_qp` | 8 | PASS | PASS 8 |
 | A9 J4: `expanse_dns` faster than both tries in the cells of A7's F1 to F5 | 24 | PASS | PASS 24 |
 | A9 J5 `dns_c_get`: `expanse_dns` faster than `expanse_direct` at n = 1,000,000 | 4 | PASS | PASS 4 |
+| A10 L1 `instructions`: `dnsmap_predecessor/names` retires fewer instructions than before the leaf search change (exact) | 1 | REFUTED | |
+| A10 L2 `dns_c_predecessor`: `expanse_dns_name` faster than `expanse_dns` at n = 1,000,000 | 4 | PASS | PASS 4 |
+| A10 L3 `dns_c_predecessor`: `expanse_dns_name` faster than `knot_qp` and than `bind_qp` at n = 1,000,000 | 8 | PASS | PASS 8 |
+| A10 L4: A9's J4 again for `expanse_dns` | 24 | PASS | PASS 24 |
 
 ## Decision (METHODOLOGY.md §6)
 
@@ -1123,6 +1127,8 @@ A8 narrowed the string map's suffix-leaf header from 16 bytes to 12 (`a1988d20` 
 "Faster than both on the three lookups" (J4, the cells of A7's F1 to F5): met.
 J5 (`expanse_dns` faster than `expanse_direct` on exact lookup at n = 1,000,000): PASS. J1, the census pins, is a unit test of the crate (`dns_trie::tests::census_matches_the_bounds_script`).
 
+Amendment A10 (the section below) measures the same map again with a predecessor lookup that returns the name beside this one.
+
 - Dispatch 1 (`baseline_c_dns_a9_*.json`): 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic); core pin `0-15`; governor `performance`; commit `cf3a1a19`; run https://github.com/orieg/expanse/actions/runs/46918356925; 111 load windows, one per harness process; largest busy-CPU figure from outside the run 0.02 core-equivalents.
 - Dispatch 2 (`baseline_c_dns_a9_*_run2.json`): 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic); core pin `0-15`; governor `performance`; commit `cf3a1a19`; run https://github.com/orieg/expanse/actions/runs/46924394021; 111 load windows, one per harness process; largest busy-CPU figure from outside the run 0.02 core-equivalents.
 
@@ -1281,6 +1287,195 @@ Workload `dns_c_closest_encloser` (measured: 12th Gen Intel(R) Core(TM) i9-12900
 - `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 1,000,000, sorted, `encloser` (no prediction): below 1.0 (0.518 [0.510, 0.528]; 0.514 [0.507, 0.522])
 - `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.413 [0.409, 0.418]; 0.411 [0.408, 0.415])
 - `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.495 [0.490, 0.501]; 0.495 [0.489, 0.499])
+
+## A predecessor lookup that returns the name (A10)
+
+`expanse_dns_name` is `ExpanseDnsMap::predecessor_name`: the lookup of `expanse_dns` with the wire name of what it found written into the caller's 255-octet buffer, rebuilt from the node chunks and the leaf block the lookup read. It reads no table; `expanse_dns`, `knot_qp` and `bind_qp` return a value through which the harness reads the name from its table of names. A10.1 also registered a leaf-block search that compares each name's first eight bytes as one word; L1 below is its result. These are separate runs.
+
+L1 (`dnsmap_predecessor/names` retires fewer instructions at `e47836ae` than at `4d954f26`): REFUTED, 60,260,044 against 61,278,521 instructions over 50,000 lookups, 1205.2 against 1225.6 per lookup (+1.69%). Exact counts from a Callgrind replica of the `instructions` bench (rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04 (glibc 2.39), x86_64), `results/callgrind_a10_leaf_search.json`; the pull request's own Callgrind job compares against `main`, where the map is another structure. By A10.5 the search change is reverted: this is a recorded negative, and the runs of this section are of the map without it.
+After A10 was registered, the trie's predecessor steps were moved from the engine's general predecessor walk to the one that returns the value slot (`8ba5d079` against `51110a47`), with no engine change: `dnsmap_predecessor/names` 60,260,044 to 45,949,316 instructions, 1205.2 to 919.0 per lookup (-23.75%); `dnsmap_predecessor_name/names` 79,079,154 to 64,759,696 instructions, 1581.6 to 1295.2 per lookup (-18.11%). Exact counts from the same kind of replica (rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04 (glibc 2.39), x86_64), `results/callgrind_a10_slot_walk.json`; no other arm of the bench differs. It carries no prediction of its own, and the runs of this section are of the map with it.
+The conversion of the key back to a name, on `dnsmap_predecessor_name/names`, step by step: `ef2a991a` (the key converted octet by octet from the name's end, then moved to the front): 64,759,696 instructions over 50,000 lookups, 1295.2 per lookup; `31c3a7fc` (the key read a word at a time from its end, the name written front to back): 63,313,166, -2.23% on the step before, kept; `68033a10` (a label of at most sixteen octets copied as one word): 63,374,393, +0.10% on the step before, not kept; `f001508a` (the labels the answer shares with the name asked for copied from that name and folded, octet by octet, and only the answer's own labels converted): 63,428,541, +0.18% on the step before, not kept; `c0d075d7` (the same with the shared labels compared and folded a word at a time): 64,083,386, +1.22% on the step before, not kept. Exact counts from the same kind of replica, `results/callgrind_a10_decode.json`; no other arm differs between the steps.
+L2 (`expanse_dns_name` faster than `expanse_dns` at n = 1,000,000): PASS. L3 (`expanse_dns_name` faster than `knot_qp` and than `bind_qp` at n = 1,000,000): PASS. L4 (A9's J4 again): PASS.
+`expanse_dns_name` over `expanse_direct` carries no prediction and is listed below the predecessor table; a ratio above 1.0 there is a loss.
+
+- Dispatch 1 (`baseline_c_dns_a10_*.json`): 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic); core pin `0-15`; governor `performance`; commit `dcab72fc`; run https://github.com/orieg/expanse/actions/runs/46950430719; 111 load windows, one per harness process; largest busy-CPU figure from outside the run 0.03 core-equivalents.
+- Dispatch 2 (`baseline_c_dns_a10_*_run2.json`): 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic); core pin `0-15`; governor `performance`; commit `dcab72fc`; run https://github.com/orieg/expanse/actions/runs/46954484151; 111 load windows, one per harness process; largest busy-CPU figure from outside the run 0.02 core-equivalents.
+
+### Live heap after the build
+
+Workload `dns_c_memory` (measured: 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic), dcab72fc). Bytes per name, exact counts with no interval: requested bytes of everything the build left live for each arm, and `mem_used()` for the two Expanse arms. `bind_qp`'s figure includes the name records the arm must keep because the trie stores no key. The two dispatches' counts are identical.
+
+| n | order | `expanse_dns` requested | `expanse_direct` requested | `knot_qp` requested | `bind_qp` requested | `expanse_dns` `mem_used()` | `expanse_direct` `mem_used()` |
+|---|---|---|---|---|---|---|---|
+| 1,000 | sorted | 92.42 | 125.18 | 46.47 | 76.64 | 31.60 | 57.25 |
+| 1,000 | shuffled | 96.51 | 129.28 | 46.47 | 76.64 | 31.60 | 57.25 |
+| 10,000 | sorted | 35.57 | 62.61 | 45.85 | 47.02 | 28.57 | 54.49 |
+| 10,000 | shuffled | 38.44 | 66.70 | 45.85 | 47.00 | 28.57 | 54.49 |
+| 100,000 | sorted | 30.80 | 56.57 | 46.51 | 44.41 | 29.73 | 55.07 |
+| 100,000 | shuffled | 33.75 | 59.88 | 46.51 | 44.42 | 29.73 | 55.07 |
+| 1,000,000 | sorted | 31.18 | 56.99 | 46.07 | 44.45 | 30.59 | 56.05 |
+| 1,000,000 | shuffled | 34.35 | 61.09 | 46.07 | 44.45 | 30.59 | 56.05 |
+
+- `dns_c_memory` `expanse_dns` against `knot_qp`, n = 1,000, sorted (no prediction): more requested bytes, 92.42 against 46.47 B/name
+- `dns_c_memory` `expanse_dns` against `bind_qp`, n = 1,000, sorted (no prediction): more requested bytes, 92.42 against 76.64 B/name
+- `dns_c_memory` `expanse_dns` against `knot_qp`, n = 1,000, shuffled (no prediction): more requested bytes, 96.51 against 46.47 B/name
+- `dns_c_memory` `expanse_dns` against `bind_qp`, n = 1,000, shuffled (no prediction): more requested bytes, 96.51 against 76.64 B/name
+- `dns_c_memory` `expanse_dns` against `knot_qp`, n = 10,000, sorted (no prediction): fewer requested bytes, 35.57 against 45.85 B/name
+- `dns_c_memory` `expanse_dns` against `bind_qp`, n = 10,000, sorted (no prediction): fewer requested bytes, 35.57 against 47.02 B/name
+- `dns_c_memory` `expanse_dns` against `knot_qp`, n = 10,000, shuffled (no prediction): fewer requested bytes, 38.44 against 45.85 B/name
+- `dns_c_memory` `expanse_dns` against `bind_qp`, n = 10,000, shuffled (no prediction): fewer requested bytes, 38.44 against 47.00 B/name
+
+### Exact lookup, 50% hit
+
+Workload `dns_c_get` (measured: 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic), dcab72fc). Arm columns are median ns per operation in dispatch 1; a ratio is the first arm's time over the second's, geometric mean of the per-round ratios with its BCa 95% interval, dispatch 1 then dispatch 2. Below 1.0 the first arm is faster.
+
+| n | order | probes | `expanse_dns` | `expanse_direct` | `expanse_ordered` | `qp_trie` | `knot_qp` | `bind_qp` | `bind_qp_keyed` | `expanse_dns_over_bind_qp` | `expanse_dns_over_knot_qp` | `expanse_dns_over_expanse_direct` | `expanse_dns_over_bind_qp_keyed` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1,000 | sorted | `hit+miss_new_sld` | 22.4 | 16.2 | 42.4 | 15.2 | 32.1 | 52.7 | 36.2 | 0.433 [0.419, 0.468] · 0.434 [0.426, 0.443] | 0.718 [0.689, 0.770] · 0.723 [0.703, 0.749] | 1.399 [1.349, 1.510] · 1.400 [1.346, 1.453] | 0.626 [0.611, 0.662] · 0.641 [0.631, 0.653] |
+| 1,000 | sorted | `hit+miss_under_sld` | 25.7 | 18.9 | 54.6 | 16.5 | 36.6 | 60.9 | 40.3 | 0.434 [0.421, 0.460] · 0.429 [0.415, 0.444] | 0.713 [0.680, 0.759] · 0.738 [0.714, 0.769] | 1.395 [1.339, 1.486] · 1.395 [1.347, 1.450] | 0.652 [0.630, 0.677] · 0.650 [0.626, 0.677] |
+| 1,000 | shuffled | `hit+miss_new_sld` | 22.6 | 15.6 | 41.7 | 15.1 | 31.2 | 52.1 | 35.8 | 0.443 [0.428, 0.474] · 0.433 [0.421, 0.445] | 0.740 [0.714, 0.803] · 0.711 [0.690, 0.732] | 1.455 [1.397, 1.553] · 1.408 [1.341, 1.467] | 0.636 [0.619, 0.662] · 0.630 [0.609, 0.647] |
+| 1,000 | shuffled | `hit+miss_under_sld` | 26.0 | 18.9 | 54.6 | 16.6 | 36.3 | 61.1 | 39.9 | 0.437 [0.423, 0.460] · 0.437 [0.418, 0.449] | 0.742 [0.707, 0.775] · 0.729 [0.690, 0.760] | 1.417 [1.368, 1.477] · 1.396 [1.336, 1.447] | 0.664 [0.645, 0.685] · 0.656 [0.630, 0.676] |
+| 10,000 | sorted | `hit+miss_new_sld` | 52.1 | 48.1 | 68.5 | 43.5 | 57.1 | 78.0 | 59.1 | 0.669 [0.657, 0.684] · 0.666 [0.657, 0.674] | 0.913 [0.905, 0.927] · 0.906 [0.898, 0.910] | 1.089 [1.080, 1.103] · 1.082 [1.076, 1.087] | 0.881 [0.874, 0.892] · 0.878 [0.871, 0.886] |
+| 10,000 | sorted | `hit+miss_under_sld` | 56.7 | 55.6 | 81.7 | 48.7 | 64.7 | 84.3 | 63.8 | 0.670 [0.661, 0.678] · 0.666 [0.661, 0.672] | 0.872 [0.864, 0.879] · 0.861 [0.856, 0.865] | 1.024 [1.016, 1.032] · 1.018 [1.014, 1.022] | 0.882 [0.872, 0.891] · 0.884 [0.879, 0.889] |
+| 10,000 | shuffled | `hit+miss_new_sld` | 52.2 | 48.3 | 68.9 | 44.1 | 57.3 | 76.7 | 58.9 | 0.682 [0.673, 0.690] · 0.675 [0.666, 0.678] | 0.913 [0.904, 0.923] · 0.901 [0.896, 0.907] | 1.088 [1.078, 1.100] · 1.081 [1.075, 1.086] | 0.886 [0.876, 0.895] · 0.884 [0.880, 0.888] |
+| 10,000 | shuffled | `hit+miss_under_sld` | 57.0 | 55.8 | 81.5 | 49.0 | 65.2 | 84.2 | 64.0 | 0.677 [0.672, 0.682] · 0.670 [0.664, 0.673] | 0.870 [0.865, 0.876] · 0.858 [0.847, 0.865] | 1.024 [1.015, 1.032] · 1.018 [1.013, 1.024] | 0.887 [0.875, 0.896] · 0.889 [0.885, 0.894] |
+| 100,000 | sorted | `hit+miss_new_sld` | 64.1 | 61.7 | 85.4 | 69.6 | 80.6 | 88.5 | 72.3 | 0.727 [0.718, 0.743] · 0.719 [0.715, 0.725] | 0.789 [0.773, 0.804] · 0.779 [0.764, 0.790] | 1.043 [1.032, 1.060] · 1.029 [1.026, 1.037] | 0.887 [0.880, 0.898] · 0.880 [0.874, 0.886] |
+| 100,000 | sorted | `hit+miss_under_sld` | 73.6 | 75.8 | 107.6 | 77.3 | 90.2 | 97.9 | 83.3 | 0.754 [0.748, 0.770] · 0.747 [0.741, 0.752] | 0.808 [0.791, 0.824] · 0.801 [0.784, 0.812] | 0.974 [0.963, 0.989] · 0.972 [0.968, 0.976] | 0.884 [0.874, 0.889] · 0.885 [0.882, 0.888] |
+| 100,000 | shuffled | `hit+miss_new_sld` | 64.0 | 62.3 | 86.8 | 70.6 | 82.8 | 88.5 | 72.5 | 0.727 [0.719, 0.742] · 0.716 [0.710, 0.722] | 0.773 [0.764, 0.788] · 0.762 [0.750, 0.768] | 1.036 [1.026, 1.055] · 1.024 [1.019, 1.031] | 0.886 [0.880, 0.896] · 0.879 [0.873, 0.885] |
+| 100,000 | shuffled | `hit+miss_under_sld` | 73.8 | 76.8 | 109.5 | 78.3 | 95.0 | 98.1 | 83.2 | 0.755 [0.747, 0.769] · 0.753 [0.747, 0.758] | 0.777 [0.769, 0.793] · 0.776 [0.769, 0.781] | 0.966 [0.954, 0.980] · 0.966 [0.960, 0.975] | 0.886 [0.875, 0.895] · 0.891 [0.887, 0.897] |
+| 1,000,000 | sorted | `hit+miss_new_sld` | 90.6 | 113.6 | 186.1 | 181.8 | 168.6 | 171.5 | 150.4 | 0.539 [0.528, 0.581] · 0.529 [0.525, 0.535] | 0.538 [0.524, 0.576] · 0.525 [0.510, 0.537] | 0.818 [0.800, 0.882] · 0.803 [0.794, 0.812] | 0.613 [0.601, 0.653] · 0.603 [0.598, 0.610] |
+| 1,000,000 | sorted | `hit+miss_under_sld` | 110.5 | 147.9 | 235.0 | 197.6 | 199.9 | 185.8 | 154.5 | 0.607 [0.595, 0.646] · 0.595 [0.592, 0.601] | 0.553 [0.536, 0.590] · 0.545 [0.527, 0.555] | 0.765 [0.750, 0.811] · 0.750 [0.742, 0.757] | 0.727 [0.713, 0.769] · 0.713 [0.709, 0.718] |
+| 1,000,000 | shuffled | `hit+miss_new_sld` | 91.6 | 119.5 | 196.9 | 187.1 | 190.2 | 173.0 | 151.7 | 0.541 [0.527, 0.594] · 0.529 [0.525, 0.535] | 0.489 [0.476, 0.538] · 0.478 [0.469, 0.484] | 0.788 [0.768, 0.863] · 0.774 [0.765, 0.784] | 0.616 [0.602, 0.671] · 0.606 [0.601, 0.615] |
+| 1,000,000 | shuffled | `hit+miss_under_sld` | 113.6 | 155.3 | 250.4 | 203.9 | 228.3 | 186.6 | 156.9 | 0.621 [0.605, 0.684] · 0.602 [0.600, 0.609] | 0.507 [0.493, 0.561] · 0.491 [0.486, 0.496] | 0.747 [0.727, 0.823] · 0.729 [0.722, 0.737] | 0.739 [0.721, 0.813] · 0.720 [0.716, 0.725] |
+
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 100,000, sorted, `hit+miss_new_sld` (no prediction): UNPREDICTED_LOSS (1.043 [1.032, 1.060]; 1.029 [1.026, 1.037])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 100,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.887 [0.880, 0.898]; 0.880 [0.874, 0.886])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 100,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.933 [0.921, 0.953]; 0.917 [0.905, 0.929])
+- `dns_c_get` `expanse_dns_over_bind_qp` n = 100,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.727 [0.718, 0.743]; 0.719 [0.715, 0.725])
+- `dns_c_get` `expanse_dns_over_knot_qp` n = 100,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.789 [0.773, 0.804]; 0.779 [0.764, 0.790])
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 100,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.974 [0.963, 0.989]; 0.972 [0.968, 0.976])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 100,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.884 [0.874, 0.889]; 0.885 [0.882, 0.888])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 100,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.963 [0.953, 0.977]; 0.955 [0.948, 0.968])
+- `dns_c_get` `expanse_dns_over_bind_qp` n = 100,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.754 [0.748, 0.770]; 0.747 [0.741, 0.752])
+- `dns_c_get` `expanse_dns_over_knot_qp` n = 100,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.808 [0.791, 0.824]; 0.801 [0.784, 0.812])
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 100,000, shuffled, `hit+miss_new_sld` (no prediction): UNPREDICTED_LOSS (1.036 [1.026, 1.055]; 1.024 [1.019, 1.031])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 100,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.886 [0.880, 0.896]; 0.879 [0.873, 0.885])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 100,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.915 [0.903, 0.935]; 0.902 [0.890, 0.914])
+- `dns_c_get` `expanse_dns_over_bind_qp` n = 100,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.727 [0.719, 0.742]; 0.716 [0.710, 0.722])
+- `dns_c_get` `expanse_dns_over_knot_qp` n = 100,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.773 [0.764, 0.788]; 0.762 [0.750, 0.768])
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 100,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.966 [0.954, 0.980]; 0.966 [0.960, 0.975])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 100,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.886 [0.875, 0.895]; 0.891 [0.887, 0.897])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 100,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.952 [0.943, 0.970]; 0.944 [0.935, 0.950])
+- `dns_c_get` `expanse_dns_over_bind_qp` n = 100,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.755 [0.747, 0.769]; 0.753 [0.747, 0.758])
+- `dns_c_get` `expanse_dns_over_knot_qp` n = 100,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.777 [0.769, 0.793]; 0.776 [0.769, 0.781])
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 1,000,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.818 [0.800, 0.882]; 0.803 [0.794, 0.812])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 1,000,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.613 [0.601, 0.653]; 0.603 [0.598, 0.610])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 1,000,000, sorted, `hit+miss_new_sld` (no prediction): below 1.0 (0.514 [0.501, 0.548]; 0.505 [0.498, 0.513]) <!-- docs-lint: allow (measured in this suite; the digits coincide with the retired figure strmap_positional_scan_surface_82f400b0) -->
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 1,000,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.765 [0.750, 0.811]; 0.750 [0.742, 0.757])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 1,000,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.727 [0.713, 0.769]; 0.713 [0.709, 0.718])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 1,000,000, sorted, `hit+miss_under_sld` (no prediction): below 1.0 (0.577 [0.563, 0.612]; 0.566 [0.559, 0.578])
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 1,000,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.788 [0.768, 0.863]; 0.774 [0.765, 0.784])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 1,000,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.616 [0.602, 0.671]; 0.606 [0.601, 0.615])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 1,000,000, shuffled, `hit+miss_new_sld` (no prediction): below 1.0 (0.501 [0.488, 0.547]; 0.490 [0.484, 0.499])
+- `dns_c_get` `expanse_dns_over_expanse_direct` n = 1,000,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.747 [0.727, 0.823]; 0.729 [0.722, 0.737])
+- `dns_c_get` `expanse_dns_over_bind_qp_keyed` n = 1,000,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.739 [0.721, 0.813]; 0.720 [0.716, 0.725])
+- `dns_c_get` `expanse_dns_over_qp_trie` n = 1,000,000, shuffled, `hit+miss_under_sld` (no prediction): below 1.0 (0.570 [0.555, 0.624]; 0.552 [0.547, 0.556]) <!-- docs-lint: allow (measured in this suite; the digits coincide with the retired figure strmap_positional_scan_surface_82f400b0) -->
+
+### Predecessor of an absent name
+
+`expanse_dns`, `knot_qp` and `bind_qp` each return the value alone, and the key is read from the harness's table through it; `expanse_direct` rebuilds the key bytes.
+
+Workload `dns_c_predecessor` (measured: 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic), dcab72fc). Arm columns are median ns per operation in dispatch 1; a ratio is the first arm's time over the second's, geometric mean of the per-round ratios with its BCa 95% interval, dispatch 1 then dispatch 2. Below 1.0 the first arm is faster.
+
+| n | order | probes | `expanse_dns_name` | `expanse_dns` | `expanse_direct` | `btreemap` | `knot_qp` | `bind_qp` | `expanse_dns_name_over_expanse_dns` | `expanse_dns_name_over_expanse_direct` | `expanse_dns_name_over_knot_qp` | `expanse_dns_name_over_bind_qp` | `expanse_dns_over_bind_qp` | `expanse_dns_over_knot_qp` | `expanse_dns_over_expanse_direct` | `expanse_dns_over_btreemap` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1,000 | sorted | `miss_new_sld` | 48.1 | 27.5 | 48.7 | 61.2 | 47.8 | 111.6 | 1.740 [1.701, 1.775] · 1.760 [1.716, 1.780] | 0.991 [0.970, 1.011] · 1.010 [0.993, 1.024] | 0.985 [0.951, 1.014] · 0.980 [0.955, 1.003] | 0.431 [0.419, 0.441] · 0.436 [0.430, 0.440] | 0.248 [0.243, 0.252] · 0.248 [0.243, 0.251] | 0.566 [0.552, 0.576] · 0.557 [0.543, 0.565] | 0.569 [0.558, 0.579] · 0.574 [0.569, 0.580] | 0.453 [0.446, 0.462] · 0.455 [0.443, 0.467] |
+| 1,000 | sorted | `miss_under_sld` | 48.6 | 33.3 | 35.0 | 61.6 | 56.7 | 129.5 | 1.443 [1.398, 1.470] · 1.413 [1.384, 1.436] | 1.370 [1.329, 1.398] · 1.365 [1.342, 1.387] | 0.847 [0.830, 0.860] · 0.831 [0.806, 0.846] | 0.373 [0.365, 0.379] · 0.364 [0.359, 0.370] | 0.259 [0.256, 0.261] · 0.258 [0.254, 0.263] | 0.587 [0.580, 0.594] · 0.588 [0.581, 0.604] | 0.949 [0.937, 0.957] · 0.966 [0.952, 0.987] | 0.547 [0.536, 0.569] · 0.553 [0.543, 0.564] |
+| 1,000 | shuffled | `miss_new_sld` | 48.5 | 27.6 | 48.0 | 66.2 | 47.7 | 110.1 | 1.747 [1.716, 1.774] · 1.759 [1.705, 1.803] | 1.005 [0.986, 1.024] · 0.990 [0.969, 1.008] | 0.994 [0.967, 1.017] · 0.958 [0.930, 0.987] | 0.436 [0.428, 0.442] · 0.428 [0.420, 0.435] | 0.249 [0.244, 0.253] · 0.243 [0.238, 0.248] | 0.569 [0.550, 0.578] · 0.544 [0.529, 0.559] | 0.575 [0.564, 0.584] · 0.563 [0.552, 0.575] | 0.422 [0.412, 0.436] · 0.420 [0.407, 0.431] |
+| 1,000 | shuffled | `miss_under_sld` | 48.0 | 33.7 | 35.2 | 64.1 | 57.8 | 129.5 | 1.408 [1.367, 1.443] · 1.410 [1.377, 1.437] | 1.350 [1.318, 1.376] · 1.362 [1.342, 1.383] | 0.819 [0.794, 0.843] · 0.823 [0.798, 0.841] | 0.369 [0.361, 0.379] · 0.366 [0.360, 0.372] | 0.262 [0.257, 0.265] · 0.260 [0.256, 0.267] | 0.581 [0.574, 0.588] · 0.584 [0.570, 0.597] | 0.959 [0.948, 0.973] · 0.966 [0.947, 0.991] | 0.533 [0.523, 0.544] · 0.521 [0.509, 0.533] |
+| 10,000 | sorted | `miss_new_sld` | 79.4 | 54.5 | 95.5 | 132.0 | 84.8 | 162.0 | 1.454 [1.451, 1.460] · 1.454 [1.450, 1.459] | 0.829 [0.823, 0.833] · 0.828 [0.822, 0.832] | 0.932 [0.924, 0.938] · 0.931 [0.925, 0.937] | 0.489 [0.486, 0.492] · 0.490 [0.488, 0.492] | 0.336 [0.334, 0.338] · 0.337 [0.336, 0.338] | 0.641 [0.636, 0.645] · 0.640 [0.636, 0.643] | 0.570 [0.567, 0.573] · 0.569 [0.565, 0.571] | 0.414 [0.411, 0.417] · 0.414 [0.410, 0.419] |
+| 10,000 | sorted | `miss_under_sld` | 82.4 | 64.9 | 70.4 | 132.3 | 93.8 | 159.5 | 1.260 [1.233, 1.274] · 1.244 [1.230, 1.255] | 1.167 [1.158, 1.178] · 1.162 [1.151, 1.172] | 0.873 [0.864, 0.885] · 0.871 [0.860, 0.879] | 0.515 [0.512, 0.519] · 0.509 [0.507, 0.512] | 0.409 [0.406, 0.416] · 0.409 [0.406, 0.416] | 0.693 [0.682, 0.709] · 0.700 [0.692, 0.710] | 0.926 [0.915, 0.949] · 0.934 [0.921, 0.950] | 0.495 [0.488, 0.506] · 0.499 [0.491, 0.512] |
+| 10,000 | shuffled | `miss_new_sld` | 79.5 | 54.6 | 96.0 | 139.7 | 86.3 | 163.7 | 1.454 [1.448, 1.458] · 1.459 [1.455, 1.466] | 0.826 [0.823, 0.828] · 0.832 [0.829, 0.838] | 0.919 [0.914, 0.923] · 0.925 [0.916, 0.931] | 0.486 [0.484, 0.488] · 0.489 [0.487, 0.491] | 0.334 [0.333, 0.336] · 0.335 [0.334, 0.337] | 0.632 [0.628, 0.635] · 0.634 [0.629, 0.638] | 0.568 [0.565, 0.571] · 0.570 [0.568, 0.576] | 0.390 [0.385, 0.394] · 0.393 [0.389, 0.396] |
+| 10,000 | shuffled | `miss_under_sld` | 82.6 | 65.5 | 70.6 | 139.6 | 94.9 | 161.0 | 1.261 [1.242, 1.270] · 1.248 [1.234, 1.257] | 1.170 [1.162, 1.181] · 1.159 [1.154, 1.165] | 0.867 [0.856, 0.878] · 0.861 [0.849, 0.870] | 0.514 [0.510, 0.519] · 0.509 [0.505, 0.512] | 0.408 [0.405, 0.413] · 0.408 [0.404, 0.414] | 0.688 [0.678, 0.697] · 0.690 [0.682, 0.703] | 0.928 [0.922, 0.939] · 0.929 [0.922, 0.943] | 0.470 [0.466, 0.476] · 0.472 [0.465, 0.482] |
+| 100,000 | sorted | `miss_new_sld` | 103.2 | 70.5 | 127.3 | 217.5 | 128.0 | 197.3 | 1.463 [1.459, 1.466] · 1.462 [1.454, 1.473] | 0.811 [0.808, 0.814] · 0.809 [0.805, 0.816] | 0.797 [0.777, 0.806] · 0.803 [0.793, 0.812] | 0.519 [0.512, 0.522] · 0.518 [0.510, 0.522] | 0.355 [0.351, 0.357] · 0.354 [0.350, 0.357] | 0.545 [0.531, 0.551] · 0.549 [0.542, 0.554] | 0.555 [0.553, 0.556] · 0.553 [0.551, 0.555] | 0.325 [0.321, 0.330] · 0.327 [0.322, 0.334] |
+| 100,000 | sorted | `miss_under_sld` | 101.6 | 86.1 | 96.7 | 219.9 | 131.5 | 192.4 | 1.177 [1.158, 1.192] · 1.156 [1.141, 1.167] | 1.054 [1.048, 1.064] · 1.043 [1.031, 1.050] | 0.749 [0.710, 0.774] · 0.747 [0.722, 0.765] | 0.525 [0.518, 0.533] · 0.521 [0.509, 0.527] | 0.446 [0.442, 0.452] · 0.451 [0.442, 0.460] | 0.637 [0.605, 0.659] · 0.646 [0.627, 0.660] | 0.896 [0.888, 0.910] · 0.902 [0.892, 0.920] | 0.398 [0.391, 0.406] · 0.402 [0.392, 0.418] |
+| 100,000 | shuffled | `miss_new_sld` | 103.9 | 70.8 | 129.4 | 236.6 | 138.5 | 205.9 | 1.467 [1.463, 1.470] · 1.470 [1.466, 1.474] | 0.803 [0.797, 0.806] · 0.804 [0.801, 0.807] | 0.743 [0.736, 0.748] · 0.745 [0.739, 0.749] | 0.504 [0.502, 0.506] · 0.500 [0.494, 0.505] | 0.344 [0.341, 0.345] · 0.340 [0.336, 0.343] | 0.506 [0.501, 0.510] · 0.507 [0.503, 0.509] | 0.547 [0.543, 0.550] · 0.546 [0.545, 0.548] | 0.302 [0.297, 0.308] · 0.303 [0.301, 0.308] |
+| 100,000 | shuffled | `miss_under_sld` | 101.9 | 87.0 | 98.5 | 236.1 | 141.4 | 195.0 | 1.173 [1.153, 1.184] · 1.160 [1.134, 1.175] | 1.041 [1.032, 1.054] · 1.038 [1.029, 1.051] | 0.703 [0.679, 0.720] · 0.706 [0.685, 0.719] | 0.522 [0.516, 0.530] · 0.517 [0.511, 0.524] | 0.445 [0.438, 0.453] · 0.446 [0.438, 0.463] | 0.599 [0.579, 0.615] · 0.608 [0.593, 0.618] | 0.888 [0.880, 0.901] · 0.894 [0.880, 0.930] | 0.373 [0.369, 0.378] · 0.376 [0.367, 0.393] |
+| 1,000,000 | sorted | `miss_new_sld` | 159.0 | 189.4 | 223.4 | 524.3 | 344.6 | 453.0 | 0.845 [0.836, 0.858] · 0.836 [0.820, 0.846] | 0.715 [0.708, 0.724] · 0.712 [0.703, 0.723] | 0.460 [0.453, 0.469] · 0.451 [0.445, 0.456] | 0.353 [0.349, 0.358] · 0.349 [0.346, 0.353] | 0.418 [0.414, 0.422] · 0.418 [0.414, 0.423] | 0.544 [0.538, 0.551] · 0.539 [0.533, 0.546] | 0.846 [0.838, 0.854] · 0.852 [0.837, 0.866] | 0.370 [0.362, 0.384] · 0.372 [0.362, 0.388] |
+| 1,000,000 | sorted | `miss_under_sld` | 159.6 | 234.3 | 211.2 | 526.8 | 396.1 | 436.9 | 0.683 [0.678, 0.690] · 0.676 [0.667, 0.685] | 0.759 [0.751, 0.770] · 0.756 [0.748, 0.767] | 0.400 [0.393, 0.405] · 0.400 [0.393, 0.405] | 0.366 [0.363, 0.369] · 0.365 [0.362, 0.368] | 0.535 [0.532, 0.539] · 0.540 [0.536, 0.546] | 0.586 [0.575, 0.594] · 0.591 [0.582, 0.595] | 1.112 [1.097, 1.129] · 1.117 [1.102, 1.130] | 0.455 [0.447, 0.467] · 0.460 [0.448, 0.479] |
+| 1,000,000 | shuffled | `miss_new_sld` | 159.1 | 190.1 | 233.7 | 577.5 | 386.3 | 483.5 | 0.830 [0.819, 0.839] · 0.838 [0.827, 0.851] | 0.680 [0.676, 0.685] · 0.680 [0.664, 0.688] | 0.411 [0.408, 0.414] · 0.412 [0.408, 0.418] | 0.329 [0.328, 0.330] · 0.331 [0.328, 0.336] | 0.396 [0.392, 0.402] · 0.395 [0.393, 0.403] | 0.495 [0.488, 0.503] · 0.492 [0.487, 0.499] | 0.819 [0.811, 0.829] · 0.811 [0.793, 0.825] | 0.334 [0.331, 0.338] · 0.335 [0.331, 0.342] |
+| 1,000,000 | shuffled | `miss_under_sld` | 163.3 | 243.0 | 227.3 | 581.9 | 439.4 | 446.9 | 0.672 [0.663, 0.680] · 0.676 [0.669, 0.681] | 0.721 [0.716, 0.728] · 0.717 [0.707, 0.726] | 0.370 [0.366, 0.374] · 0.369 [0.365, 0.374] | 0.366 [0.364, 0.370] · 0.366 [0.362, 0.370] | 0.545 [0.540, 0.552] · 0.541 [0.536, 0.546] | 0.551 [0.543, 0.559] · 0.546 [0.542, 0.551] | 1.074 [1.062, 1.088] · 1.061 [1.046, 1.075] | 0.422 [0.416, 0.427] · 0.418 [0.412, 0.425] |
+
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.811 [0.808, 0.814]; 0.809 [0.805, 0.816])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.555 [0.553, 0.556]; 0.553 [0.551, 0.555]) <!-- docs-lint: allow (measured in this suite; the digits coincide with the retired figure strmap_positional_scan_surface_82f400b0) -->
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.325 [0.321, 0.330]; 0.327 [0.322, 0.334])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_dns` n = 100,000, sorted, `miss_new_sld` (no prediction): UNPREDICTED_LOSS (1.463 [1.459, 1.466]; 1.462 [1.454, 1.473])
+- `dns_c_predecessor` `expanse_dns_name_over_knot_qp` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.797 [0.777, 0.806]; 0.803 [0.793, 0.812])
+- `dns_c_predecessor` `expanse_dns_name_over_bind_qp` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.519 [0.512, 0.522]; 0.518 [0.510, 0.522])
+- `dns_c_predecessor` `expanse_dns_over_bind_qp` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.355 [0.351, 0.357]; 0.354 [0.350, 0.357])
+- `dns_c_predecessor` `expanse_dns_over_knot_qp` n = 100,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.545 [0.531, 0.551]; 0.549 [0.542, 0.554])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 100,000, sorted, `miss_under_sld` (no prediction): UNPREDICTED_LOSS (1.054 [1.048, 1.064]; 1.043 [1.031, 1.050])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 100,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.896 [0.888, 0.910]; 0.902 [0.892, 0.920])
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 100,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.398 [0.391, 0.406]; 0.402 [0.392, 0.418])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_dns` n = 100,000, sorted, `miss_under_sld` (no prediction): UNPREDICTED_LOSS (1.177 [1.158, 1.192]; 1.156 [1.141, 1.167])
+- `dns_c_predecessor` `expanse_dns_name_over_knot_qp` n = 100,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.749 [0.710, 0.774]; 0.747 [0.722, 0.765])
+- `dns_c_predecessor` `expanse_dns_name_over_bind_qp` n = 100,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.525 [0.518, 0.533]; 0.521 [0.509, 0.527])
+- `dns_c_predecessor` `expanse_dns_over_bind_qp` n = 100,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.446 [0.442, 0.452]; 0.451 [0.442, 0.460])
+- `dns_c_predecessor` `expanse_dns_over_knot_qp` n = 100,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.637 [0.605, 0.659]; 0.646 [0.627, 0.660])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.803 [0.797, 0.806]; 0.804 [0.801, 0.807])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.547 [0.543, 0.550]; 0.546 [0.545, 0.548]) <!-- docs-lint: allow (measured in this suite; the digits coincide with the retired figure strmap_positional_scan_surface_82f400b0) -->
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.302 [0.297, 0.308]; 0.303 [0.301, 0.308])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_dns` n = 100,000, shuffled, `miss_new_sld` (no prediction): UNPREDICTED_LOSS (1.467 [1.463, 1.470]; 1.470 [1.466, 1.474]) <!-- docs-lint: allow (measured in this suite; the digits coincide with the retired figure hot_string_single_threaded_pre_b868fb2e) -->
+- `dns_c_predecessor` `expanse_dns_name_over_knot_qp` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.743 [0.736, 0.748]; 0.745 [0.739, 0.749])
+- `dns_c_predecessor` `expanse_dns_name_over_bind_qp` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.504 [0.502, 0.506]; 0.500 [0.494, 0.505])
+- `dns_c_predecessor` `expanse_dns_over_bind_qp` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.344 [0.341, 0.345]; 0.340 [0.336, 0.343])
+- `dns_c_predecessor` `expanse_dns_over_knot_qp` n = 100,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.506 [0.501, 0.510]; 0.507 [0.503, 0.509])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 100,000, shuffled, `miss_under_sld` (no prediction): UNPREDICTED_LOSS (1.041 [1.032, 1.054]; 1.038 [1.029, 1.051])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 100,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.888 [0.880, 0.901]; 0.894 [0.880, 0.930])
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 100,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.373 [0.369, 0.378]; 0.376 [0.367, 0.393])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_dns` n = 100,000, shuffled, `miss_under_sld` (no prediction): UNPREDICTED_LOSS (1.173 [1.153, 1.184]; 1.160 [1.134, 1.175])
+- `dns_c_predecessor` `expanse_dns_name_over_knot_qp` n = 100,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.703 [0.679, 0.720]; 0.706 [0.685, 0.719])
+- `dns_c_predecessor` `expanse_dns_name_over_bind_qp` n = 100,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.522 [0.516, 0.530]; 0.517 [0.511, 0.524])
+- `dns_c_predecessor` `expanse_dns_over_bind_qp` n = 100,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.445 [0.438, 0.453]; 0.446 [0.438, 0.463])
+- `dns_c_predecessor` `expanse_dns_over_knot_qp` n = 100,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.599 [0.579, 0.615]; 0.608 [0.593, 0.618])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 1,000,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.715 [0.708, 0.724]; 0.712 [0.703, 0.723])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 1,000,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.846 [0.838, 0.854]; 0.852 [0.837, 0.866])
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 1,000,000, sorted, `miss_new_sld` (no prediction): below 1.0 (0.370 [0.362, 0.384]; 0.372 [0.362, 0.388])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 1,000,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.759 [0.751, 0.770]; 0.756 [0.748, 0.767])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 1,000,000, sorted, `miss_under_sld` (no prediction): UNPREDICTED_LOSS (1.112 [1.097, 1.129]; 1.117 [1.102, 1.130])
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 1,000,000, sorted, `miss_under_sld` (no prediction): below 1.0 (0.455 [0.447, 0.467]; 0.460 [0.448, 0.479])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 1,000,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.680 [0.676, 0.685]; 0.680 [0.664, 0.688])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 1,000,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.819 [0.811, 0.829]; 0.811 [0.793, 0.825])
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 1,000,000, shuffled, `miss_new_sld` (no prediction): below 1.0 (0.334 [0.331, 0.338]; 0.335 [0.331, 0.342])
+- `dns_c_predecessor` `expanse_dns_name_over_expanse_direct` n = 1,000,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.721 [0.716, 0.728]; 0.717 [0.707, 0.726])
+- `dns_c_predecessor` `expanse_dns_over_expanse_direct` n = 1,000,000, shuffled, `miss_under_sld` (no prediction): UNPREDICTED_LOSS (1.074 [1.062, 1.088]; 1.061 [1.046, 1.075])
+- `dns_c_predecessor` `expanse_dns_over_btreemap` n = 1,000,000, shuffled, `miss_under_sld` (no prediction): below 1.0 (0.422 [0.416, 0.427]; 0.418 [0.412, 0.425])
+
+### Closest encloser
+
+One operation is a whole probe. `expanse_dns` and `bind_qp_lookup` make one call; the other arms run the loop of k + 1 exact lookups, k uniform in 1..=3.
+
+Workload `dns_c_closest_encloser` (measured: 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic), dcab72fc). Arm columns are median ns per operation in dispatch 1; a ratio is the first arm's time over the second's, geometric mean of the per-round ratios with its BCa 95% interval, dispatch 1 then dispatch 2. Below 1.0 the first arm is faster.
+
+| n | order | probes | `expanse_dns` | `expanse_direct` | `qp_trie` | `knot_qp` | `bind_qp` | `bind_qp_lookup` | `expanse_dns_over_bind_qp_lookup` | `expanse_dns_over_knot_qp` | `expanse_dns_over_expanse_direct` | `expanse_dns_over_bind_qp` | `expanse_dns_over_qp_trie` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1,000 | sorted | `encloser` | 34.9 | 52.9 | 44.4 | 110.0 | 173.6 | 116.9 | 0.297 [0.293, 0.301] · 0.300 [0.291, 0.304] | 0.318 [0.311, 0.322] · 0.317 [0.312, 0.322] | 0.657 [0.644, 0.671] · 0.670 [0.657, 0.681] | 0.200 [0.195, 0.204] · 0.204 [0.198, 0.206] | 0.787 [0.769, 0.805] · 0.789 [0.774, 0.800] |
+| 1,000 | shuffled | `encloser` | 34.9 | 52.5 | 44.4 | 109.8 | 170.6 | 116.3 | 0.298 [0.293, 0.304] · 0.301 [0.295, 0.307] | 0.317 [0.311, 0.322] · 0.323 [0.318, 0.330] | 0.661 [0.651, 0.672] · 0.671 [0.655, 0.685] | 0.203 [0.198, 0.206] · 0.204 [0.199, 0.207] | 0.786 [0.774, 0.800] · 0.798 [0.777, 0.816] |
+| 10,000 | sorted | `encloser` | 70.1 | 113.5 | 93.9 | 161.8 | 234.4 | 154.0 | 0.456 [0.452, 0.461] · 0.453 [0.448, 0.458] | 0.434 [0.431, 0.439] · 0.434 [0.429, 0.440] | 0.620 [0.613, 0.626] · 0.622 [0.614, 0.630] | 0.299 [0.297, 0.303] · 0.299 [0.296, 0.303] | 0.747 [0.739, 0.756] · 0.753 [0.745, 0.761] |
+| 10,000 | shuffled | `encloser` | 70.1 | 113.6 | 94.6 | 162.0 | 234.2 | 154.0 | 0.456 [0.454, 0.461] · 0.455 [0.450, 0.460] | 0.434 [0.432, 0.437] · 0.433 [0.427, 0.438] | 0.619 [0.613, 0.626] · 0.622 [0.616, 0.628] | 0.300 [0.298, 0.302] · 0.300 [0.296, 0.303] | 0.742 [0.734, 0.751] · 0.738 [0.723, 0.749] |
+| 100,000 | sorted | `encloser` | 91.9 | 132.1 | 140.5 | 211.6 | 246.7 | 179.1 | 0.513 [0.505, 0.519] · 0.516 [0.511, 0.521] | 0.432 [0.430, 0.436] · 0.433 [0.429, 0.438] | 0.698 [0.693, 0.704] · 0.700 [0.694, 0.706] | 0.373 [0.371, 0.376] · 0.373 [0.371, 0.376] | 0.658 [0.651, 0.665] · 0.656 [0.651, 0.660] |
+| 100,000 | shuffled | `encloser` | 92.2 | 133.3 | 142.0 | 215.8 | 248.1 | 178.1 | 0.517 [0.513, 0.522] · 0.518 [0.512, 0.523] | 0.426 [0.422, 0.431] · 0.428 [0.422, 0.433] | 0.697 [0.691, 0.705] · 0.697 [0.688, 0.706] | 0.372 [0.366, 0.376] · 0.372 [0.368, 0.376] | 0.654 [0.648, 0.660] · 0.652 [0.644, 0.657] |
+| 1,000,000 | sorted | `encloser` | 153.3 | 251.3 | 299.8 | 327.4 | 378.1 | 300.8 | 0.511 [0.505, 0.517] · 0.511 [0.507, 0.519] | 0.464 [0.456, 0.473] · 0.467 [0.454, 0.475] | 0.617 [0.608, 0.632] · 0.616 [0.609, 0.625] | 0.406 [0.402, 0.413] · 0.407 [0.403, 0.412] | 0.520 [0.511, 0.530] · 0.519 [0.512, 0.526] |
+| 1,000,000 | shuffled | `encloser` | 161.0 | 267.3 | 318.1 | 367.6 | 381.7 | 300.2 | 0.536 [0.530, 0.544] · 0.531 [0.526, 0.536] | 0.437 [0.429, 0.445] · 0.434 [0.424, 0.441] | 0.607 [0.600, 0.614] · 0.606 [0.598, 0.614] | 0.422 [0.417, 0.427] · 0.419 [0.415, 0.423] | 0.506 [0.501, 0.512] · 0.501 [0.497, 0.504] |
+
+- `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 100,000, sorted, `encloser` (no prediction): below 1.0 (0.373 [0.371, 0.376]; 0.373 [0.371, 0.376])
+- `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 100,000, sorted, `encloser` (no prediction): below 1.0 (0.658 [0.651, 0.665]; 0.656 [0.651, 0.660])
+- `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 100,000, shuffled, `encloser` (no prediction): below 1.0 (0.372 [0.366, 0.376]; 0.372 [0.368, 0.376])
+- `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 100,000, shuffled, `encloser` (no prediction): below 1.0 (0.654 [0.648, 0.660]; 0.652 [0.644, 0.657])
+- `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 1,000,000, sorted, `encloser` (no prediction): below 1.0 (0.406 [0.402, 0.413]; 0.407 [0.403, 0.412])
+- `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 1,000,000, sorted, `encloser` (no prediction): below 1.0 (0.520 [0.511, 0.530]; 0.519 [0.512, 0.526])
+- `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.422 [0.417, 0.427]; 0.419 [0.415, 0.423])
+- `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.506 [0.501, 0.512]; 0.501 [0.497, 0.504])
 
 ## Reproduce
 
