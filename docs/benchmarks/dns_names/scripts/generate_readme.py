@@ -656,7 +656,7 @@ def decode_line(results: Path) -> str:
                      f"on the step before, {'kept' if st['kept'] else 'not kept'}")
         prev = st if st["kept"] else prev
     return (f"The conversion of the key back to a name, on `{d['arm']}`, step by step: "
-            + "; ".join(parts) + f". Exact counts from the same kind of replica, "
+            + "; ".join(parts) + ". Exact counts from the same kind of replica, "
             "`results/callgrind_a10_decode.json`; no other arm differs between the steps.")
 
 
