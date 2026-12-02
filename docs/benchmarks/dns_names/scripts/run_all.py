@@ -42,10 +42,11 @@ directory; nothing is installed. The artifacts are
 
 `--c-arms --dns` is that build's four binaries read for amendment A5: the arm
 `expanse_dns` (`ExpanseDnsMap` on wire names) paired over each twin, and the
-census with the arm's row. It writes `results/baseline_c_dns_a9_*.json`
-(amendment A9; A5's `baseline_c_dns_*.json`, A6's `baseline_c_dns_a6_*.json`
-and A7's `baseline_c_dns_a7_*.json` are records of the harness and of the map
-before it, and hold no census). After the last timed process the runner adds
+census with the arm's row. It writes `results/baseline_c_dns_a10_*.json`
+(amendment A10, which adds `expanse_dns_name` on the predecessor lookup;
+A5's `baseline_c_dns_*.json`, A6's `baseline_c_dns_a6_*.json`, A7's
+`baseline_c_dns_a7_*.json` and A9's `baseline_c_dns_a9_*.json` are records of
+the harness and of the map before it; A5's to A7's hold no census). After the last timed process the runner adds
 to the census what `scripts/dns_name_bounds.py` derives for the map's trie
 and for the string map on the same names (prediction J2).
 
@@ -167,14 +168,20 @@ DNS_PAIRS = {
     "dns_c_closest_encloser": ("bind_qp_lookup", KNOT, "expanse_direct", BIND, "qp_trie"),
 }
 #: The mode's artifacts carry the amendment that last changed the map.
-DNS_STEM = "baseline_c_dns_a9_"
+DNS_STEM = "baseline_c_dns_a10_"
+#: Amendment A10: `ExpanseDnsMap::predecessor_name`, which writes the name it
+#: found, beside `expanse_dns`, whose name the harness reads from its table.
+DNS_NAME = "expanse_dns_name"
+DNS_EXTRA_ARMS = {"dns_c_predecessor": (DNS_NAME,)}
+DNS_NAME_PAIRS = (DNS, BIND, "expanse_direct")
 C_DNS_ARTIFACTS = [f.replace("baseline_c_", DNS_STEM) for f in C_ARTIFACTS]
 ALL_TIMED = {**TIMED, **C_TIMED}
 MEMORIES = (MEMORY[0], C_MEMORY[0])
 
 
 def timed_arms(bench: str, bind: bool, dns: bool = False) -> tuple:
-    return ALL_TIMED[bench][1] + (BIND_ARMS[bench] if bind else ()) + ((DNS,) if dns else ())
+    return (ALL_TIMED[bench][1] + (BIND_ARMS[bench] if bind else ())
+            + (((DNS,) + DNS_EXTRA_ARMS.get(bench, ())) if dns else ()))
 
 ESTIMATOR_RATIO = (
     "paired per round: the first-named arm's ns per operation over the second's, so a "
@@ -274,10 +281,12 @@ def annotate_timed(bench: str, cells: list[dict], bind: bool = False,
             pairs = [(a, KNOT) for a in arms if a != KNOT]
             pairs += [C_CONTROL] if C_CONTROL[1] in arms else []
             if bind:
-                pairs += [(a, BIND) for a in arms if not a.startswith("bind_") and a != DNS]
+                pairs += [(a, BIND) for a in arms
+                          if not a.startswith("bind_") and a not in (DNS, DNS_NAME)]
                 pairs += list(BIND_EXTRA_PAIRS.get(bench, ()))
             if dns:
                 pairs = [p for p in pairs if DNS not in p] + [(DNS, t) for t in DNS_PAIRS[bench]]
+                pairs += [(a, t) for a in DNS_EXTRA_ARMS.get(bench, ()) for t in DNS_NAME_PAIRS]
         else:
             pairs = ([(SUBJECT, a) for a in arms if a not in (SUBJECT, PRE)]
                      + list(EXTRA_PAIRS.get(bench, ())))
@@ -729,7 +738,12 @@ def self_test() -> int:
         assert got == [], f"{bench} --dns: the binary's shape must pass the gate: {got}"
         ratios = art["cells"][0]["ratios"]
         assert {f"{DNS}_over_{t}" for t in DNS_PAIRS[bench]} <= set(ratios), ratios.keys()
-        assert not any(k.endswith(f"_over_{DNS}") for k in ratios), ratios.keys()
+        # Nothing is paired over the arm but A10's name-returning twin of it.
+        over_dns = {k for k in ratios if k.endswith(f"_over_{DNS}")}
+        want = {f"{a}_over_{DNS}" for a in DNS_EXTRA_ARMS.get(bench, ())}
+        assert over_dns == want, ratios.keys()
+        assert {f"{a}_over_{t}" for a in DNS_EXTRA_ARMS.get(bench, ())
+                for t in DNS_NAME_PAIRS + (KNOT,)} <= set(ratios), ratios.keys()
     # Arm k reads (100 + rd)(k + 1): `expanse_dns` (eighth on get) over
     # `bind_qp` (sixth) is exactly 8/6 each round.
     d_get = build_artifact("dns_c_get", [(_synthetic("dns_c_get", rd, True, True), window)

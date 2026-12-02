@@ -1277,7 +1277,7 @@ docs/benchmarks/dns_names/run.sh --quick  # smoke run into results/quick/ (gitig
 git submodule update --init --depth 1 third_party/knot
 docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host
 docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND
-docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A9; A5 to A7 before it)
+docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A10; A5 to A9 before it)
 python3 docs/benchmarks/dns_names/scripts/generate_readme.py
 ```
 

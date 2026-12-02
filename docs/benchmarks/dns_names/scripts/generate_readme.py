@@ -51,6 +51,12 @@ F_FILES = {wid: stem.replace("c_dns_", "c_dns_a7_", 1) for wid, stem in D_FILES.
 #: Amendment A9: the map on a trie of its own; its dispatch runs the census too.
 G_FILES = {wid: stem.replace("c_dns_", "c_dns_a9_", 1) for wid, stem in D_FILES.items()}
 G_MEM = "c_dns_a9_memory"
+#: Amendment A10: a predecessor lookup that returns the name, and a leaf search by word.
+H_FILES = {wid: stem.replace("c_dns_", "c_dns_a10_", 1) for wid, stem in D_FILES.items()}
+H_MEM = "c_dns_a10_memory"
+NAME = run_all.DNS_NAME
+#: A10's L1: the dev-box Callgrind replica of `dnsmap_predecessor`, base and change.
+L1_FILE = "callgrind_a10_leaf_search.json"
 #: A9's J2, as pre-registered: `mem_used(expanse_direct) - mem_used(expanse_dns)`, in bytes.
 J2_DIFF = {1_000: 21_904, 10_000: 221_296, 100_000: 2_169_984, 1_000_000: 21_804_384}
 DNS = run_all.DNS
@@ -579,17 +585,53 @@ def dns_memory_table(g_mem) -> list[str]:
     return out
 
 
-def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = False) -> list[str]:
-    """Amendment A5's section, A6's, A7's or A9's: `ExpanseDnsMap` against both name-server tries."""
+def l1_line(results: Path) -> tuple[str, str]:
+    """A10's L1 verdict and its sentence, from the committed Callgrind replica."""
+    path = results / L1_FILE
+    if not path.is_file():
+        return "not measured", "L1 (`dnsmap_predecessor/names` retires fewer instructions): not measured."
+    d = json.loads(path.read_text(encoding="utf-8"))
+    arm = d["arms"]["dnsmap_predecessor/names"]
+    base, head, ops = arm["base"], arm["head"], d["ops"]
+    verdict = "PASS" if head < base else "REFUTED"
+    return verdict, (
+        f"L1 (`dnsmap_predecessor/names` retires fewer instructions at `{d['head']}` than at "
+        f"`{d['base']}`): {verdict}, {base:,} against {head:,} instructions over {ops:,} "
+        f"lookups, {base / ops:.1f} against {head / ops:.1f} per lookup "
+        f"({100 * (head - base) / base:+.2f}%). Exact counts from a Callgrind replica of the "
+        f"`instructions` bench ({d['toolchain']}), `results/{L1_FILE}`; the pull request's "
+        "own Callgrind job compares against `main`, where the map is another structure.")
+
+
+def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = False,
+              l1: str = "") -> list[str]:
+    """Amendment A5's section, A6's, A7's, A9's or A10's: `ExpanseDnsMap` against both name-server tries."""
     a6 = amend != "A5"
-    files = {"A5": D_FILES, "A6": E_FILES, "A7": F_FILES, "A9": G_FILES}[amend]
+    files = {"A5": D_FILES, "A6": E_FILES, "A7": F_FILES, "A9": G_FILES, "A10": H_FILES}[amend]
     d_get, d_pred, d_enc = (D[w] for w in files)
     over = lambda twin: f"{DNS}_over_{twin}"  # noqa: E731
     ids = {"A5": ("D1", "D2", "D3", "D4", "D5"), "A6": ("E1", "E2", "E3", "E4"),
-           "A7": ("F1", "F2", "F3", "F4", "F5"), "A9": ("J4",)}[amend]
+           "A7": ("F1", "F2", "F3", "F4", "F5"), "A9": ("J4",), "A10": ("L4",)}[amend]
     speed = [V.get(p) for p in ids]
     met = all(v == "PASS" for v in speed)
-    if amend == "A9":
+    if amend == "A10":
+        out = ["## A predecessor lookup that returns the name (A10)", "",
+               f"`{NAME}` is `ExpanseDnsMap::predecessor_name`: the lookup of `{DNS}` with the "
+               "wire name of what it found written into the caller's 255-octet buffer, rebuilt "
+               "from the node chunks and the leaf block the lookup read. It reads no table; "
+               f"`{DNS}`, `{KNOT}` and `{BIND}` return a value through which the harness reads "
+               "the name from its table of names. The same commit carries a leaf-block search "
+               "that compares each name's first eight bytes as one word (METHODOLOGY.md "
+               "A10.1), which `predecessor`, `insert` and `remove` go through. These are "
+               "separate runs; A9's timed predecessor figures above were measured before the "
+               "search change.", "",
+               l1,
+               f"L2 (`{NAME}` faster than `{DNS}` at n = 1,000,000): {V.get('L2')}. "
+               f"L3 (`{NAME}` faster than `{KNOT}` and than `{BIND}` at n = 1,000,000): "
+               f"{V.get('L3')}. L4 (A9's J4 again, on the changed search): {V.get('L4')}.",
+               f"`{NAME}` over `expanse_direct` carries no prediction and is listed below "
+               "the predecessor table; a ratio above 1.0 there is a loss.", ""]
+    elif amend == "A9":
         smaller = V.get("J2") == "PASS" and V.get("J3") == "PASS"
         out = ["## The DNS name map on a trie of its own (A9)", "",
                f"`{DNS}` no longer wraps the string map. It holds a trie of the same word-map "
@@ -655,7 +697,7 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
            "both tries hold fewer bytes per name (KM1, BM1).", ""]
     first = next(a for arts in D.values() for a in arts if a is not None)
     now = first["provenance"]["commit"]
-    if amend == "A9":
+    if amend in ("A9", "A10"):
         pass
     elif amend != "A7":
         out += [f"These figures were measured at `{now}`, before `KnotTrie::get_leq` gained its "
@@ -674,9 +716,14 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
         out += ["From amendment A9 the map is built differently (the section below): the "
                 "figures in this section describe the string-map wrapper and are not figures "
                 "of the map as it is now.", ""]
+    if later and amend == "A9":
+        out += ["From amendment A10 a leaf block is searched differently (the section below): "
+                "this section's predecessor figures were measured before that change. Its "
+                "census and its exact-lookup and closest-encloser figures are of code A10 "
+                "does not change.", ""]
     out += provenance(D, {"A5": "c_dns_*", "A6": "c_dns_a6_*", "A7": "c_dns_a7_*",
-                          "A9": "c_dns_a9_*"}[amend]) + [""]
-    if amend == "A9":
+                          "A9": "c_dns_a9_*", "A10": "c_dns_a10_*"}[amend]) + [""]
+    if amend in ("A9", "A10"):
         out += dns_memory_table(g_mem)
 
     def unpredicted(arts, wid, names_for):
@@ -704,13 +751,19 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
     out += ["### Predecessor of an absent name", "",
             f"`{DNS}`, `{KNOT}` and `{BIND}` each return the value alone, and the key is read "
             "from the harness's table through it; `expanse_direct` rebuilds the key bytes.", ""]
+    named = amend == "A10"
     out += timing_table(d_pred, "dns_c_predecessor",
-                        (DNS, "expanse_direct", "btreemap", KNOT, BIND),
-                        (over(BIND), over(KNOT), over("expanse_direct"),
-                         over("btreemap"))) + [""]
+                        ((NAME,) if named else ()) + (DNS, "expanse_direct", "btreemap", KNOT, BIND),
+                        ((f"{NAME}_over_{DNS}", f"{NAME}_over_expanse_direct",
+                          f"{NAME}_over_{KNOT}", f"{NAME}_over_{BIND}") if named else ())
+                        + (over(BIND), over(KNOT), over("expanse_direct"),
+                           over("btreemap"))) + [""]
     out += unpredicted(d_pred, "dns_c_predecessor", lambda key: (
-        over("expanse_direct"), over("btreemap")) + (
-        () if key[0] == 1_000_000 else (over(BIND), over(KNOT)))) + [""]
+        ((f"{NAME}_over_expanse_direct",) if named else ())
+        + (over("expanse_direct"), over("btreemap")) + (
+            () if key[0] == 1_000_000 else (
+                ((f"{NAME}_over_{DNS}", f"{NAME}_over_{KNOT}", f"{NAME}_over_{BIND}")
+                 if named else ()) + (over(BIND), over(KNOT)))))) + [""]
 
     out += ["### Closest encloser", "",
             f"One operation is a whole probe. `{DNS}` and `bind_qp_lookup` make one call; the "
@@ -1040,6 +1093,37 @@ def render(results: Path = RESULTS) -> str:
         V["J5"] = add(f"A9 J5 `dns_c_get`: `{DNS}` faster than `expanse_direct` at "
                       "n = 1,000,000", tv, tn)
 
+    H = {wid: load(stem, results) for wid, stem in H_FILES.items()}
+    h_get, h_pred, h_enc = (H[w] for w in H_FILES)
+    h_mem = load(H_MEM, results)
+    h_any = any(a is not None for arts in H.values() for a in arts)
+    l1_verdict, l1_text = l1_line(results)
+    if h_any:
+        rows.append("| A10 L1 `instructions`: `dnsmap_predecessor/names` retires fewer "
+                    f"instructions than before the leaf search change (exact) | 1 | {l1_verdict} | |")
+        tv, tn = timing_prediction(h_pred, f"{NAME}_over_{DNS}", "below", BIG,
+                                   "dns_c_predecessor")
+        V["L2"] = add(f"A10 L2 `dns_c_predecessor`: `{NAME}` faster than `{DNS}` at "
+                      "n = 1,000,000", tv, tn)
+        v, n = [], []
+        for twin in (KNOT, BIND):
+            tv, tn = timing_prediction(h_pred, f"{NAME}_over_{twin}", "below", BIG,
+                                       "dns_c_predecessor")
+            v += tv
+            n += tn
+        V["L3"] = add(f"A10 L3 `dns_c_predecessor`: `{NAME}` faster than `{KNOT}` and than "
+                      f"`{BIND}` at n = 1,000,000", v, n)
+        v, n = [], []
+        for arts, wid, twins, pops in ((h_get, "dns_c_get", (BIND, KNOT), BIG),
+                                       (h_enc, "dns_c_closest_encloser",
+                                        ("bind_qp_lookup", KNOT), EVAL_N),
+                                       (h_pred, "dns_c_predecessor", (BIND, KNOT), BIG)):
+            for twin in twins:
+                tv, tn = timing_prediction(arts, f"{DNS}_over_{twin}", "below", pops, wid)
+                v += tv
+                n += tn
+        V["L4"] = add(f"A10 L4: A9's J4 again, `{DNS}` on the changed leaf search", v, n)
+
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
             "§4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, "
@@ -1056,7 +1140,9 @@ def render(results: Path = RESULTS) -> str:
             + ("; the A7 rows are amendment A7's, the same harness with the map's key "
                "assembled in whole words" if f_any else "")
             + ("; the A9 rows are amendment A9's, for the map on a trie of its own, with "
-               "its census" if g_any else "") + ". A timing cell is PASS only when its interval lies on "
+               "its census" if g_any else "")
+            + ("; the A10 rows are amendment A10's, for the predecessor lookup that "
+               "returns the name" if h_any else "") + ". A timing cell is PASS only when its interval lies on "
             "the predicted side of the threshold in both dispatches. No result here has had "
             "independent review.", "",
             "| Prediction | Cells | Verdict | Breakdown |", "|---|---|---|---|"] + rows + [""]
@@ -1236,7 +1322,9 @@ def render(results: Path = RESULTS) -> str:
     if f_any:
         out += d_section(F, V, "A7", later=g_any)
     if g_any:
-        out += d_section(G, V, "A9", g_mem=g_mem)
+        out += d_section(G, V, "A9", g_mem=g_mem, later=h_any)
+    if h_any:
+        out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
@@ -1244,7 +1332,7 @@ def render(results: Path = RESULTS) -> str:
             "git submodule update --init --depth 1 third_party/knot",
             "docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host",
             "docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND",
-            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A9; A5 to A7 before it)",
+            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A10; A5 to A9 before it)",
             "python3 docs/benchmarks/dns_names/scripts/generate_readme.py", "```", "",
             "On a pull request, `/benchmark dns_names` runs the same runner on the bare-metal "
             "host and `/benchmark dns_names_c` and `/benchmark dns_names_c_bind` the C-arm modes. The harnesses are "

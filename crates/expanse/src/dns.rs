@@ -37,7 +37,7 @@
 //! `docs/benchmarks/dns_names/METHODOLOGY.md` A9 has the layout and what it
 //! was measured against.
 
-use crate::dns_trie::DnsTrie;
+use crate::dns_trie::{DnsTrie, KEY_OUT};
 use core::mem::MaybeUninit;
 
 /// Longest wire name: 255 octets, the root label included (RFC 1035 §2.3.4).
@@ -852,6 +852,48 @@ pub fn encode_wire_name(wire: &[u8], out: &mut [u8; DNS_KEY_MAX]) -> Result<usiz
     Ok(w.len)
 }
 
+/// Writes the wire name whose stored key is `key` into `out` and returns its
+/// length: the inverse of [`encode_wire_name`], up to the case it folds.
+///
+/// `key` is a key the map stores, so its labels fit a wire name.
+fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
+    // The key holds the rightmost label first, so the name is written from
+    // its end and moved to the front once its length is known.
+    let mut pos = WIRE_NAME_MAX - 1;
+    out[pos] = 0;
+    let mut a = 0;
+    while a < key.len() {
+        let (mut b, mut pairs) = (a, 0);
+        while key[b] != SEP {
+            let step = 1 + usize::from(key[b] == ESC);
+            pairs += step - 1;
+            b += step;
+        }
+        let len = b - a - pairs;
+        pos -= len;
+        if pairs == 0 {
+            out[pos..pos + len].copy_from_slice(&key[a..b]);
+        } else {
+            let (mut from, mut to) = (a, pos);
+            while from < b {
+                if key[from] == ESC {
+                    out[to] = key[from + 1] - 2;
+                    from += 2;
+                } else {
+                    out[to] = key[from];
+                    from += 1;
+                }
+                to += 1;
+            }
+        }
+        pos -= 1;
+        out[pos] = len as u8;
+        a = b + 1;
+    }
+    out.copy_within(pos.., 0);
+    WIRE_NAME_MAX - pos
+}
+
 /// A map from domain names, given in wire form, to `u64` values.
 ///
 /// See the [module docs](self) for the stored key and its order.
@@ -974,6 +1016,44 @@ impl ExpanseDnsMap {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
         self.inner.at_or_before(buf.bytes(w))
+    }
+
+    /// [`predecessor`](Self::predecessor) with the name it found: writes the
+    /// wire name of the greatest stored name at or before `name` to the
+    /// front of `out` and returns its length and its value.
+    ///
+    /// The name is in the canonical form the map stores, ASCII letters in
+    /// lower case (RFC 4034 §6.2), whatever case it was inserted in. It is
+    /// rebuilt from what the lookup reads, so a caller answering a denial of
+    /// existence keeps no table from values back to names.
+    ///
+    /// ```
+    /// use expanse_trie::dns::{ExpanseDnsMap, WIRE_NAME_MAX};
+    ///
+    /// let mut zone = ExpanseDnsMap::new();
+    /// zone.insert(b"\x07Example\x03com\0", 1).unwrap();
+    /// let mut owner = [0u8; WIRE_NAME_MAX];
+    /// let (len, value) = zone
+    ///     .predecessor_name(b"\x04mail\x07example\x03com\0", &mut owner)
+    ///     .unwrap();
+    /// assert_eq!((&owner[..len], value), (&b"\x07example\x03com\0"[..], 1));
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn predecessor_name(
+        &self,
+        name: &[u8],
+        out: &mut [u8; WIRE_NAME_MAX],
+    ) -> Option<(usize, u64)> {
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        let mut key = [const { MaybeUninit::<u8>::uninit() }; KEY_OUT];
+        let (len, value) = self.inner.key_at_or_before(buf.bytes(w), &mut key)?;
+        // SAFETY: `key_at_or_before` wrote `key[..len]`, every byte of the
+        // stored key it returns the length of; `MaybeUninit<u8>` has `u8`'s
+        // layout.
+        let key = unsafe { core::slice::from_raw_parts(key.as_ptr().cast::<u8>(), len) };
+        Some((decode_key(key, out), value))
     }
 }
 
@@ -1264,7 +1344,7 @@ mod tests {
             );
         }
 
-        let mut ancestors = 0;
+        let (mut ancestors, mut named) = (0, 0);
         for _ in 0..(if cfg!(miri) { 300 } else { 20_000 }) {
             let probe = gen_name(&mut rng);
             let key = model_key(&probe);
@@ -1274,6 +1354,18 @@ mod tests {
                 model.range(..=key.clone()).next_back().map(|(_, v)| *v),
                 "{probe:?}"
             );
+            // The same answer with its name: the model's key, leftmost
+            // label first, as a wire name.
+            let mut owner = [0u8; WIRE_NAME_MAX];
+            let got = zone
+                .predecessor_name(&probe, &mut owner)
+                .map(|(len, v)| (owner[..len].to_vec(), v));
+            let want = model.range(..=key.clone()).next_back().map(|(k, v)| {
+                let labels: Vec<&[u8]> = k.iter().rev().map(Vec::as_slice).collect();
+                (wire(&labels), *v)
+            });
+            assert_eq!(got, want, "{probe:?}");
+            named += usize::from(matches!(&want, Some((w, _)) if w.len() > 9));
             // The closest encloser: the longest run of rightmost labels stored.
             let want = (0..=key.len()).rev().find_map(|kept| {
                 model.get(&key[..kept]).map(|v| {
@@ -1289,6 +1381,7 @@ mod tests {
             ancestors += usize::from(matches!(want, Some((o, _)) if o > 0));
         }
         assert!(ancestors > 0, "no probe had a proper ancestor");
+        assert!(named > 0, "no predecessor's key went past its first chunk");
 
         for w in &names {
             let key = model_key(w);

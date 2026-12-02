@@ -62,6 +62,10 @@ const NODE_BYTES: usize = size_of::<MapCore>();
 /// Longest key the trie is handed: [`DNS_KEY_MAX`](crate::dns::DNS_KEY_MAX).
 const KEY_MAX: usize = crate::dns::DNS_KEY_MAX;
 
+/// Room [`DnsTrie::key_at_or_before`] writes a key into: the longest key,
+/// and its last chunk stored whole.
+pub(crate) const KEY_OUT: usize = KEY_MAX + CHUNK;
+
 /// Nodes on the longest key's path.
 const LEVELS: usize = KEY_MAX / CHUNK + 1;
 
@@ -264,6 +268,34 @@ impl Leaf {
                 Err(at) => at.checked_sub(1)?,
             };
             Some(self.value(i))
+        }
+    }
+
+    /// The remainder of name `i`.
+    #[inline(always)]
+    unsafe fn part<'a>(self, i: usize) -> &'a [u8] {
+        // SAFETY: `i < n`; the lengths before `i` sum to its offset, and the
+        // lengths sum to `total`, so the range is inside the bytes.
+        unsafe {
+            let lengths = self.lengths();
+            let at: usize = lengths[..i].iter().map(|&l| l as usize).sum();
+            self.bytes().get_unchecked(at..at + lengths[i] as usize)
+        }
+    }
+
+    /// [`at_or_before`](Self::at_or_before), with the name's remainder
+    /// written at `out + off`: the key's length and the value.
+    unsafe fn key_at_or_before(self, rem: &[u8], out: *mut u8, off: usize) -> Option<(usize, u64)> {
+        // SAFETY: a live block. The caller's buffer has room for any stored
+        // key, and `off` plus this remainder is the length of one.
+        unsafe {
+            let i = match self.search(rem) {
+                Ok(i) => i,
+                Err(at) => at.checked_sub(1)?,
+            };
+            let part = self.part(i);
+            core::ptr::copy_nonoverlapping(part.as_ptr(), out.add(off), part.len());
+            Some((off + part.len(), self.value(i)))
         }
     }
 
@@ -716,6 +748,104 @@ impl DnsTrie {
                 let leaf = Leaf::from_word(word);
                 // SAFETY: a live block, which holds at least one name.
                 return unsafe { leaf.value(leaf.n() - 1) };
+            }
+            // SAFETY: an untagged word addresses a live child node, and a
+            // linked child holds at least one entry.
+            (chunk, word) = unsafe { &*(word as *const MapCore) }
+                .last()
+                .expect("a linked child node is never empty");
+        }
+    }
+
+    /// The greatest stored key at or before `key`, written to `out`: its
+    /// length and its value. Only `out[..length]` means anything afterwards.
+    #[inline(always)]
+    pub(crate) fn key_at_or_before(
+        &self,
+        key: &[u8],
+        out: &mut [core::mem::MaybeUninit<u8>; KEY_OUT],
+    ) -> Option<(usize, u64)> {
+        // SAFETY: the root is a live node, and `out` has `KEY_OUT` bytes.
+        unsafe { Self::key_at_or_before_in(&self.root, key, out.as_mut_ptr().cast::<u8>(), 0) }
+    }
+
+    /// [`key_at_or_before`](Self::key_at_or_before) below `node`, whose keys
+    /// start `off` bytes into the stored key.
+    ///
+    /// # Safety
+    ///
+    /// `node` is a live node of this trie at depth `off / CHUNK`, and `out`
+    /// is writable for `KEY_OUT` bytes. A stored key is at most `KEY_MAX`
+    /// long, so a chunk written whole at any level of one ends inside it.
+    unsafe fn key_at_or_before_in(
+        node: &MapCore,
+        key: &[u8],
+        out: *mut u8,
+        off: usize,
+    ) -> Option<(usize, u64)> {
+        let (chunk, terminal) = chunk_at(key);
+        let (found, word) = node.prev_at_or_before(chunk)?;
+        if found == chunk && !terminal {
+            let rem = &key[CHUNK..];
+            // SAFETY: as `at_or_before_in`; the chunk is eight bytes of a
+            // stored key that continues below.
+            let below = unsafe {
+                out.add(off)
+                    .cast::<[u8; CHUNK]>()
+                    .write(chunk.to_be_bytes());
+                if word & TAG_LEAF != 0 {
+                    Leaf::from_word(word).key_at_or_before(rem, out, off + CHUNK)
+                } else {
+                    Self::key_at_or_before_in(&*(word as *const MapCore), rem, out, off + CHUNK)
+                }
+            };
+            if below.is_some() {
+                return below;
+            }
+            let (k, w) = node.prev_before(chunk)?;
+            // SAFETY: an entry of a live node.
+            return Some(unsafe { Self::greatest_key_under(k, w, out, off) });
+        }
+        // SAFETY: an entry of a live node.
+        Some(unsafe { Self::greatest_key_under(found, word, out, off) })
+    }
+
+    /// [`greatest_under`](Self::greatest_under), with the key written from
+    /// `out + off`: the key's length and the value.
+    ///
+    /// # Safety
+    ///
+    /// As [`key_at_or_before_in`](Self::key_at_or_before_in), for the entry
+    /// `(chunk, word)` of a node at depth `off / CHUNK`.
+    unsafe fn greatest_key_under(
+        mut chunk: u64,
+        mut word: u64,
+        out: *mut u8,
+        mut off: usize,
+    ) -> (usize, u64) {
+        loop {
+            // SAFETY: a chunk of a stored key, at its place in it.
+            unsafe {
+                out.add(off)
+                    .cast::<[u8; CHUNK]>()
+                    .write(chunk.to_be_bytes())
+            };
+            if is_terminal(chunk) {
+                // The key ends where the chunk's zero padding starts.
+                let padding = (chunk.trailing_zeros() as usize / 8).min(CHUNK);
+                return (off + CHUNK - padding, word);
+            }
+            off += CHUNK;
+            if word & TAG_LEAF != 0 {
+                let leaf = Leaf::from_word(word);
+                // SAFETY: a live block, which holds at least one name; its
+                // remainder ends the stored key.
+                unsafe {
+                    let i = leaf.n() - 1;
+                    let part = leaf.part(i);
+                    core::ptr::copy_nonoverlapping(part.as_ptr(), out.add(off), part.len());
+                    return (off + part.len(), leaf.value(i));
+                }
             }
             // SAFETY: an untagged word addresses a live child node, and a
             // linked child holds at least one entry.

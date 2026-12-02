@@ -284,6 +284,7 @@ BENCH_N_MAP: Dict[str, int] = {
     "dnsmap_get": 50_000,
     "dnsmap_closest_encloser": 50_000,
     "dnsmap_predecessor": 50_000,
+    "dnsmap_predecessor_name": 50_000,
     "sync_strmap_insert_short": 50_000,
     "sync_strmap_churn_short": 50_000,
     # The coarse-mutex wrappers' mutations on one thread (#929): one pass over
@@ -538,6 +539,7 @@ CATEGORIES: List[Tuple[str, str, set[str]]] = [
             "dnsmap_get",
             "dnsmap_closest_encloser",
             "dnsmap_predecessor",
+            "dnsmap_predecessor_name",
             "blobmap_get",
             "sync_bytesmap_get",
             "sync_blobmap_get",
