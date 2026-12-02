@@ -323,6 +323,107 @@ def mem_used_lower_bound(census: dict) -> int:
 
 
 # ---------------------------------------------------------------------------
+# 2b. The DNS name map's own trie (METHODOLOGY.md A9)
+# ---------------------------------------------------------------------------
+
+DNS_LEAF_CAP = 15  # dns.rs `LEAF_CAP`: names one leaf block holds
+DNS_LEAF_HEADER = 4  # dns.rs leaf block: count (u8), reserved (u8), total remainder bytes (u16)
+DNS_LEAF_MAX_REMAINDER = 255  # a remainder's length is one octet of the block
+DNS_NODE_BYTES = 32  # `size_of::<MapCore>()`: a child node is one bare sub-map core
+
+
+def dns_leaf_bytes(count: int, remainder_bytes: int) -> int:
+    """Accounted bytes of one leaf block of the DNS name map: the header, one
+    length octet per name, the remainders, padding to 8, then one value word
+    per name."""
+    if not 1 <= count <= DNS_LEAF_CAP:
+        raise ValueError(f"a leaf holds 1..={DNS_LEAF_CAP} names, got {count}")
+    if not 0 <= remainder_bytes <= count * DNS_LEAF_MAX_REMAINDER:
+        raise ValueError(f"{remainder_bytes} remainder bytes do not fit {count} names")
+    head = (DNS_LEAF_HEADER + count + remainder_bytes + 7) // 8 * 8
+    return accounted(head + 8 * count)
+
+
+def dns_trie_census(keys: list[bytes]) -> dict:
+    """Exact census of the `ExpanseDnsMap` holding `keys` after inserts only.
+
+    A node is a sub-map from the key's next 8-byte chunk to a word. A key with
+    fewer than 8 bytes left is a terminal entry holding the value, as in the
+    string map. The keys sharing a full chunk are one leaf block holding their
+    remainders while there are at most `DNS_LEAF_CAP` of them and none is
+    longer than `DNS_LEAF_MAX_REMAINDER`; otherwise they are a child node. The
+    root node is part of the map value and takes no heap block of its own.
+
+    `levels` is the number of nodes a hit visits; a leaf hit adds one scan of
+    the block.
+    """
+    ks = sorted(set(keys))
+    if not ks:
+        raise ValueError("census needs at least one key")
+    if any(0 in k for k in ks):
+        raise ValueError("DNS map keys are NUL-free")
+    nodes = leaves = leaf_names = leaf_bytes = terminals = 0
+    leaf_submap_bytes = over_submaps = over_entries = level_sum = max_levels = 0
+    stack = [(0, len(ks), 0, 1)]
+    while stack:
+        lo, hi, off, level = stack.pop()
+        nodes += 1
+        pop = 0
+        i = lo
+        while i < hi:
+            k = ks[i]
+            if len(k) - off < CHUNK_BYTES:
+                terminals += 1
+                pop += 1
+                level_sum += level
+                max_levels = max(max_levels, level)
+                i += 1
+                continue
+            chunk = k[off:off + CHUNK_BYTES]
+            j = i + 1
+            while j < hi and ks[j][off:off + CHUNK_BYTES] == chunk and len(ks[j]) - off >= CHUNK_BYTES:
+                j += 1
+            pop += 1
+            rem = [len(x) - off - CHUNK_BYTES for x in ks[i:j]]
+            if j - i <= DNS_LEAF_CAP and max(rem) <= DNS_LEAF_MAX_REMAINDER:
+                leaves += 1
+                leaf_names += j - i
+                leaf_bytes += dns_leaf_bytes(j - i, sum(rem))
+                level_sum += level * (j - i)
+                max_levels = max(max_levels, level)
+            else:
+                stack.append((i, j, off + CHUNK_BYTES, level + 1))
+            i = j
+        if pop <= ROOT_LEAF_CAP:
+            leaf_submap_bytes += root_leaf_bytes(pop)
+        else:
+            over_submaps += 1
+            over_entries += pop
+    n = len(ks)
+    return {
+        "keys": n,
+        "nodes": nodes,
+        "leaves": leaves,
+        "leaf_names": leaf_names,
+        "terminals": terminals,
+        "node_bytes": (nodes - 1) * DNS_NODE_BYTES,
+        "leaf_bytes": leaf_bytes,
+        "leaf_submap_bytes": leaf_submap_bytes,
+        "over_submaps": over_submaps,
+        "over_entries": over_entries,
+        "mean_levels": level_sum / n,
+        "max_levels": max_levels,
+    }
+
+
+def dns_mem_used_lower_bound(census: dict) -> int:
+    """A lower bound on `ExpanseDnsMap::mem_used()`: child nodes, leaf blocks
+    and the sub-maps in root-leaf state. Exact when `over_submaps == 0`;
+    otherwise the sub-maps above `ROOT_LEAF_CAP` count as zero bytes."""
+    return census["node_bytes"] + census["leaf_bytes"] + census["leaf_submap_bytes"]
+
+
+# ---------------------------------------------------------------------------
 # 3. Competitor bounds
 # ---------------------------------------------------------------------------
 
@@ -545,6 +646,47 @@ def test_bounds() -> None:
         assert PINS[(n, enc)][3] < want
     assert PINS[(24, "direct")][5] == 0, "the n = 24 cell must be exact (no sub-map above ROOT_LEAF_CAP)"
 
+    # --- the DNS name map's own trie ---
+    # count, remainder bytes -> accounted block bytes
+    assert [dns_leaf_bytes(c, r) for c, r in ((1, 0), (1, 3), (1, 4), (2, 2), (4, 33), (15, 0))] == \
+        [16, 16, 32, 32, 80, 144]
+    for bad in ((0, 0), (DNS_LEAF_CAP + 1, 0), (1, 256), (1, -1)):
+        try:
+            dns_leaf_bytes(*bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"dns_leaf_bytes accepted {bad}")
+    # One 7-byte key: a terminal of the root, which is not a heap block.
+    c = dns_trie_census([b"abcdefg"])
+    assert _dns_pin(c) == (1, 0, 0, 1, 0, 16, 0, 0, 1) and dns_mem_used_lower_bound(c) == 16
+    # One 8-byte key: a leaf holding one empty remainder.
+    c = dns_trie_census([b"abcdefgh"])
+    assert _dns_pin(c) == (1, 1, 1, 0, 16, 16, 0, 0, 1)
+    # A name and three names below it share a chunk: one leaf of four, no child node.
+    c = dns_trie_census([b"com\x01abcdefgh\x01" + h for h in (b"", b"www\x01", b"mail\x01", b"ns1\x01")])
+    assert _dns_pin(c) == (1, 1, 4, 0, 80, 16, 0, 0, 1) and c["mean_levels"] == 1.0
+    # One more name than a leaf holds under one chunk: a child node, its
+    # entries terminal ("x00\x01" to "x15\x01" are 4 bytes each).
+    c = dns_trie_census([b"com\x01abcd" + b"x%02d\x01" % i for i in range(DNS_LEAF_CAP + 1)])
+    assert _dns_pin(c) == (2, 0, 0, 16, 0, 16 + 16 * 16, 0, 0, 2) and c["node_bytes"] == 32
+    # A remainder longer than one length octet records: a child node, and
+    # below it one node per chunk until 255 bytes or fewer are left (292, 284,
+    # 276, 268 and 260 are not; 252 is).
+    c = dns_trie_census([b"com\x01abcd" + b"y" * 300, b"com\x01abcdz\x01"])
+    assert (c["nodes"], c["leaves"], c["terminals"], c["max_levels"]) == (7, 1, 1, 7)
+    for bad_keys in ([], [b"a\x00b"]):
+        try:
+            dns_trie_census(bad_keys)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("dns_trie_census accepted an invalid key set")
+    for n, want in DNS_PINS.items():
+        got = _dns_pin(dns_trie_census([key_direct(nm) for nm in gen_names(n)]))
+        assert got == want, f"dns pin {n}: {got} != {want}"
+    assert DNS_PINS[24][6] == 0, "the n = 24 cell must be exact"
+
     # --- BTreeMap node sizes and bounds ---
     assert (BTREE_LEAF_NODE, BTREE_INTERNAL_NODE) == (368, 464)
     assert btreemap_bytes_bounds(11, 100) == (368 + 100, 3 * 464 + 100)
@@ -571,6 +713,21 @@ WIDE_SUFFIX_BYTES: dict[tuple[int, str], int] = {
     (2000, "direct"): 21840,
     (2000, "ordered_bytes_stored"): 30720,
 }
+
+
+# Census of `gen_names(n)` under `key_direct` in the DNS name map's own trie:
+# (nodes, leaves, leaf_names, terminals, leaf_bytes, leaf_submap_bytes,
+#  over_submaps, over_entries, max_levels). Asserted against the engine by
+# `crates/expanse/src/dns.rs` (`census_matches_the_bounds_script`).
+DNS_PINS: dict[int, tuple[int, ...]] = {
+    24: (1, 13, 21, 3, 464, 256, 0, 0, 1),  # lower bound 720, exact
+    2000: (1, 832, 1970, 30, 44608, 0, 1, 862, 1),
+}
+
+
+def _dns_pin(c: dict) -> tuple[int, ...]:
+    return (c["nodes"], c["leaves"], c["leaf_names"], c["terminals"], c["leaf_bytes"],
+            c["leaf_submap_bytes"], c["over_submaps"], c["over_entries"], c["max_levels"])
 
 
 def report(pops=(1_000, 10_000, 100_000, 1_000_000)) -> None:
