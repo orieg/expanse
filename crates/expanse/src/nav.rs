@@ -1353,15 +1353,24 @@ unsafe fn prev_slot_leaf(
         let base = (*edge).node_ptr();
         let keys = base.add(leaf::map_keys_offset(pop));
         let low = key_low(key, kb);
-        let bound = match kb {
-            1 => leaf::lower_bound_fixed::<1>(keys, pop, low + 1),
-            2 => leaf::lower_bound_fixed::<2>(keys, pop, low + 1),
-            3 => leaf::lower_bound_fixed::<3>(keys, pop, low + 1),
-            4 => leaf::lower_bound_fixed::<4>(keys, pop, low + 1),
-            5 => leaf::lower_bound_fixed::<5>(keys, pop, low + 1),
-            6 => leaf::lower_bound_fixed::<6>(keys, pop, low + 1),
-            7 => leaf::lower_bound_fixed::<7>(keys, pop, low + 1),
-            _ => unreachable!(),
+        // The bound is the first key above `low`. At the largest remainder
+        // `kb` bytes hold there is none, and `low + 1` does not fit the
+        // width: the kernels narrow the needle, so it would search for 0 and
+        // send the walk to a smaller digit past every key of this leaf
+        // (`prev_hit` makes the same test).
+        let bound = if low == key_low(u64::MAX, kb) {
+            pop
+        } else {
+            match kb {
+                1 => leaf::lower_bound_fixed::<1>(keys, pop, low + 1),
+                2 => leaf::lower_bound_fixed::<2>(keys, pop, low + 1),
+                3 => leaf::lower_bound_fixed::<3>(keys, pop, low + 1),
+                4 => leaf::lower_bound_fixed::<4>(keys, pop, low + 1),
+                5 => leaf::lower_bound_fixed::<5>(keys, pop, low + 1),
+                6 => leaf::lower_bound_fixed::<6>(keys, pop, low + 1),
+                7 => leaf::lower_bound_fixed::<7>(keys, pop, low + 1),
+                _ => unreachable!(),
+            }
         };
         let Some(slot) = bound.checked_sub(1) else {
             return prev_slot_resume(top, key, pp, edge != top);
