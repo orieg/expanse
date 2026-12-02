@@ -6,7 +6,9 @@
 //! prefix differs from the target's. Each population below reaches those
 //! exits: dense 256-key runs (bitmap leaves), sparse keys (immediates under
 //! bitmap and linear branches), mid-density runs (sorted leaves), and runs
-//! sharing a prefix that differs from a probe's above or below. Every answer
+//! sharing a prefix that differs from a probe's above or below, and sorted
+//! leaves probed at the largest remainder their key width holds (a target
+//! whose low bytes are all ones, `u64::MAX` among them). Every answer
 //! is checked against a `BTreeMap`, and every slot against `get_slot_ptr`.
 
 use expanse_trie::ExpanseMap;
@@ -63,6 +65,30 @@ fn populations() -> Vec<(&'static str, Vec<u64>)> {
                 })
                 .collect(),
         ),
+        // Sorted leaves under an all-ones prefix: `u64::MAX` and every probe
+        // with all-ones low bytes ends in a leaf at the largest remainder its
+        // key width holds, where "the first key above the target" does not
+        // exist in that width.
+        (
+            "all_ones_prefix",
+            (0..N.min(3_000))
+                .map(|_| 0xFFFF_FFFF_FF00_0000 | (r.next() & 0x00FF_FFFF))
+                .collect(),
+        ),
+        // The same in the middle of the key space, at several leaf widths:
+        // groups of 1..=40 keys below a random prefix of 5, 6 or 7 bytes.
+        (
+            "all_ones_tails",
+            (0..300u64)
+                .flat_map(|g| {
+                    let bytes = 1 + g % 3;
+                    let prefix = (r.next() | 1) << (8 * bytes);
+                    let mask = (1u64 << (8 * bytes)) - 1;
+                    let n = 1 + g % 40;
+                    (0..n).map(move |i| prefix | ((i * 0x9E37_79B1) & mask & !1))
+                })
+                .collect(),
+        ),
         ("small", (0..5).map(|_| r.next()).collect()),
         ("ends", vec![0, 1, 2, u64::MAX - 1, u64::MAX]),
     ];
@@ -79,6 +105,8 @@ fn probes(m: &BTreeMap<u64, u64>, r: &mut Rng) -> Vec<u64> {
     let stride = (m.len() / 4_000).max(1);
     for &k in m.keys().step_by(stride) {
         p.extend([k.wrapping_sub(1), k, k.wrapping_add(1)]);
+        // The largest key sharing `k`'s upper 7, 6, 5 and 4 bytes.
+        p.extend([k | 0xFF, k | 0xFFFF, k | 0xFF_FFFF, k | 0xFFFF_FFFF]);
     }
     p.extend((0..RANDOM_PROBES).map(|_| r.next()));
     p
