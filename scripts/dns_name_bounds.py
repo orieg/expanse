@@ -88,11 +88,11 @@ import patricia_envelope  # noqa: E402  (sibling module: shared PRNG, radix path
 CHUNK_BYTES = 8  # strmap.rs `CHUNK_BYTES`
 ROOT_LEAF_CAP = 31  # types.rs `ROOT_LEAF_CAP`
 RAW_ALIGN = 16  # types.rs `RAW_ALIGN`
-SUFFIX_HEADER = 16  # strmap.rs `StrSuffix { value: u64, len: usize }`
-# A candidate layout (#1800 memory): `{ value: u64, len: u32 }` with the bytes
-# starting at offset 12, in the padding `len` leaves. Suffixes of 1..=4 bytes
-# then fit the 16-byte block a 0-byte suffix already takes.
-SUFFIX_HEADER_NARROW = 12
+SUFFIX_HEADER = 12  # strmap.rs `SUFFIX_BYTES`: `StrSuffix { value: u64, len: u32 }`, bytes from offset 12
+# The header before METHODOLOGY.md A8, `{ value: u64, len: usize }`. Every
+# artifact of the suite up to A7 was measured on it; kept so A8's predicted
+# differences stay reproducible.
+SUFFIX_HEADER_WIDE = 16
 SHELL_ACCOUNTED = 48  # strmap.rs `SHELL_ACCOUNTED`: `size_of::<StrNode>()` rounded to RAW_ALIGN
 ROOT_LEAF_SLOT = 16  # one u64 key word and one u64 value word per cap_class slot
 
@@ -236,7 +236,7 @@ def suffix_leaf_bytes(suffix_len: int, header: int = SUFFIX_HEADER) -> int:
     a `header`-byte header."""
     if suffix_len < 0:
         raise ValueError("suffix length must be non-negative")
-    if header not in (SUFFIX_HEADER, SUFFIX_HEADER_NARROW):
+    if header not in (SUFFIX_HEADER, SUFFIX_HEADER_WIDE):
         raise ValueError(f"unknown suffix header size {header}")
     return accounted(header + suffix_len)
 
@@ -417,10 +417,10 @@ RFC4034_SORTED: tuple[tuple[bytes, ...], ...] = (
 # `stats()` reports the same shells, suffixes and suffix bytes, and that
 # `mem_used()` is at least the lower bound, with equality at n = 24.
 PINS: dict[tuple[int, str], tuple[int, ...]] = {
-    (24, "direct"): (7, 11, 13, 336, 496, 0, 0, 3),
-    (24, "ordered_bytes_stored"): (10, 7, 17, 208, 576, 0, 0, 3),
-    (2000, "direct"): (829, 785, 1215, 21840, 34432, 1, 862, 3),
-    (2000, "ordered_bytes_stored"): (934, 1046, 954, 30720, 37088, 1, 811, 3),
+    (24, "direct"): (7, 11, 13, 208, 496, 0, 0, 3),
+    (24, "ordered_bytes_stored"): (10, 7, 17, 144, 576, 0, 0, 3),
+    (2000, "direct"): (829, 785, 1215, 14448, 34432, 1, 862, 3),
+    (2000, "ordered_bytes_stored"): (934, 1046, 954, 19648, 37088, 1, 811, 3),
 }
 
 
@@ -486,9 +486,8 @@ def test_bounds() -> None:
     # --- engine byte rules ---
     assert [cap_class(p) for p in (0, 1, 2, 3, 4, 5, 16, 17, 24, 25, 31, 32, 33)] == \
         [0, 1, 2, 4, 4, 8, 16, 24, 24, 32, 32, 32, 36]
-    assert [suffix_leaf_bytes(s) for s in (0, 1, 16, 17)] == [16, 32, 32, 48]
-    assert [suffix_leaf_bytes(s, SUFFIX_HEADER_NARROW) for s in (0, 1, 4, 5, 20, 21)] == \
-        [16, 16, 16, 32, 32, 48]
+    assert [suffix_leaf_bytes(s) for s in (0, 1, 4, 5, 20, 21)] == [16, 16, 16, 32, 32, 48]
+    assert [suffix_leaf_bytes(s, SUFFIX_HEADER_WIDE) for s in (0, 1, 16, 17)] == [16, 32, 32, 48]
     for bad_header in (0, 8, 24):
         try:
             suffix_leaf_bytes(1, bad_header)
@@ -511,7 +510,7 @@ def test_bounds() -> None:
     assert _pin_tuple(c) == (2, 0, 2, 0, 16 + 32, 0, 0, 2) and c["mean_levels"] == 2.0
     # 16 shared bytes then divergence: a chain of three nodes, two suffixes.
     c = strmap_census([b"0123456789abcdefAAAAAAAAtail", b"0123456789abcdefBBBBBBBBtail"])
-    assert _pin_tuple(c) == (3, 2, 0, 2 * 32, 16 + 16 + 32, 0, 0, 3)
+    assert _pin_tuple(c) == (3, 2, 0, 2 * 16, 16 + 16 + 32, 0, 0, 3)
     # 40 distinct first chunks: the root sub-map leaves root-leaf state.
     c = strmap_census([b"%08d-rest" % i for i in range(40)])
     assert (c["over_submaps"], c["over_entries"], c["leaf_submap_bytes"], c["suffixes"]) == (1, 40, 0, 40)
@@ -535,15 +534,15 @@ def test_bounds() -> None:
         got = _pin_tuple(strmap_census([ENCODERS[enc](nm) for nm in gen_names(n)]))
         assert got == want, f"pin ({n}, {enc}): {got} != {want}"
     assert PINS, "the census pins must not be empty"
-    assert NARROW_SUFFIX_BYTES.keys() == PINS.keys()
-    for (n, enc), want in NARROW_SUFFIX_BYTES.items():
+    assert WIDE_SUFFIX_BYTES.keys() == PINS.keys()
+    for (n, enc), want in WIDE_SUFFIX_BYTES.items():
         keys = [ENCODERS[enc](nm) for nm in gen_names(n)]
-        wide, narrow = strmap_census(keys), strmap_census(keys, SUFFIX_HEADER_NARROW)
-        assert narrow["suffix_bytes"] == want, f"narrow pin ({n}, {enc}): {narrow['suffix_bytes']} != {want}"
+        now, wide = strmap_census(keys), strmap_census(keys, SUFFIX_HEADER_WIDE)
+        assert wide["suffix_bytes"] == want, f"wide pin ({n}, {enc}): {wide['suffix_bytes']} != {want}"
         # Nothing but the suffix bytes depends on the header.
-        assert {k: v for k, v in narrow.items() if k != "suffix_bytes"} == \
+        assert {k: v for k, v in now.items() if k != "suffix_bytes"} == \
             {k: v for k, v in wide.items() if k != "suffix_bytes"}
-        assert want < PINS[(n, enc)][3]
+        assert PINS[(n, enc)][3] < want
     assert PINS[(24, "direct")][5] == 0, "the n = 24 cell must be exact (no sub-map above ROOT_LEAF_CAP)"
 
     # --- BTreeMap node sizes and bounds ---
@@ -564,13 +563,13 @@ def test_bounds() -> None:
     # A name and its child: the parent is a prefix of the child, which sits one node deeper.
     assert radix_path_nodes([b"com\x01ab\x01", b"com\x01ab\x01www\x01", b"net\x01"]) == (2 + 3 + 2) / 3
 
-# The same census with `SUFFIX_HEADER_NARROW`: only `suffix_bytes` moves. The
-# prediction the narrow suffix header is held to, before it is built.
-NARROW_SUFFIX_BYTES: dict[tuple[int, str], int] = {
-    (24, "direct"): 208,
-    (24, "ordered_bytes_stored"): 144,
-    (2000, "direct"): 14448,
-    (2000, "ordered_bytes_stored"): 19648,
+# `suffix_bytes` of the same key sets under `SUFFIX_HEADER_WIDE`: what A8's
+# predicted differences are taken from.
+WIDE_SUFFIX_BYTES: dict[tuple[int, str], int] = {
+    (24, "direct"): 336,
+    (24, "ordered_bytes_stored"): 208,
+    (2000, "direct"): 21840,
+    (2000, "ordered_bytes_stored"): 30720,
 }
 
 
