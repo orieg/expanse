@@ -855,3 +855,98 @@ must all hold. It does not decide the memory comparison, which H5 predicts
 is still lost. The timed cells of A3, A4 and A7 were measured on the wide
 header and are stale from the commit that carries A8.1 until they are
 measured again; one re-measurement follows the last layout change, not each.
+
+### A9 (2026-12-02): the DNS name map on a trie of its own, after A8
+
+Written after A8 was pre-registered and before any code of A9.1 was built or
+run. Nothing in §1 to §7 or A1 to A8 is edited, and their verdicts stand as
+recorded.
+
+**Why.** A8's H5 predicts that a narrower suffix leaf leaves the DNS name map
+above both name-server tries. The census attributes the rest to the string
+map's shape on these keys, not to any one block: of its 406,032 nodes at
+n = 1,000,000, 99.7% hold one to four entries, and each pays a 48-byte shell
+and a sub-map leaf of its own; 115,727 hold nothing but the address of the
+next node, because a long label spans several chunks. A zone's names cluster
+under their parent, a registration and the few names below it, and the
+string map spends a node on every such cluster.
+
+**A9.1 The change.** `ExpanseDnsMap` stops wrapping `ExpanseStrMap` and holds
+a trie of its own (`crates/expanse/src/dns_trie.rs`), built from the same
+word-map nodes, the same allocator and the same stored key. It differs in
+what a full 8-byte chunk leads to: the names sharing it are one leaf block
+of their remainders, in order, while there are at most 15 of them and none
+is longer than 255 bytes; a larger group is a child node, which is a bare
+32-byte sub-map core. The root node is part of the map value. A leaf block
+is `[count][reserved][total: u16][lengths][remainders]`, padded to eight
+bytes, then one value word per name. A leaf becomes a node when it would
+pass 15 names and a node does not become a leaf again; a node is freed when
+its last name is removed. No string-map code changes, so no `strmap_*`
+instruction arm is affected. `ExpanseDnsMap::as_inner` is removed: there is
+no string map to return, and the map has not been in a release.
+
+**A9.2 Derived inputs** (`scripts/dns_name_bounds.py::dns_trie_census`, pinned
+at n = 24 and 2,000; inserts only, so the structure is a function of the
+names). Bytes are per name; the root sub-map is above `ROOT_LEAF_CAP` from
+n = 1,000 up and is not derived.
+
+| n | nodes | leaf blocks | names in them | terminal entries | leaf-block bytes | mean nodes a hit visits | string map, same names (A8 layout) |
+|---|---|---|---|---|---|---|---|
+| 1,000 | 1 | 411 | 987 | 13 | 22.16 | 1.00 | 44.06 |
+| 10,000 | 1 | 4,075 | 9,850 | 150 | 22.27 | 1.00 | 44.40 |
+| 100,000 | 1 | 40,739 | 98,530 | 1,470 | 22.17 | 1.00 | 43.87 |
+| 1,000,000 | 1 | 403,186 | 986,263 | 13,737 | 22.16 | 1.00 | 43.96 |
+
+The root sub-map holds the same chunk keys in both structures, so its bytes
+are the same and cancel in a difference.
+
+**A9.3 What was seen before these predictions.** The census above, A3's, A4's
+and A7's published artifacts, and A8's unit-test result for H1. No build, test
+or timing of the trie.
+
+**A9.4 Harness.** The memory workloads gain an `expanse_dns` arm: the map
+built from the wire names, in both orders, its `mem_used()` and its requested
+bytes counted as the other arms' are. The timed binaries are unchanged: their
+`expanse_dns` arm calls the same three methods.
+
+**A9.5 Predictions.** Exact ones are `PASS` or `REFUTED` on integer
+comparison; ratios and their PASS rule are A3.4's.
+- J1 (exact): the map's census (nodes, leaf blocks, names in them, terminal
+  entries, leaf-block bytes, root-leaf bytes) equals `DNS_PINS` at n = 24 and
+  2,000, and `mem_used()` at n = 24 equals the derived 720 bytes, in a unit
+  test of the crate.
+- J2 (exact): `mem_used()` of `expanse_dns` is lower than `expanse_direct`'s
+  in the same run by 21,904 bytes at n = 1,000, 221,296 at 10,000, 2,169,984
+  at 100,000 and 21,804,384 at 1,000,000, in both build orders. With the root
+  sub-map's bytes as the `dns_memory` artifacts imply them, that is 31.60, 28.57, 29.73
+  and 30.59 B/name.
+- J3: requested bytes per name of `expanse_dns` are below `knot_qp`'s and
+  below `bind_qp`'s at n ∈ {100,000, 1,000,000}, both orders: eight
+  comparisons. KM1 and BM1 were stated for `expanse_ordered` and stand; J3 is
+  the same comparison for the DNS map.
+- J4: A7's F1 to F5 hold again on the new structure, cell for cell: exact
+  lookup, closest encloser and predecessor below 1.0 against the BIND and
+  Knot arms F1 to F5 name.
+- J5: `expanse_dns` over `expanse_direct`, exact lookup, is below 1.0 in the
+  four cells at n = 1,000,000. A7's F0 allowed 1.30: the map converted a wire
+  name and then made the same descent. Here the descent is one node and one
+  block against a mean of 2.23 nodes and a suffix.
+- No prediction, reported: requested bytes at n = 1,000 and 10,000, where the
+  allocator's partly filled slab pages are a large share and one page per
+  block size is not in the census; every timed ratio outside J4 and J5,
+  including predecessor on `miss_new_sld` against `knot_qp` at n ≤ 100,000,
+  which A7 lost; build time.
+
+J3 at n = 100,000 in the shuffled build is the least certain memory cell:
+`expanse_direct` requested 4.8 B/name more than its `mem_used()` there, and
+the leaf blocks spread over more size classes than suffix leaves do. J5 is
+the least certain timing prediction: nothing measures the leaf scan.
+
+**A9.6 What it decides.** "Fewer bytes per name than both name-server tries"
+is read on J2 and J3 and holds only at the populations J3 names. "Faster than
+both on the three lookups" is re-read on J4; A7's verdicts describe the
+string-map structure and are not carried over. J1 and J2 failing means the
+census does not describe the code, and nothing else is read until it does.
+The ceiling is A4.6's: these are the tries as built and called here, on
+synthetic names, single-threaded. The map has no concurrent form; the
+string map's does not apply to it.
