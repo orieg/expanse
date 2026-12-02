@@ -594,13 +594,16 @@ def l1_line(results: Path) -> tuple[str, str]:
     arm = d["arms"]["dnsmap_predecessor/names"]
     base, head, ops = arm["base"], arm["head"], d["ops"]
     verdict = "PASS" if head < base else "REFUTED"
+    kept = ("" if verdict == "PASS" else
+            " By A10.5 the search change is reverted: this is a recorded negative, and the "
+            "runs of this section are of the map without it.")
     return verdict, (
         f"L1 (`dnsmap_predecessor/names` retires fewer instructions at `{d['head']}` than at "
         f"`{d['base']}`): {verdict}, {base:,} against {head:,} instructions over {ops:,} "
         f"lookups, {base / ops:.1f} against {head / ops:.1f} per lookup "
         f"({100 * (head - base) / base:+.2f}%). Exact counts from a Callgrind replica of the "
         f"`instructions` bench ({d['toolchain']}), `results/{L1_FILE}`; the pull request's "
-        "own Callgrind job compares against `main`, where the map is another structure.")
+        "own Callgrind job compares against `main`, where the map is another structure." + kept)
 
 
 def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = False,
@@ -620,15 +623,13 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
                "wire name of what it found written into the caller's 255-octet buffer, rebuilt "
                "from the node chunks and the leaf block the lookup read. It reads no table; "
                f"`{DNS}`, `{KNOT}` and `{BIND}` return a value through which the harness reads "
-               "the name from its table of names. The same commit carries a leaf-block search "
-               "that compares each name's first eight bytes as one word (METHODOLOGY.md "
-               "A10.1), which `predecessor`, `insert` and `remove` go through. These are "
-               "separate runs; A9's timed predecessor figures above were measured before the "
-               "search change.", "",
+               "the name from its table of names. A10.1 also registered a leaf-block search "
+               "that compares each name's first eight bytes as one word; L1 below is its "
+               "result. These are separate runs.", "",
                l1,
                f"L2 (`{NAME}` faster than `{DNS}` at n = 1,000,000): {V.get('L2')}. "
                f"L3 (`{NAME}` faster than `{KNOT}` and than `{BIND}` at n = 1,000,000): "
-               f"{V.get('L3')}. L4 (A9's J4 again, on the changed search): {V.get('L4')}.",
+               f"{V.get('L3')}. L4 (A9's J4 again): {V.get('L4')}.",
                f"`{NAME}` over `expanse_direct` carries no prediction and is listed below "
                "the predecessor table; a ratio above 1.0 there is a loss.", ""]
     elif amend == "A9":
@@ -717,10 +718,8 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
                 "figures in this section describe the string-map wrapper and are not figures "
                 "of the map as it is now.", ""]
     if later and amend == "A9":
-        out += ["From amendment A10 a leaf block is searched differently (the section below): "
-                "this section's predecessor figures were measured before that change. Its "
-                "census and its exact-lookup and closest-encloser figures are of code A10 "
-                "does not change.", ""]
+        out += ["Amendment A10 (the section below) measures the same map again with a "
+                "predecessor lookup that returns the name beside this one.", ""]
     out += provenance(D, {"A5": "c_dns_*", "A6": "c_dns_a6_*", "A7": "c_dns_a7_*",
                           "A9": "c_dns_a9_*", "A10": "c_dns_a10_*"}[amend]) + [""]
     if amend in ("A9", "A10"):
@@ -1122,7 +1121,7 @@ def render(results: Path = RESULTS) -> str:
                 tv, tn = timing_prediction(arts, f"{DNS}_over_{twin}", "below", pops, wid)
                 v += tv
                 n += tn
-        V["L4"] = add(f"A10 L4: A9's J4 again, `{DNS}` on the changed leaf search", v, n)
+        V["L4"] = add(f"A10 L4: A9's J4 again for `{DNS}`", v, n)
 
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
