@@ -638,6 +638,11 @@ The decoding function inverts the transformation deterministically:
   2. Registering ops counts in `scripts/perf_report.py`.
   3. Establishing zero regression on scalar paths before publishing performance claims.
 
+#### 3.7.7 Field-separated keys: longest stored prefix, and the DNS name map
+
+- **`ExpanseStrMap::get_longest_prefix(key, sep)`** returns the longest stored prefix of `key` that is `key` itself or ends with the byte `sep`. For keys built from fields that each end with a separator it is the closest stored ancestor. It is one descent: the walk keeps the `StrNode` of every level it passes (up to 32 chunks; a longer key takes one full lookup per candidate), then tries the candidates longest first. A prefix of length `len` can only be stored as a terminal entry of the level `len / CHUNK_BYTES` chunks down, because a chunk that holds a NUL is never a continuation, so each candidate costs one lookup in one level's word map. A suffix leaf met on the way is a candidate only if it ends on a candidate boundary. It is a read on the exclusive-borrow map; `SyncExpanseStrMap` has no counterpart yet.
+- **`ExpanseDnsMap`** (`crates/expanse/src/dns.rs`) is a wrapper in the sense of §3.7.3: the key form is a property of the map type, not of a key type. It takes absolute, uncompressed wire names and writes the stored key in one pass into a stack buffer: labels reversed, ASCII folded to lower case, `0x01` after each label, label octets `0x00..=0x02` written as `0x02, octet + 2`. The key is NUL-free without the scan-then-escape pass of `ExpanseOrderedBytesMap`, `0x01` occurs only as a separator, and byte order is the canonical name order of RFC 4034 §6.1. On x86-64 with SSSE3 (found at run time) and on AArch64, a name with nothing to escape is assembled by byte shuffles into whole sixteen-byte words, each stored once per merge: the map loads the key back eight bytes at a time while those stores are still in the store buffer, and a load is served from there only when a single store covers it. Other targets, and names that hold an octet to escape, take the general path, which writes labels as they come. `closest_encloser` is `get_longest_prefix` with that separator. Its measured comparison with two name servers' tries is `docs/benchmarks/dns_names/README.md`.
+
 ## 4. Algorithms
 
 - **Lookup** (`get::test_set` / `get::get_map`): iterative tag-dispatched descent. Zero allocation, zero locks. The branch step is a direct digit compare (`BranchL3`) or a presence-filter test and an 8-byte digit find (`BranchL7`), a bitmap test plus subexpanse popcount rank (bitmap), or a direct index (uncompressed). The terminal step is a linear-leaf scan, a bitmap-leaf test/rank, or an immediate key scan, with narrow-pointer decode validation on leaf children. Leaves skip via decode bytes, branches via header-stored levels (see §6 step 3). Immediates never skip — their key size *is* their level. Full-expanse edges cover their whole current expanse, and `BranchU`/level-8 slots never skip.
@@ -1100,7 +1105,7 @@ byte 4 .. 6   aux      3 B, decode digits / population / more payload
 byte 7        tag      1 B tag discriminant
 ```
 
-`Edge32` is declared at `crates/expanse/src/types32.rs:167`; `size_of` = 8, `align_of` = 4, const-asserted (`size_of::<Edge32>`, `crates/expanse/src/types32.rs:176`–`177`). `trie32`/`set32`/`map32`/`blobmap32` compile unconditionally on every target; on a 32-bit target the public aliases re-point (`ExpanseMap` → `ExpanseMap32`, and so on, `crates/expanse/src/lib.rs:191`–`200`).
+`Edge32` is declared at `crates/expanse/src/types32.rs:167`; `size_of` = 8, `align_of` = 4, const-asserted (`size_of::<Edge32>`, `crates/expanse/src/types32.rs:176`–`177`). `trie32`/`set32`/`map32`/`blobmap32` compile unconditionally on every target; on a 32-bit target the public aliases re-point (`ExpanseMap` → `ExpanseMap32`, and so on, `crates/expanse/src/lib.rs:195`–`204`).
 
 Three divergences from the 64-bit `Edge` matter:
 

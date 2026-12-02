@@ -22,6 +22,54 @@ const _: () = assert!(
     "the arms store a u64 in Knot's pointer-sized value"
 );
 
+/// Probe byte strings in one contiguous buffer, in probe order (METHODOLOGY
+/// amendment A6). Every timed arm of this crate reads its probes from one of
+/// these, as BIND's arms read their names from one shared block, so no arm's
+/// time depends on where an allocator placed a million small vectors.
+pub struct Block {
+    bytes: Vec<u8>,
+    /// `ends[i]` is where probe `i` ends; it starts where `i - 1` ends.
+    ends: Vec<u32>,
+}
+
+impl Block {
+    /// Copies `probes` into one buffer, in order.
+    pub fn new<K: AsRef<[u8]>>(probes: &[K]) -> Self {
+        let total: usize = probes.iter().map(|k| k.as_ref().len()).sum();
+        assert!(total <= u32::MAX as usize, "probe block over 4 GiB");
+        let mut bytes = Vec::with_capacity(total);
+        let mut ends = Vec::with_capacity(probes.len());
+        for k in probes {
+            bytes.extend_from_slice(k.as_ref());
+            ends.push(bytes.len() as u32);
+        }
+        Self { bytes, ends }
+    }
+
+    /// Number of probes.
+    pub fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    /// Whether there is no probe.
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Probe `i`.
+    #[inline(always)]
+    pub fn get(&self, i: usize) -> &[u8] {
+        let start = if i == 0 { 0 } else { self.ends[i - 1] as usize };
+        &self.bytes[start..self.ends[i] as usize]
+    }
+
+    /// Every probe, in order.
+    #[inline(always)]
+    pub fn iter(&self) -> impl Iterator<Item = &[u8]> {
+        (0..self.len()).map(|i| self.get(i))
+    }
+}
+
 /// The twins named in every payload of this crate's harnesses.
 #[cfg(not(feature = "bind"))]
 pub const TWINS: [&str; 3] = [
@@ -203,6 +251,30 @@ pub fn wire_from_key_nul(key: &[u8]) -> Vec<u8> {
     wire.push(0);
     assert!(wire.len() <= 255, "name of {} wire octets", wire.len());
     wire
+}
+
+/// `ExpanseDnsMap` over the population's wire names (`wires[i]` is name
+/// `i`), built in `order` and checked: population and every name reading
+/// back its index. Amendment A5's `expanse_dns` arm.
+pub fn build_dns(
+    w: &dns_common::World,
+    wires: &[Vec<u8>],
+    order: &[usize],
+) -> expanse_trie::ExpanseDnsMap {
+    let mut m = expanse_trie::ExpanseDnsMap::new();
+    for &i in order {
+        assert_eq!(
+            m.insert(&wires[i], i as u64),
+            Ok(None),
+            "expanse_dns: bad or duplicate name"
+        );
+    }
+    assert_eq!(m.len() as usize, w.n, "expanse_dns population");
+    let lost = (0..w.n)
+        .filter(|&i| m.get(&wires[i]) != Some(i as u64))
+        .count();
+    assert_eq!(lost, 0, "expanse_dns lost names");
+    m
 }
 
 /// Requested bytes of the allocations a counted trie holds live.

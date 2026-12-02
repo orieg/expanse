@@ -598,6 +598,55 @@ impl<'a> core::marker::Unpin for expanse_trie::cursor32::SetCursor32<'a>
 impl<'a> core::marker::UnsafeUnpin for expanse_trie::cursor32::SetCursor32<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for expanse_trie::cursor32::SetCursor32<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for expanse_trie::cursor32::SetCursor32<'a>
+pub mod expanse_trie::dns
+#[non_exhaustive] pub enum expanse_trie::dns::WireNameError
+pub expanse_trie::dns::WireNameError::BadLabel
+pub expanse_trie::dns::WireNameError::TooLong
+pub expanse_trie::dns::WireNameError::Truncated
+impl core::clone::Clone for expanse_trie::dns::WireNameError
+pub fn expanse_trie::dns::WireNameError::clone(&self) -> expanse_trie::dns::WireNameError
+impl core::cmp::Eq for expanse_trie::dns::WireNameError
+impl core::cmp::PartialEq for expanse_trie::dns::WireNameError
+pub fn expanse_trie::dns::WireNameError::eq(&self, &expanse_trie::dns::WireNameError) -> bool
+impl core::error::Error for expanse_trie::dns::WireNameError
+impl core::fmt::Debug for expanse_trie::dns::WireNameError
+pub fn expanse_trie::dns::WireNameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for expanse_trie::dns::WireNameError
+pub fn expanse_trie::dns::WireNameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for expanse_trie::dns::WireNameError
+impl core::marker::StructuralPartialEq for expanse_trie::dns::WireNameError
+impl core::marker::Freeze for expanse_trie::dns::WireNameError
+impl core::marker::Send for expanse_trie::dns::WireNameError
+impl core::marker::Sync for expanse_trie::dns::WireNameError
+impl core::marker::Unpin for expanse_trie::dns::WireNameError
+impl core::marker::UnsafeUnpin for expanse_trie::dns::WireNameError
+impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::dns::WireNameError
+impl core::panic::unwind_safe::UnwindSafe for expanse_trie::dns::WireNameError
+pub struct expanse_trie::dns::ExpanseDnsMap
+impl expanse_trie::dns::ExpanseDnsMap
+pub fn expanse_trie::dns::ExpanseDnsMap::as_inner(&self) -> &expanse_trie::strmap::ExpanseStrMap
+pub fn expanse_trie::dns::ExpanseDnsMap::closest_encloser(&self, &[u8]) -> core::option::Option<(usize, u64)>
+pub fn expanse_trie::dns::ExpanseDnsMap::get(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::insert(&mut self, &[u8], u64) -> core::result::Result<core::option::Option<u64>, expanse_trie::dns::WireNameError>
+pub fn expanse_trie::dns::ExpanseDnsMap::is_empty(&self) -> bool
+pub fn expanse_trie::dns::ExpanseDnsMap::len(&self) -> u64
+pub fn expanse_trie::dns::ExpanseDnsMap::mem_used(&self) -> usize
+pub fn expanse_trie::dns::ExpanseDnsMap::new() -> Self
+pub fn expanse_trie::dns::ExpanseDnsMap::predecessor(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::remove(&mut self, &[u8]) -> core::option::Option<u64>
+impl core::default::Default for expanse_trie::dns::ExpanseDnsMap
+pub fn expanse_trie::dns::ExpanseDnsMap::default() -> expanse_trie::dns::ExpanseDnsMap
+impl !core::marker::Freeze for expanse_trie::dns::ExpanseDnsMap
+impl core::marker::Send for expanse_trie::dns::ExpanseDnsMap
+impl !core::marker::Sync for expanse_trie::dns::ExpanseDnsMap
+impl core::marker::Unpin for expanse_trie::dns::ExpanseDnsMap
+impl core::marker::UnsafeUnpin for expanse_trie::dns::ExpanseDnsMap
+impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::dns::ExpanseDnsMap
+impl core::panic::unwind_safe::UnwindSafe for expanse_trie::dns::ExpanseDnsMap
+pub const expanse_trie::dns::DNS_KEY_MAX: usize
+pub const expanse_trie::dns::LABEL_MAX: usize
+pub const expanse_trie::dns::WIRE_NAME_MAX: usize
+pub fn expanse_trie::dns::encode_wire_name(&[u8], &mut [u8; 510]) -> core::result::Result<usize, expanse_trie::dns::WireNameError>
 pub mod expanse_trie::domain
 #[non_exhaustive] pub enum expanse_trie::domain::DomainError
 pub expanse_trie::domain::DomainError::Arena(expanse_trie::blobmap::ArenaError)
@@ -2204,6 +2253,7 @@ pub fn expanse_trie::strmap::ExpanseStrMap::cursor_at_or_after(&self, &expanse_t
 pub fn expanse_trie::strmap::ExpanseStrMap::cursor_prefix(&self, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::strmap::StrPrefixCursor<'_>
 pub fn expanse_trie::strmap::ExpanseStrMap::first(&self) -> core::option::Option<(alloc::vec::Vec<u8>, core::ptr::non_null::NonNull<u64>)>
 pub fn expanse_trie::strmap::ExpanseStrMap::get(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<u64>
+pub fn expanse_trie::strmap::ExpanseStrMap::get_longest_prefix(&self, &expanse_trie::strmap::NulFreeStr, u8) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::strmap::ExpanseStrMap::get_slot_ptr(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<core::ptr::non_null::NonNull<u64>>
 pub fn expanse_trie::strmap::ExpanseStrMap::get_value_slot(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<core::ptr::non_null::NonNull<u64>>
 pub fn expanse_trie::strmap::ExpanseStrMap::ins_slot(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::ptr::non_null::NonNull<u64>
@@ -2217,6 +2267,7 @@ pub fn expanse_trie::strmap::ExpanseStrMap::new() -> Self
 pub fn expanse_trie::strmap::ExpanseStrMap::next_after(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, core::ptr::non_null::NonNull<u64>)>
 pub fn expanse_trie::strmap::ExpanseStrMap::next_at_or_after(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, core::ptr::non_null::NonNull<u64>)>
 pub fn expanse_trie::strmap::ExpanseStrMap::prev_at_or_before(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, core::ptr::non_null::NonNull<u64>)>
+pub fn expanse_trie::strmap::ExpanseStrMap::prev_at_or_before_value(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<u64>
 pub fn expanse_trie::strmap::ExpanseStrMap::prev_before(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, core::ptr::non_null::NonNull<u64>)>
 pub fn expanse_trie::strmap::ExpanseStrMap::remove(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<u64>
 pub fn expanse_trie::strmap::ExpanseStrMap::shrink_to_fit(&mut self) -> usize
@@ -3971,6 +4022,27 @@ impl core::marker::Unpin for expanse_trie::blobmap32::ExpanseBlobMap32
 impl core::marker::UnsafeUnpin for expanse_trie::blobmap32::ExpanseBlobMap32
 impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::blobmap32::ExpanseBlobMap32
 impl core::panic::unwind_safe::UnwindSafe for expanse_trie::blobmap32::ExpanseBlobMap32
+pub struct expanse_trie::ExpanseDnsMap
+impl expanse_trie::dns::ExpanseDnsMap
+pub fn expanse_trie::dns::ExpanseDnsMap::as_inner(&self) -> &expanse_trie::strmap::ExpanseStrMap
+pub fn expanse_trie::dns::ExpanseDnsMap::closest_encloser(&self, &[u8]) -> core::option::Option<(usize, u64)>
+pub fn expanse_trie::dns::ExpanseDnsMap::get(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::insert(&mut self, &[u8], u64) -> core::result::Result<core::option::Option<u64>, expanse_trie::dns::WireNameError>
+pub fn expanse_trie::dns::ExpanseDnsMap::is_empty(&self) -> bool
+pub fn expanse_trie::dns::ExpanseDnsMap::len(&self) -> u64
+pub fn expanse_trie::dns::ExpanseDnsMap::mem_used(&self) -> usize
+pub fn expanse_trie::dns::ExpanseDnsMap::new() -> Self
+pub fn expanse_trie::dns::ExpanseDnsMap::predecessor(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::remove(&mut self, &[u8]) -> core::option::Option<u64>
+impl core::default::Default for expanse_trie::dns::ExpanseDnsMap
+pub fn expanse_trie::dns::ExpanseDnsMap::default() -> expanse_trie::dns::ExpanseDnsMap
+impl !core::marker::Freeze for expanse_trie::dns::ExpanseDnsMap
+impl core::marker::Send for expanse_trie::dns::ExpanseDnsMap
+impl !core::marker::Sync for expanse_trie::dns::ExpanseDnsMap
+impl core::marker::Unpin for expanse_trie::dns::ExpanseDnsMap
+impl core::marker::UnsafeUnpin for expanse_trie::dns::ExpanseDnsMap
+impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::dns::ExpanseDnsMap
+impl core::panic::unwind_safe::UnwindSafe for expanse_trie::dns::ExpanseDnsMap
 pub struct expanse_trie::ExpanseDomainDict
 impl expanse_trie::domain::ExpanseDomainDict
 pub fn expanse_trie::domain::ExpanseDomainDict::contains(&self, &expanse_trie::domain::DomainSet, &[u8]) -> core::result::Result<bool, expanse_trie::domain::DomainMismatch>

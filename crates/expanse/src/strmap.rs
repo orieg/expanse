@@ -121,6 +121,10 @@ const _: () = assert!(
 );
 const TAG_SUFFIX: u64 = 1;
 
+/// Levels [`ExpanseStrMap::get_longest_prefix`] records on its stack: keys
+/// shorter than this many chunks take the one-descent walk.
+const PREFIX_LEVELS: usize = 32;
+
 /// Leaf suffix header: the value, then the length of the suffix bytes that
 /// follow it **inside the same allocation**.
 ///
@@ -2869,6 +2873,113 @@ impl ExpanseStrMap {
         }
     }
 
+    /// Returns the longest stored prefix of `key` that is `key` itself or
+    /// ends with the byte `sep`, as `(prefix length, value)`.
+    ///
+    /// For keys made of fields that each end with a separator (path
+    /// components, the labels of a reversed domain name) this is the closest
+    /// stored ancestor of `key`, the key itself included. It answers what a
+    /// loop of [`get`](Self::get) calls on successively shorter prefixes
+    /// answers, in one descent: the walk records the node of every level it
+    /// passes, then tries the candidate prefixes longest first, each with a
+    /// single lookup in the one level that would hold it.
+    ///
+    /// `sep` must not be `0x00` (no key holds one). A prefix counts only when
+    /// it ends right after a `sep` byte, wherever that byte came from: an
+    /// encoder whose field bytes can equal `sep` must escape them.
+    ///
+    /// ```
+    /// use expanse_trie::strmap::{ExpanseStrMap, NulFreeStr};
+    ///
+    /// let key = |s: &'static str| NulFreeStr::new(s.as_bytes()).unwrap();
+    /// let mut m = ExpanseStrMap::new();
+    /// m.insert(key("com/"), 1);
+    /// m.insert(key("com/example/"), 2);
+    /// assert_eq!(m.get_longest_prefix(key("com/example/www/mail/"), b'/'), Some((12, 2)));
+    /// assert_eq!(m.get_longest_prefix(key("com/other/"), b'/'), Some((4, 1)));
+    /// assert_eq!(m.get_longest_prefix(key("org/"), b'/'), None);
+    /// ```
+    #[must_use]
+    pub fn get_longest_prefix(&self, key: &NulFreeStr, sep: u8) -> Option<(usize, u64)> {
+        let key = key.as_bytes();
+        let mut node = self.root.as_deref()?;
+        if key.len() >= PREFIX_LEVELS * CHUNK {
+            return self.longest_prefix_by_lookups(key, sep);
+        }
+        // `levels[j]` is the node whose map is keyed by the chunk at `j * CHUNK`.
+        let mut levels: [Option<&StrNode>; PREFIX_LEVELS] = [None; PREFIX_LEVELS];
+        let mut depth = 0;
+        let mut off = 0;
+        // The longest candidate a terminal lookup can still find.
+        let top;
+        loop {
+            levels[depth] = Some(node);
+            let (chunk, terminal) = chunk_at(key, off);
+            if terminal {
+                top = key.len();
+                break;
+            }
+            let Some(v) = node.map.get(chunk) else {
+                // No stored key shares this whole chunk: every candidate ends
+                // inside it or above it.
+                top = off + CHUNK - 1;
+                break;
+            };
+            if is_suffix_ptr(v) {
+                // One stored key continues past this chunk. It is a candidate
+                // only if it ends on a candidate boundary of `key`.
+                let sfx = unpack_suffix(v);
+                // SAFETY: tagged pointer encodes a live suffix leaf; the bytes
+                // are read through the raw pointer, as in `get`.
+                let rest = unsafe { suffix_bytes(sfx) };
+                let end = off + CHUNK + rest.len();
+                if end <= key.len()
+                    && &key[off + CHUNK..end] == rest
+                    && (end == key.len() || key[end - 1] == sep)
+                {
+                    // SAFETY: as above; `value` is at offset 0.
+                    return Some((end, unsafe { (*sfx).value }));
+                }
+                top = off + CHUNK - 1;
+                break;
+            }
+            // SAFETY: untagged child pointer to a live StrNode.
+            node = unsafe { &*unpack_child(v) };
+            off += CHUNK;
+            depth += 1;
+        }
+        // Longest first. A prefix of length `len` ends inside the chunk at
+        // `len / CHUNK` levels down, which is its terminal chunk: a chunk
+        // holding a NUL is never a continuation, so the entry is a value.
+        debug_assert!(top / CHUNK <= depth);
+        for len in (0..=top).rev() {
+            if len != key.len() && (len == 0 || key[len - 1] != sep) {
+                continue;
+            }
+            let level = len / CHUNK;
+            let (chunk, terminal) = chunk_at(&key[..len], level * CHUNK);
+            debug_assert!(terminal);
+            if let Some(v) = levels[level].and_then(|n| n.map.get(chunk)) {
+                return Some((len, v));
+            }
+        }
+        None
+    }
+
+    /// [`get_longest_prefix`](Self::get_longest_prefix) for a key too long
+    /// for the recorded walk: one full lookup per candidate, longest first.
+    #[cold]
+    fn longest_prefix_by_lookups(&self, key: &[u8], sep: u8) -> Option<(usize, u64)> {
+        (0..=key.len())
+            .rev()
+            .filter(|&len| len == key.len() || (len > 0 && key[len - 1] == sep))
+            .find_map(|len| {
+                // SAFETY: a prefix of a NUL-free key is NUL-free.
+                let prefix = unsafe { NulFreeStr::new_unchecked(&key[..len]) };
+                self.get(prefix).map(|v| (len, v))
+            })
+    }
+
     /// Phase 7 (issue #219 Phase 2): one bounded, validated optimistic
     /// lookup across the cascading sub-tries — the concurrent analogue of
     /// [`Self::get`].
@@ -4004,6 +4115,26 @@ impl ExpanseStrMap {
         let mut out = SliceOut { buf, len: 0 };
         let slot = root.prev_at_or_before(key.as_bytes(), 0, false, &mut out)?;
         Some(fitted(out, slot))
+    }
+
+    /// The value of the greatest key at or before `key`, without the key.
+    ///
+    /// [`Self::prev_at_or_before`] rebuilds the found key's bytes level by
+    /// level; this makes the same search and writes none of them, for a
+    /// caller that reads only the value.
+    #[must_use]
+    pub fn prev_at_or_before_value(&self, key: &NulFreeStr) -> Option<u64> {
+        let root = self.root.as_deref()?;
+        // An empty buffer: the search counts the key's length and stores
+        // nothing.
+        let mut out = SliceOut {
+            buf: &mut [],
+            len: 0,
+        };
+        let slot = root.prev_at_or_before(key.as_bytes(), 0, false, &mut out)?;
+        // SAFETY: the map is borrowed shared for the call, so the slot is a
+        // live, aligned, initialised `u64` that nothing mutates.
+        Some(unsafe { slot.as_ptr().read() })
     }
 
     /// [`Self::prev_before`] into `buf` (`JudySLPrev`); the result reads as
@@ -6537,6 +6668,98 @@ mod tests {
             k.push((rng.next() % 255 + 1) as u8); // 1..=255: NUL-free
         }
         k
+    }
+
+    /// `get_longest_prefix` answers what the loop it replaces answers: a
+    /// `get` on every candidate prefix, longest first. Keys are fields of
+    /// 0 to 11 bytes each closed by the separator, so candidate boundaries
+    /// fall at every offset within a chunk, on chunk boundaries, inside
+    /// suffix leaves and past them; the population is sized to put the upper
+    /// levels in root leaves and in trees.
+    #[test]
+    fn longest_prefix_agrees_with_a_loop_of_gets() {
+        const SEP: u8 = b'/';
+        fn naive(m: &ExpanseStrMap, key: &[u8]) -> Option<(usize, u64)> {
+            (0..=key.len())
+                .rev()
+                .filter(|&l| l == key.len() || (l > 0 && key[l - 1] == SEP))
+                .find_map(|l| m.get(tk(&key[..l])).map(|v| (l, v)))
+        }
+        let mut rng = XorShift(0x10E6_E57F_1234 | 1);
+        // A small alphabet, so generated keys share fields and prefixes.
+        let field_key = |rng: &mut XorShift, closed: bool| -> Vec<u8> {
+            let mut k = Vec::new();
+            for _ in 0..rng.next() % 6 {
+                for _ in 0..rng.next() % 12 {
+                    k.push(b'a' + (rng.next() % 3) as u8);
+                }
+                k.push(SEP);
+            }
+            if !closed {
+                for _ in 0..rng.next() % 12 {
+                    k.push(b'a' + (rng.next() % 3) as u8);
+                }
+            }
+            k
+        };
+        for n in [0usize, 1, 40, if cfg!(miri) { 120 } else { 6_000 }] {
+            let mut m = ExpanseStrMap::new();
+            for i in 0..n {
+                let closed = !rng.next().is_multiple_of(4);
+                m.insert(tk(&field_key(&mut rng, closed)), i as u64);
+            }
+            let mut found = 0;
+            for _ in 0..(if cfg!(miri) { 300 } else { 20_000 }) {
+                let closed = !rng.next().is_multiple_of(4);
+                let probe = field_key(&mut rng, closed);
+                let got = m.get_longest_prefix(tk(&probe), SEP);
+                assert_eq!(got, naive(&m, &probe), "n = {n}, probe {probe:?}");
+                found += usize::from(got.is_some());
+            }
+            assert!(n < 40 || found > 0, "n = {n}: no probe found a prefix");
+        }
+
+        // The whole key counts without a closing separator; a stored key that
+        // is a prefix of the probe but ends between separators does not.
+        let mut m = ExpanseStrMap::new();
+        m.insert(tk(b"alpha/be"), 1);
+        m.insert(tk(b"alpha/beta/gamma-is-long-enough-for-a-suffix"), 2);
+        assert_eq!(m.get_longest_prefix(tk(b"alpha/be"), SEP), Some((8, 1)));
+        assert_eq!(m.get_longest_prefix(tk(b"alpha/beta/"), SEP), None);
+        assert_eq!(
+            m.get_longest_prefix(tk(b"alpha/beta/gamma-is-long-enough-for-a-suffix"), SEP),
+            Some((44, 2))
+        );
+        assert_eq!(
+            m.get_longest_prefix(tk(b"alpha/beta/gamma-is-long-enough-for-a-suffix/x/"), SEP),
+            None
+        );
+        m.insert(tk(b""), 9);
+        assert_eq!(m.get_longest_prefix(tk(b""), SEP), Some((0, 9)));
+        // The value-only predecessor is the keyed one's value.
+        for probe in [&b"alpha/be"[..], b"alpha/bf", b"a", b"zeta/", b""] {
+            assert_eq!(
+                m.prev_at_or_before_value(tk(probe)),
+                m.prev_at_or_before(tk(probe))
+                    // SAFETY: `m` is not mutated while the slot is read.
+                    .map(|(_, slot)| unsafe { slot.as_ptr().read() }),
+                "{probe:?}"
+            );
+        }
+        assert_eq!(m.get_longest_prefix(tk(b"zeta/"), SEP), None);
+
+        // A key past the recorded walk's depth takes the per-candidate path.
+        let mut long = Vec::new();
+        while long.len() < PREFIX_LEVELS * CHUNK + 40 {
+            long.extend_from_slice(b"field/");
+        }
+        m.insert(tk(&long[..PREFIX_LEVELS * CHUNK + 2]), 7);
+        m.insert(tk(b"field/field/"), 8);
+        assert_eq!(m.get_longest_prefix(tk(&long), SEP), naive(&m, &long));
+        assert_eq!(
+            m.get_longest_prefix(tk(&long), SEP),
+            Some((PREFIX_LEVELS * CHUNK + 2, 7))
+        );
     }
 
     /// Phase 7 (issue #219 Phase 2): deferred-mode round trip —

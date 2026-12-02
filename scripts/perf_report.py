@@ -279,6 +279,11 @@ BENCH_N_MAP: Dict[str, int] = {
     # plain and through `SyncExpanseStrMap` on one thread.
     "strmap_get_short": 50_000,
     "sync_strmap_get_short": 50_000,
+    # `ExpanseDnsMap` on wire names: one pass over `dns_wire_names`
+    # (POP = 50,000), the conversion to the stored key included.
+    "dnsmap_get": 50_000,
+    "dnsmap_closest_encloser": 50_000,
+    "dnsmap_predecessor": 50_000,
     "sync_strmap_insert_short": 50_000,
     "sync_strmap_churn_short": 50_000,
     # The coarse-mutex wrappers' mutations on one thread (#929): one pass over
@@ -530,6 +535,9 @@ CATEGORIES: List[Tuple[str, str, set[str]]] = [
             "bytesmap_get",
             "strmap_get_short",
             "sync_strmap_get_short",
+            "dnsmap_get",
+            "dnsmap_closest_encloser",
+            "dnsmap_predecessor",
             "blobmap_get",
             "sync_bytesmap_get",
             "sync_blobmap_get",
