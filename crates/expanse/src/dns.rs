@@ -962,22 +962,34 @@ fn decode_key_escaped(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
 
 /// Length of the longest common prefix of two stored keys that ends at a
 /// label's end: the octets of the labels they share, rightmost first.
+///
+/// Compared a word at a time. The last word is the one that ends where the
+/// shorter key ends, so it may cover octets already found equal; the first
+/// difference in it is still the first difference of the keys.
 #[inline(always)]
 fn shared_labels(a: &[u8], b: &[u8]) -> usize {
+    let n = a.len().min(b.len());
+    let word = |k: &[u8], at: usize| {
+        u64::from_le_bytes(*k[at..].first_chunk::<8>().expect("eight octets of the key"))
+    };
     let mut at = 0;
-    while let (Some(x), Some(y)) = (
-        a.get(at..).and_then(<[u8]>::first_chunk::<8>),
-        b.get(at..).and_then(<[u8]>::first_chunk::<8>),
-    ) {
-        let diff = u64::from_le_bytes(*x) ^ u64::from_le_bytes(*y);
-        if diff != 0 {
-            at += diff.trailing_zeros() as usize >> 3;
-            break;
+    if n >= 8 {
+        loop {
+            let from = at.min(n - 8);
+            let diff = word(a, from) ^ word(b, from);
+            if diff != 0 {
+                at = from + (diff.trailing_zeros() as usize >> 3);
+                break;
+            }
+            at = from + 8;
+            if at >= n {
+                break;
+            }
         }
-        at += 8;
-    }
-    while at < a.len() && at < b.len() && a[at] == b[at] {
-        at += 1;
+    } else {
+        while at < n && a[at] == b[at] {
+            at += 1;
+        }
     }
     // Back to the separator that closes the last whole label in common.
     while at > 0 && a[at - 1] != SEP {
@@ -986,13 +998,44 @@ fn shared_labels(a: &[u8], b: &[u8]) -> usize {
     at
 }
 
+/// Eight octets with `A..=Z` folded to lower case, as [`fold_label_portable`]
+/// folds sixteen.
+#[inline(always)]
+const fn fold_word(word: u64) -> u64 {
+    const HIGH8: u64 = u64::from_le_bytes([0x80; 8]);
+    const LOW8: u64 = u64::from_le_bytes([0x01; 8]);
+    let seven = word & !HIGH8;
+    let at_least_a = seven + (0x80 - b'A' as u64) * LOW8;
+    let above_z = seven + (0x80 - (b'Z' as u64 + 1)) * LOW8;
+    let upper = at_least_a & !above_z & !word & HIGH8;
+    word | (upper >> 2)
+}
+
 /// Copies `src` to `dst` with `A..=Z` folded to lower case. The slices are
 /// one length. A length octet of a wire name is at most 63, below `A`, so a
 /// run of whole labels with their length octets is folded as it stands.
+///
+/// A word at a time; the last word ends where the slices end and may cover
+/// octets already written, with the same result.
 #[inline(always)]
 fn copy_folded(src: &[u8], dst: &mut [u8]) {
-    for (d, &s) in dst.iter_mut().zip(src) {
-        *d = s | (u8::from(s.is_ascii_uppercase()) << 5);
+    let n = src.len();
+    debug_assert_eq!(n, dst.len());
+    if n >= 8 {
+        let mut at = 0;
+        loop {
+            let from = at.min(n - 8);
+            let word = u64::from_le_bytes(*src[from..].first_chunk::<8>().expect("eight octets"));
+            dst[from..from + 8].copy_from_slice(&fold_word(word).to_le_bytes());
+            at = from + 8;
+            if at >= n {
+                break;
+            }
+        }
+    } else {
+        for (d, &s) in dst.iter_mut().zip(src) {
+            *d = s | (u8::from(s.is_ascii_uppercase()) << 5);
+        }
     }
 }
 
@@ -1423,6 +1466,60 @@ mod tests {
             }
         }
         assert!(shared > 0 && exact > 0 && own > 0, "{shared} {exact} {own}");
+    }
+
+    /// `fold_word` and `copy_folded` against the octet rule: every octet
+    /// value in every lane, and every length around a word's.
+    #[test]
+    fn folding_a_word_matches_the_octet_rule() {
+        for b in 0..=255u8 {
+            for lane in 0..8 {
+                let mut w = [0x40u8; 8];
+                w[lane] = b;
+                let got = fold_word(u64::from_le_bytes(w)).to_le_bytes();
+                let want = w.map(|x| x.to_ascii_lowercase());
+                assert_eq!(got, want, "{b:#x} in lane {lane}");
+            }
+        }
+        let src: Vec<u8> = (0..40u8)
+            .map(|i| b"AzZa@[`{Mm0\x3f\xff\xc1"[i as usize % 14])
+            .collect();
+        for n in 0..=src.len() {
+            let mut dst = vec![0xEEu8; n];
+            copy_folded(&src[..n], &mut dst);
+            assert_eq!(dst, src[..n].to_ascii_lowercase(), "length {n}");
+        }
+    }
+
+    /// `shared_labels` against the octet-by-octet definition, on keys that
+    /// part for good at every offset and have every pair of lengths around a word's.
+    #[test]
+    fn shared_labels_matches_the_octet_rule() {
+        let slow = |a: &[u8], b: &[u8]| {
+            let mut at = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+            while at > 0 && a[at - 1] != SEP {
+                at -= 1;
+            }
+            at
+        };
+        let base: Vec<u8> = (0..30u8)
+            .map(|i| if i % 5 == 4 { SEP } else { b'a' + i % 7 })
+            .collect();
+        for la in 0..=base.len() {
+            for lb in 0..=base.len() {
+                for part in 0..=la.min(lb) {
+                    let a = base[..la].to_vec();
+                    let mut b = base[..lb].to_vec();
+                    // Everything from `part` on differs, so a word holds more
+                    // than one differing octet.
+                    for x in &mut b[part..] {
+                        *x = b'~';
+                    }
+                    assert_eq!(shared_labels(&a, &b), slow(&a, &b), "{la} {lb} {part}");
+                    assert_eq!(shared_labels(&b, &a), slow(&b, &a), "{lb} {la} {part}");
+                }
+            }
+        }
     }
 
     #[test]
