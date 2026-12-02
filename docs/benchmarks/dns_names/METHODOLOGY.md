@@ -803,3 +803,55 @@ conversion was at most about 80 ns of that.
 **A7.4 What it decides.** "Faster than both name-server tries on the three
 lookups" is read on A7's artifacts and requires F1 to F5 all PASS. Nothing
 here concerns memory. The ceiling is A4.6's.
+
+### A8 (2026-12-02): a 12-byte suffix-leaf header, after A7
+
+Written after A7's verdicts were published. Nothing in §1 to §7 or A1 to A7
+is edited, and their verdicts stand as recorded.
+
+**Why.** KM1 and BM1 passed: both name-server tries hold fewer bytes per name
+than any Expanse arm. `scripts/dns_name_bounds.py` attributes the DNS name
+map's bytes at n = 1,000,000 (`key_direct`, the map's stored form) as 19.49
+B/name of node shells, 17.41 of sub-maps in root-leaf state, and 10.72 of
+suffix leaves; the measured `mem_used()` of 56.05 B/name (A3's artifacts)
+leaves 8.43 for the one sub-map above `ROOT_LEAF_CAP`. Of the 10.72, 1.02 are
+key bytes, 6.11 are the 16-byte header and 3.59 are rounding to 16 bytes:
+288,437 of the 381,697 leaves carry one to thirteen bytes behind a header that
+spends eight on a length.
+
+**A8.1 The change.** `StrSuffix` becomes `{ value: u64, len: u32 }` and the
+key bytes start at offset 12, in the padding `len` leaves. `value` stays at
+offset 0 and the alignment stays 8, so the JudySL value-slot pointer and the
+suffix tag are as before. A suffix longer than `u32::MAX` bytes cannot be
+stored; inserting such a key panics. Every `ExpanseStrMap` user takes the
+layout, not the DNS map alone.
+
+**A8.2 What was seen before these predictions.** The census above and A3's and
+A7's published artifacts. No build, test or measurement of the changed engine.
+
+**A8.3 Predictions.** Exact ones are `PASS` or `REFUTED` on integer
+comparison.
+- H1 (exact): at n = 24 and 2,000, both key forms, `stats()` reports the
+  suffix bytes of `NARROW_SUFFIX_BYTES` in the script, with the shell count,
+  the suffix-leaf count and the root-leaf bytes unchanged
+  (`crates/expanse/tests/test_dns_name_bounds.rs`).
+- H2 (exact): `mem_used()` of `expanse_direct`, in both build orders, is lower
+  than at the parent commit by 3,744 bytes at n = 1,000, 37,888 at 10,000,
+  364,288 at 100,000 and 3,656,496 at 1,000,000; of `expanse_ordered` by
+  5,648, 55,456, 563,632 and 5,728,560. The parent's figures are read from a
+  `dns_memory` run of the parent commit in the same dispatch pair.
+- H3 (direction): requested bytes per name of `expanse_direct` and
+  `expanse_ordered` are lower in all sixteen cells. The amount is not derived:
+  the allocator's partly filled slabs are not in the census.
+- H4 (instructions): no `strmap_*` arm of the `instructions` Callgrind bench
+  retires more than 0.1% more instructions per operation than the parent.
+  The read path loads a 32-bit length where it loaded a 64-bit one; the
+  insert path gains one length check where a suffix leaf is allocated.
+- H5: KM1 and BM1 stay `PASS`. This change alone leaves the map at
+  52.39 B/name of `mem_used()` at n = 1,000,000 by H2, above both tries.
+
+**A8.4 What it decides.** Whether the narrow header is kept: H1, H2 and H4
+must all hold. It does not decide the memory comparison, which H5 predicts
+is still lost. The timed cells of A3, A4 and A7 were measured on the wide
+header and are stale from the commit that carries A8.1 until they are
+measured again; one re-measurement follows the last layout change, not each.
