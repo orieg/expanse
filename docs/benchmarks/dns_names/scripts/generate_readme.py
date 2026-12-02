@@ -570,6 +570,21 @@ def d_section(D: dict, V: dict, amend: str = "A5") -> list[str]:
                                              ("D1", "D2", "D3", "D4", "D5"), speed)) + ")."),
            "A5 changes nothing about memory: the map's structure is `expanse_direct`'s, and "
            "both tries hold fewer bytes per name (KM1, BM1).", ""]
+    first = next(a for arts in D.values() for a in arts if a is not None)
+    now = first["provenance"]["commit"]
+    if amend != "A7":
+        out += [f"These figures were measured at `{now}`, before `KnotTrie::get_leq` gained its "
+                f"check of the pointer Knot returns (`6a24d99e`), and were not measured again: "
+                f"this section is the record of an earlier state of the map. Its `{KNOT}` "
+                "predecessor and closest-encloser ratios are not comparable with A3's or A7's.",
+                ""]
+    elif now != "b683eda3":
+        out += [f"**Correction.** The figures in this section were measured at `{now}`, which "
+                f"carries the map of `cf59edc2` unchanged and `KnotTrie::get_leq` with its check "
+                "of the pointer Knot returns (`6a24d99e`). They replace the figures measured at "
+                "`b683eda3` (https://github.com/orieg/expanse/actions/runs/46294553005, "
+                "https://github.com/orieg/expanse/actions/runs/46296417285), whose artifacts "
+                "remain in the branch history.", ""]
     out += provenance(D, {"A5": "c_dns_*", "A6": "c_dns_a6_*", "A7": "c_dns_a7_*"}[amend]) + [""]
 
     def unpredicted(arts, wid, names_for):
