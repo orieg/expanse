@@ -42,8 +42,9 @@ directory; nothing is installed. The artifacts are
 
 `--c-arms --dns` is that build's four binaries read for amendment A5: the arm
 `expanse_dns` (`ExpanseDnsMap` on wire names) paired over each twin, and the
-census with the arm's row. It writes `results/baseline_c_dns_a10_*.json`
-(amendment A10, which adds `expanse_dns_name` on the predecessor lookup;
+census with the arm's row. It writes `results/baseline_c_dns_a11_*.json`
+(amendment A11, which adds the census row `expanse_dns_shrunk`; A10's
+`baseline_c_dns_a10_*.json` added `expanse_dns_name` on the predecessor lookup;
 A5's `baseline_c_dns_*.json`, A6's `baseline_c_dns_a6_*.json`, A7's
 `baseline_c_dns_a7_*.json` and A9's `baseline_c_dns_a9_*.json` are records of
 the harness and of the map before it; A5's to A7's hold no census). After the last timed process the runner adds
@@ -168,7 +169,7 @@ DNS_PAIRS = {
     "dns_c_closest_encloser": ("bind_qp_lookup", KNOT, "expanse_direct", BIND, "qp_trie"),
 }
 #: The mode's artifacts carry the amendment that last changed the map.
-DNS_STEM = "baseline_c_dns_a10_"
+DNS_STEM = "baseline_c_dns_a11_"
 #: Amendment A10: `ExpanseDnsMap::predecessor_name`, which writes the name it
 #: found, beside `expanse_dns`, whose name the harness reads from its table.
 DNS_NAME = "expanse_dns_name"
