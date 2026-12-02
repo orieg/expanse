@@ -619,6 +619,26 @@ def a8_section(results: Path) -> list[str]:
     return out
 
 
+def walk_line(results: Path) -> str:
+    """The predecessor steps' move to the slot walk: its counts, from the committed replica."""
+    path = results / "callgrind_a10_slot_walk.json"
+    if not path.is_file():
+        return ""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    ops = d["ops"]
+    arms = "; ".join(
+        f"`{arm}` {c['base']:,} to {c['head']:,} instructions, {c['base'] / ops:.1f} to "
+        f"{c['head'] / ops:.1f} per lookup ({100 * (c['head'] - c['base']) / c['base']:+.2f}%)"
+        for arm, c in d["arms"].items())
+    return ("After A10 was registered, the trie's predecessor steps were moved from the "
+            "engine's general predecessor walk to the one that returns the value slot "
+            f"(`{d['head']}` against `{d['base']}`), with no engine change: {arms}. Exact "
+            f"counts from the same kind of replica ({d['toolchain']}), "
+            "`results/callgrind_a10_slot_walk.json`; no other arm of the bench differs. It "
+            "carries no prediction of its own, and the runs of this section are of the map "
+            "with it.")
+
+
 def l1_line(results: Path) -> tuple[str, str]:
     """A10's L1 verdict and its sentence, from the committed Callgrind replica."""
     path = results / L1_FILE
@@ -641,7 +661,7 @@ def l1_line(results: Path) -> tuple[str, str]:
 
 
 def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = False,
-              l1: str = "") -> list[str]:
+              l1: str = "", walk: str = "") -> list[str]:
     """Amendment A5's section, A6's, A7's, A9's or A10's: `ExpanseDnsMap` against both name-server tries."""
     a6 = amend != "A5"
     files = {"A5": D_FILES, "A6": E_FILES, "A7": F_FILES, "A9": G_FILES, "A10": H_FILES}[amend]
@@ -661,6 +681,7 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
                "that compares each name's first eight bytes as one word; L1 below is its "
                "result. These are separate runs.", "",
                l1,
+               walk,
                f"L2 (`{NAME}` faster than `{DNS}` at n = 1,000,000): {V.get('L2')}. "
                f"L3 (`{NAME}` faster than `{KNOT}` and than `{BIND}` at n = 1,000,000): "
                f"{V.get('L3')}. L4 (A9's J4 again): {V.get('L4')}.",
@@ -1358,7 +1379,7 @@ def render(results: Path = RESULTS) -> str:
     if g_any:
         out += d_section(G, V, "A9", g_mem=g_mem, later=h_any)
     if h_any:
-        out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text)
+        out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text, walk=walk_line(results))
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
