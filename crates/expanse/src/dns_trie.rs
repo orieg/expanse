@@ -213,18 +213,41 @@ impl Leaf {
     }
 
     /// Where `rem` is, or where it would go: `Ok(index)` or `Err(index)`.
+    ///
+    /// Each name is compared by its first eight bytes as one big-endian
+    /// word, zero-filled past its end. No key byte is zero, so the words
+    /// order as the names do, and two names with equal words differ only
+    /// past their eighth byte; only those are compared byte by byte.
     unsafe fn search(self, rem: &[u8]) -> Result<usize, usize> {
-        // SAFETY: as `get`.
+        let (want, _) = chunk_at(rem);
+        // SAFETY: as `get`. The eight-byte load at `at` ends at most eight
+        // bytes past the remainder bytes, which is inside the block: the
+        // padding and at least one value word follow them, and `build`
+        // initialises both.
         unsafe {
             let bytes = self.bytes();
             let lengths = self.lengths();
             let mut at = 0;
             for (i, &len) in lengths.iter().enumerate() {
                 let len = len as usize;
-                match bytes[at..at + len].cmp(rem) {
-                    Ordering::Less => {}
-                    Ordering::Equal => return Ok(i),
-                    Ordering::Greater => return Err(i),
+                let word = u64::from_be(bytes.as_ptr().add(at).cast::<u64>().read_unaligned());
+                let have = if len >= CHUNK {
+                    word
+                } else {
+                    word & !(u64::MAX >> (8 * len))
+                };
+                if have > want {
+                    return Err(i);
+                }
+                if have == want {
+                    if len <= CHUNK && rem.len() <= CHUNK {
+                        return Ok(i);
+                    }
+                    match bytes.get_unchecked(at..at + len).cmp(rem) {
+                        Ordering::Less => {}
+                        Ordering::Equal => return Ok(i),
+                        Ordering::Greater => return Err(i),
+                    }
                 }
                 at += len;
             }
@@ -299,9 +322,12 @@ impl Leaf {
         let p = block.as_ptr();
         // SAFETY: the block holds `leaf_values_at(n, total) + 8 * n` bytes or
         // more. The header, the lengths, the bytes and the values written
-        // here are all a reader reads; the padding before the values and the
-        // size class's tail are never read. The sources are the caller's.
+        // here are all a reader reads, with the padding before the values,
+        // which `search` loads through and which is zeroed for it; the size
+        // class's tail is never read. The sources are the caller's.
         unsafe {
+            let end = LEAF_HEADER + n + total;
+            core::ptr::write_bytes(p.add(end), 0, leaf_values_at(n, total) - end);
             p.write(n as u8);
             p.add(1).write(0);
             p.add(2).cast::<u16>().write_unaligned(total as u16);
