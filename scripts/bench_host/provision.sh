@@ -209,16 +209,20 @@ prepare_toolchain() {
         && make -j"$(nproc)" >/dev/null && make install >/dev/null)
     fi
 
-    # Stock libjudy: the object the published comparisons were measured against.
-    local src="$LOGIN_HOME/.local/lib/$LIBJUDY_SONAME"
+    # Stock libjudy: the distribution package toolchain.env pins, extracted
+    # (not installed) so it stays inside the toolchain prefix.
     if ! echo "$LIBJUDY_SHA256  $TC/lib/$LIBJUDY_SONAME" | sha256sum -c - >/dev/null 2>&1; then
-      [ -f "$src" ] || die "no $src to copy stock libjudy from"
-      install_pinned "$src" "$TC/lib/$LIBJUDY_SONAME" 0755 "$LIBJUDY_SHA256" LIBJUDY_SHA256
+      local deb="$TC/src/${LIBJUDY_DEB_URL##*/}" judy="$TC/src/libjudy"
+      curl --proto '=https' --tlsv1.2 -sSfL -o "$deb" "$LIBJUDY_DEB_URL"
+      echo "$LIBJUDY_DEB_SHA256  $deb" | sha256sum -c -
+      rm -rf "$judy"
+      dpkg-deb -x "$deb" "$judy"
+      install_pinned "$judy/usr/lib/x86_64-linux-gnu/$LIBJUDY_SONAME" "$TC/lib/$LIBJUDY_SONAME" 0755 "$LIBJUDY_SHA256" LIBJUDY_SHA256
       ln -sfn "$LIBJUDY_SONAME" "$TC/lib/libJudy.so.1"
       ln -sfn "$LIBJUDY_SONAME" "$TC/lib/libJudy.so"
     fi
-    # The header comes out of the same job-writable directory, so it is held to
-    # a pinned hash as well: a planted one would be compiled into every build.
+    # The header comes out of a directory the login account can write, so it is
+    # held to a pinned hash as well: a planted one would be compiled into every build.
     local hdr="$LOGIN_HOME/.local/include/Judy.h"
     if [ -f "$hdr" ] && ! echo "$LIBJUDY_HEADER_SHA256  $TC/include/Judy.h" | sha256sum -c - >/dev/null 2>&1; then
       [ -n "${LIBJUDY_HEADER_SHA256:-}" ] || die "LIBJUDY_HEADER_SHA256 is not set in toolchain.env"

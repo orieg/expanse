@@ -1,0 +1,214 @@
+{
+ "issue": 1759,
+ "preregistration": "results/judyl_get_placement_preregistration.yaml",
+ "verdict": "FAIL (K1, AArch64)",
+ "candidate": "B",
+ "head": "3e8b039e2c5bb032124f32a77f4d1c0fb1681bdf",
+ "base": "cd4712ca5 (crates/ identical to a567a1037)",
+ "aarch64_ci": {
+  "run_job": "https://github.com/orieg/expanse/actions/runs/46301233049/job/141468148702",
+  "arms": {
+   "judyl_get/sequential": {
+    "base": 1370773,
+    "B": 1400757,
+    "pct": 2.187
+   },
+   "judyl_get/clustered": {
+    "base": 1075165,
+    "B": 1093613,
+    "pct": 1.716
+   },
+   "judyl_get/random": {
+    "base": 1121697,
+    "B": 1138790,
+    "pct": 1.524
+   }
+  }
+ },
+ "x86_64_local": "Callgrind, x86-64 container, CI's bench profile; this rig's .so JudyLGet counts equalled CI's for the rejected select (results/judyl_get_l3_select_result.json). CI's x86-64 job was still running when the verdict fell.",
+ "robustness": "no nop in locate_slot_popcnt of B's x86-64 library (disassembled); AArch64 code not read",
+ "arms": {
+  "vs_stock::judyl_get_expanse/sequential": {
+   "base": 4350106,
+   "A": 4380106,
+   "B": 4290106,
+   "A_pct": 0.69,
+   "B_pct": -1.379
+  },
+  "vs_stock::judyl_get_expanse_dl/sequential": {
+   "base": 4200109,
+   "A": 4230109,
+   "B": 4140109,
+   "A_pct": 0.714,
+   "B_pct": -1.429
+  },
+  "vs_stock::judyl_insert_expanse/sequential": {
+   "base": 6007399,
+   "A": 6007517,
+   "B": 6007514,
+   "A_pct": 0.002,
+   "B_pct": 0.002
+  },
+  "vs_stock::judyl_insert_expanse_dl/sequential": {
+   "base": 6121643,
+   "A": 6121761,
+   "B": 6121758,
+   "A_pct": 0.002,
+   "B_pct": 0.002
+  },
+  "vs_stock::judyl_churn_expanse/sequential": {
+   "base": 36744323,
+   "A": 36744323,
+   "B": 36744323,
+   "A_pct": 0.0,
+   "B_pct": 0.0
+  },
+  "vs_stock::judyl_churn_expanse_dl/sequential": {
+   "base": 37693534,
+   "A": 37693534,
+   "B": 37693534,
+   "A_pct": 0.0,
+   "B_pct": 0.0
+  },
+  "vs_stock::judyl_get_expanse/random": {
+   "base": 3824648,
+   "A": 3723636,
+   "B": 3723636,
+   "A_pct": -2.641,
+   "B_pct": -2.641
+  },
+  "vs_stock::judyl_get_expanse_dl/random": {
+   "base": 3674651,
+   "A": 3573639,
+   "B": 3573639,
+   "A_pct": -2.749,
+   "B_pct": -2.749
+  },
+  "vs_stock::judyl_insert_expanse/random": {
+   "base": 16826055,
+   "A": 16826279,
+   "B": 16826279,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "vs_stock::judyl_insert_expanse_dl/random": {
+   "base": 16825141,
+   "A": 16825365,
+   "B": 16825365,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "vs_stock::judyl_get_expanse/clustered": {
+   "base": 3631162,
+   "A": 3661162,
+   "B": 3613546,
+   "A_pct": 0.826,
+   "B_pct": -0.485
+  },
+  "vs_stock::judyl_get_expanse_dl/clustered": {
+   "base": 3481165,
+   "A": 3511165,
+   "B": 3463549,
+   "A_pct": 0.862,
+   "B_pct": -0.506
+  },
+  "vs_stock::judyl_insert_expanse/clustered": {
+   "base": 10708167,
+   "A": 10708285,
+   "B": 10708282,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "vs_stock::judyl_insert_expanse_dl/clustered": {
+   "base": 10914219,
+   "A": 10914337,
+   "B": 10914334,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "vs_stock::judyl_get_expanse/random_big": {
+   "base": 306309790,
+   "A": 297362678,
+   "B": 297362678,
+   "A_pct": -2.921,
+   "B_pct": -2.921
+  },
+  "instructions::map_ins_slot/random": {
+   "base": 25488153,
+   "A": 25488377,
+   "B": 25488377,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "instructions::map_get_slot_ptr/sm_10k": {
+   "base": 4597794,
+   "A": 4517794,
+   "B": 4357657,
+   "A_pct": -1.74,
+   "B_pct": -5.223
+  },
+  "instructions::map_insert/sequential": {
+   "base": 8808300,
+   "A": 8808496,
+   "B": 8808496,
+   "A_pct": 0.002,
+   "B_pct": 0.002
+  },
+  "instructions::map_get/sequential": {
+   "base": 6950214,
+   "A": 6950214,
+   "B": 6950214,
+   "A_pct": 0.0,
+   "B_pct": 0.0
+  },
+  "instructions::map_churn/sequential": {
+   "base": 58876256,
+   "A": 58876256,
+   "B": 58876256,
+   "A_pct": 0.0,
+   "B_pct": 0.0
+  },
+  "instructions::map_ins_slot/gen_4m": {
+   "base": 2673303440,
+   "A": 2673319825,
+   "B": 2673319822,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "instructions::map_get_slot_ptr/sm_1m": {
+   "base": 457177921,
+   "A": 446568794,
+   "B": 431813798,
+   "A_pct": -2.321,
+   "B_pct": -5.548
+  },
+  "instructions::map_insert/random": {
+   "base": 25239040,
+   "A": 25239263,
+   "B": 25239263,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "instructions::map_get/random": {
+   "base": 6265115,
+   "A": 6265115,
+   "B": 6265115,
+   "A_pct": 0.0,
+   "B_pct": 0.0
+  },
+  "instructions::map_insert/clustered": {
+   "base": 17262558,
+   "A": 17262754,
+   "B": 17262754,
+   "A_pct": 0.001,
+   "B_pct": 0.001
+  },
+  "instructions::map_get/clustered": {
+   "base": 5619910,
+   "A": 5619910,
+   "B": 5619910,
+   "A_pct": 0.0,
+   "B_pct": 0.0
+  }
+ }
+}

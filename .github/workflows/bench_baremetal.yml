@@ -906,6 +906,18 @@ jobs:
               echo "fail_reason=missing_libjudy" >> "$GITHUB_OUTPUT"
               exit 1
             fi
+            # Which build of stock it is decides every ratio, so the resolved
+            # library must be the pinned one. The check and its pin come from
+            # the workflow's commit: a ref that predates them is held to the
+            # same library.
+            if ! STOCK_LIBJUDY=$(python3 "$RUNNER_TEMP/bench-tools/scripts/stock_libjudy.py" 2>"$RUNNER_TEMP/stock-libjudy.err"); then
+              echo "::error::Suite '$SUITE' compares against stock libjudy: $(cat "$RUNNER_TEMP/stock-libjudy.err"). No benchmark was run and no numbers were produced."
+              echo "fail_reason=unpinned_libjudy" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+            echo "stock libjudy: $STOCK_LIBJUDY"
+            # Recorded in the artifacts' provenance.
+            export EXPANSE_STOCK_LIBJUDY="$STOCK_LIBJUDY"
           fi
 
           # Fail fast if the suite needs hardware performance counters and the
@@ -2827,6 +2839,9 @@ jobs:
               } else if (reason === 'missing_libjudy') {
                 label = 'refused';
                 cause = `The run was **refused before any benchmark started**: suite \`${suite}\` compares against stock libjudy, but \`dlopen\` resolved neither \`libJudy.so.1\` nor \`libJudy.so\` on the runner. Install stock libjudy (\`libjudy-dev\`, or a local build reachable through \`LD_LIBRARY_PATH\`) before re-triggering. No numbers were produced.`;
+              } else if (reason === 'unpinned_libjudy') {
+                label = 'refused';
+                cause = `The run was **refused before any benchmark started**: suite \`${suite}\` compares against stock libjudy, and the library \`dlopen\` resolved is not the one \`scripts/bench_host/toolchain.env\` pins (the job log names both hashes). Re-run \`scripts/bench_host/provision.sh prepare\` on the host before re-triggering. No numbers were produced.`;
               } else if (reason === 'missing_python_venv') {
                 label = 'refused';
                 cause = `The run was **refused before any benchmark started**: suite \`${suite}\` builds the pyo3 extension and needs a virtual environment, but \`python3 -m venv\` failed on the runner. Install the venv module (\`python3-venv\` on Debian/Ubuntu) before re-triggering. No numbers were produced.`;

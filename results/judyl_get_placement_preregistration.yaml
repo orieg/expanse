@@ -1,0 +1,55 @@
+# #1759: the branch-free BranchL3 step of locate_slot again, behind a BranchU
+# step that has no loop for the compiler to align (AGENTS.md section 8.8,
+# commit 2). A new study, not a re-opening of
+# results/judyl_get_l3_select_preregistration.yaml, whose verdict stands. Written
+# and committed before the code below is compiled or counted; never reconciled in
+# place (8.7). A bound changed after data is seen relabels the result INTERMEDIATE.
+
+issue: 1759
+workload_id: capi_vs_stock
+
+prior_data_seen_before_this_file:
+  - >-
+    results/judyl_get_l3_select_result.json: the select alone reads -2.14% on
+    sequential, -1.37% on clustered and +0.82% on random .so JudyLGet. In that
+    library the random cost is an executed alignment nop ahead of the loop of the
+    BranchU arm of locate_slot_popcnt; the loop also has two setup instructions.
+  - "the counter and branch-site studies of #1759 (PRs 1824 and 1825)."
+
+forms:   # both in get::locate_slot_impl only; no other walk, layout or API
+  A: >-
+    The BranchU arm takes one step, and a second in line if the child is again a
+    BranchU, then returns to the dispatch. No inner loop. Three or more BranchU
+    in a row re-dispatch once per two.
+  B: >-
+    A plus the select of the rejected study's first form: no presence filter,
+    slot = (d0 != d) + ((d0 != d) & (d1 != d)), one compare on digits[slot], and
+    the validator's null edge above the count.
+candidate: B. A is counted as the increment between, and is not itself a candidate here.
+why_the_first_select_form: >-
+  Its second compare does not wait for the first. The second form retires fewer
+  instructions and chains the compares; it is not tried here.
+
+gate:   # B against main
+  K1: >-
+    instruction-counts, callgrind-smoke and the AArch64 job on the PR: no arm of
+    any harness above +0.1%. The JudyLGet, map_get_slot_ptr and blobmap arms are
+    among them. No allow-regression line, no exemption.
+  K2: the wasm-fuel gate passes.
+  K3: no .so JudyLGet arm of vs_stock rises (<= 0.0%).
+  robustness: >-
+    In B's library, disassembled, no nop lies on the fall-through path into any
+    block of locate_slot_popcnt that a JudyLGet hit runs.
+  verdict: all four hold -> K-PASS, and the host stage may be asked for. Any fails -> FAIL.
+tries: one. B failing ends the study; no further form is measured.
+
+host_stage: >-
+  As in results/judyl_get_l3_select_preregistration.yaml (counters, harm,
+  wall_clock, merge_rule), unchanged, with B as the head. It needs the owner's
+  approval for host use and is not run on K-PASS alone.
+
+predictions:
+  P1: A lowers random JudyLGet and moves sequential and clustered by less than 1%.
+  P2: B meets K1 to K3.
+  P3: B's sequential arm is within 0.5 points of the rejected form's -2.14%.
+  P4: if the host stage runs, the sequential 100k loss shrinks and stays a loss.

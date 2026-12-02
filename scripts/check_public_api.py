@@ -88,7 +88,7 @@ def render(crate: str, toolchain: str) -> str:
     if probe.returncode != 0:
         raise RuntimeError(
             "`cargo +%s public-api` is unavailable: %s\n"
-            "Install it with `cargo install cargo-public-api --locked` and the "
+            "Install it with `cargo install cargo-public-api@0.52.0 --locked` (the version CI pins) and the "
             "toolchain with `rustup toolchain install %s`."
             % (toolchain, (probe.stderr or probe.stdout).strip().splitlines()[-1:] or "", toolchain)
         )

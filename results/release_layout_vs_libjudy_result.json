@@ -1,0 +1,861 @@
+{
+ "issue": 1759,
+ "workload_id": "capi_bench_vs_libjudy",
+ "preregistration": "results/release_layout_vs_libjudy_preregistration.yaml",
+ "stock_libjudy": "Ubuntu 24.04 libjudydebian1 1.0.5-5.1build1 sha256:0f38d7d1c1aba6ff544bfacf5b8f0cd516b6aa58daade04c8e1eb7c25092b61d",
+ "commit": "463b0c60",
+ "cells": {
+  "clustered/100000/get_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.9892,
+      "ci_lower": 0.9816,
+      "ci_upper": 0.9954,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9848,
+      "ci_lower": 0.9694,
+      "ci_upper": 0.9895,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.9677,
+      "ci_lower": 0.9565,
+      "ci_upper": 0.9711,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9681,
+      "ci_lower": 0.9575,
+      "ci_upper": 0.9719,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 1.0165,
+      "ci_lower": 1.0107,
+      "ci_upper": 1.0191,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0128,
+      "ci_lower": 1.0028,
+      "ci_upper": 1.0171,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.9838,
+      "ci_lower": 0.9774,
+      "ci_upper": 0.9867,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9858,
+      "ci_lower": 0.979,
+      "ci_upper": 0.9894,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0054,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "LOSS",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "SLOWER"
+   }
+  },
+  "clustered/100000/ins_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.8875,
+      "ci_lower": 0.8794,
+      "ci_upper": 0.8974,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8806,
+      "ci_lower": 0.8727,
+      "ci_upper": 0.8899,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.8612,
+      "ci_lower": 0.8544,
+      "ci_upper": 0.8671,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8621,
+      "ci_lower": 0.8545,
+      "ci_upper": 0.87,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.8055,
+      "ci_lower": 0.7989,
+      "ci_upper": 0.8129,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.7885,
+      "ci_lower": 0.7818,
+      "ci_upper": 0.7957,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.8786,
+      "ci_lower": 0.8715,
+      "ci_upper": 0.8856,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8777,
+      "ci_lower": 0.8679,
+      "ci_upper": 0.8884,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0089,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "FASTER",
+    "V": "FASTER"
+   }
+  },
+  "clustered/1000000/get_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 1.0256,
+      "ci_lower": 1.0232,
+      "ci_upper": 1.0283,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0229,
+      "ci_lower": 1.0196,
+      "ci_upper": 1.0259,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 1.0147,
+      "ci_lower": 1.0119,
+      "ci_upper": 1.0171,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0134,
+      "ci_lower": 1.0107,
+      "ci_upper": 1.0156,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 1.0206,
+      "ci_lower": 1.0174,
+      "ci_upper": 1.023,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0194,
+      "ci_lower": 1.0163,
+      "ci_upper": 1.0218,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 1.0236,
+      "ci_lower": 1.021,
+      "ci_upper": 1.0264,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0233,
+      "ci_lower": 1.0184,
+      "ci_upper": 1.0276,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.002,
+   "outcome": {
+    "P": "LOSS",
+    "R": "LOSS",
+    "V": "LOSS",
+    "A": "LOSS"
+   },
+   "layout_effect": {
+    "R": "FASTER",
+    "V": "NONE"
+   }
+  },
+  "clustered/1000000/ins_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.9044,
+      "ci_lower": 0.9018,
+      "ci_upper": 0.9066,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9082,
+      "ci_lower": 0.9056,
+      "ci_upper": 0.9114,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.8942,
+      "ci_lower": 0.8889,
+      "ci_upper": 0.8975,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8792,
+      "ci_lower": 0.8755,
+      "ci_upper": 0.8822,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.8294,
+      "ci_lower": 0.8277,
+      "ci_upper": 0.8306,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8003,
+      "ci_lower": 0.7947,
+      "ci_upper": 0.8069,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.9083,
+      "ci_lower": 0.9058,
+      "ci_upper": 0.9109,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9118,
+      "ci_lower": 0.9051,
+      "ci_upper": 0.9255,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0039,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "FASTER",
+    "V": "FASTER"
+   }
+  },
+  "random/100000/get_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 1.0959,
+      "ci_lower": 1.093,
+      "ci_upper": 1.0977,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.1003,
+      "ci_lower": 1.0973,
+      "ci_upper": 1.1028,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 1.0752,
+      "ci_lower": 1.0725,
+      "ci_upper": 1.0775,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0756,
+      "ci_lower": 1.074,
+      "ci_upper": 1.0774,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 1.0876,
+      "ci_lower": 1.0846,
+      "ci_upper": 1.0898,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0861,
+      "ci_lower": 1.0833,
+      "ci_upper": 1.0881,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 1.0988,
+      "ci_lower": 1.0949,
+      "ci_upper": 1.1003,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.0994,
+      "ci_lower": 1.0969,
+      "ci_upper": 1.1021,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0029,
+   "outcome": {
+    "P": "LOSS",
+    "R": "LOSS",
+    "V": "LOSS",
+    "A": "LOSS"
+   },
+   "layout_effect": {
+    "R": "FASTER",
+    "V": "FASTER"
+   }
+  },
+  "random/100000/ins_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.9298,
+      "ci_lower": 0.9264,
+      "ci_upper": 0.9348,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9305,
+      "ci_lower": 0.9266,
+      "ci_upper": 0.9363,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.9217,
+      "ci_lower": 0.9194,
+      "ci_upper": 0.924,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9236,
+      "ci_lower": 0.9202,
+      "ci_upper": 0.9266,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.8828,
+      "ci_lower": 0.8797,
+      "ci_upper": 0.8857,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8824,
+      "ci_lower": 0.8801,
+      "ci_upper": 0.8853,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.9271,
+      "ci_lower": 0.9223,
+      "ci_upper": 0.934,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9232,
+      "ci_lower": 0.9177,
+      "ci_upper": 0.9277,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0073,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "FASTER"
+   }
+  },
+  "random/1000000/get_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.8908,
+      "ci_lower": 0.8891,
+      "ci_upper": 0.8932,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8937,
+      "ci_lower": 0.8918,
+      "ci_upper": 0.8957,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.8803,
+      "ci_lower": 0.8782,
+      "ci_upper": 0.8833,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8877,
+      "ci_lower": 0.8844,
+      "ci_upper": 0.8973,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.8954,
+      "ci_lower": 0.8935,
+      "ci_upper": 0.8973,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8959,
+      "ci_lower": 0.8942,
+      "ci_upper": 0.898,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.8928,
+      "ci_lower": 0.8899,
+      "ci_upper": 0.8964,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.89,
+      "ci_lower": 0.889,
+      "ci_upper": 0.8911,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0037,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "NONE"
+   }
+  },
+  "random/1000000/ins_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.8223,
+      "ci_lower": 0.821,
+      "ci_upper": 0.8241,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8221,
+      "ci_lower": 0.8203,
+      "ci_upper": 0.8236,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.8156,
+      "ci_lower": 0.8128,
+      "ci_upper": 0.8179,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8183,
+      "ci_lower": 0.8164,
+      "ci_upper": 0.8199,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.8156,
+      "ci_lower": 0.8129,
+      "ci_upper": 0.8175,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.813,
+      "ci_lower": 0.8116,
+      "ci_upper": 0.8142,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.8236,
+      "ci_lower": 0.8217,
+      "ci_upper": 0.8262,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.8246,
+      "ci_lower": 0.8224,
+      "ci_upper": 0.8265,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0025,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "FASTER",
+    "V": "FASTER"
+   }
+  },
+  "sequential/100000/get_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 1.1985,
+      "ci_lower": 1.1924,
+      "ci_upper": 1.2042,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.2005,
+      "ci_lower": 1.1964,
+      "ci_upper": 1.2039,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 1.211,
+      "ci_lower": 1.1963,
+      "ci_upper": 1.2562,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.1937,
+      "ci_lower": 1.1909,
+      "ci_upper": 1.1991,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 1.2511,
+      "ci_lower": 1.2402,
+      "ci_upper": 1.2915,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.2636,
+      "ci_lower": 1.2517,
+      "ci_upper": 1.3066,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 1.2096,
+      "ci_lower": 1.2024,
+      "ci_upper": 1.2224,
+      "ci_method": "bca"
+     },
+     {
+      "point": 1.1918,
+      "ci_lower": 1.1884,
+      "ci_upper": 1.1974,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0111,
+   "outcome": {
+    "P": "LOSS",
+    "R": "LOSS",
+    "V": "LOSS",
+    "A": "LOSS"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "SLOWER"
+   }
+  },
+  "sequential/100000/ins_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.5158,
+      "ci_lower": 0.5061,
+      "ci_upper": 0.5287,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.5026,
+      "ci_lower": 0.4949,
+      "ci_upper": 0.5099,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.5114,
+      "ci_lower": 0.507,
+      "ci_upper": 0.519,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.5164,
+      "ci_lower": 0.51,
+      "ci_upper": 0.5238,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.4713,
+      "ci_lower": 0.4662,
+      "ci_upper": 0.4804,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.4679,
+      "ci_lower": 0.4622,
+      "ci_upper": 0.4774,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.5072,
+      "ci_lower": 0.5018,
+      "ci_upper": 0.5115,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.5201,
+      "ci_lower": 0.5114,
+      "ci_upper": 0.5254,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0175,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "FASTER"
+   }
+  },
+  "sequential/1000000/get_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.9809,
+      "ci_lower": 0.978,
+      "ci_upper": 0.9852,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9802,
+      "ci_lower": 0.977,
+      "ci_upper": 0.9862,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.9747,
+      "ci_lower": 0.9734,
+      "ci_upper": 0.9761,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9855,
+      "ci_lower": 0.9754,
+      "ci_upper": 1.0224,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.9709,
+      "ci_lower": 0.9518,
+      "ci_upper": 0.9763,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9788,
+      "ci_lower": 0.9751,
+      "ci_upper": 0.9819,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.9832,
+      "ci_lower": 0.98,
+      "ci_upper": 0.986,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.9831,
+      "ci_lower": 0.9807,
+      "ci_upper": 0.9861,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0029,
+   "outcome": {
+    "P": "WIN",
+    "R": "BOUNDARY",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "NONE"
+   }
+  },
+  "sequential/1000000/ins_ns": {
+   "runs": {
+    "P": [
+     {
+      "point": 0.4415,
+      "ci_lower": 0.4391,
+      "ci_upper": 0.4447,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.4399,
+      "ci_lower": 0.4377,
+      "ci_upper": 0.443,
+      "ci_method": "bca"
+     }
+    ],
+    "R": [
+     {
+      "point": 0.4459,
+      "ci_lower": 0.4442,
+      "ci_upper": 0.4479,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.4453,
+      "ci_lower": 0.4443,
+      "ci_upper": 0.4466,
+      "ci_method": "bca"
+     }
+    ],
+    "V": [
+     {
+      "point": 0.4058,
+      "ci_lower": 0.4036,
+      "ci_upper": 0.408,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.4131,
+      "ci_lower": 0.4114,
+      "ci_upper": 0.4146,
+      "ci_method": "bca"
+     }
+    ],
+    "A": [
+     {
+      "point": 0.445,
+      "ci_lower": 0.4435,
+      "ci_upper": 0.4464,
+      "ci_method": "bca"
+     },
+     {
+      "point": 0.4423,
+      "ci_lower": 0.4414,
+      "ci_upper": 0.4438,
+      "ci_method": "bca"
+     }
+    ]
+   },
+   "noise": 0.0035,
+   "outcome": {
+    "P": "WIN",
+    "R": "WIN",
+    "V": "WIN",
+    "A": "WIN"
+   },
+   "layout_effect": {
+    "R": "NONE",
+    "V": "FASTER"
+   }
+  }
+ }
+}

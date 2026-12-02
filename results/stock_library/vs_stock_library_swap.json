@@ -1,0 +1,533 @@
+{
+ "schema": "expanse.stock_library_swap.v1",
+ "metric": "Callgrind Instructions, stock arms of capi_vs_stock",
+ "columns": {
+  "ubuntu2404_swap": "one harness binary and one libc in an Ubuntu 24.04 x86-64 container; stock .so from libjudydebian1 1.0.5-5.1build1 (sha256 0f38d7d1c1aba6ff544bfacf5b8f0cd516b6aa58daade04c8e1eb7c25092b61d)",
+  "ubuntu2204_swap": "the same binary and libc; stock .so from Ubuntu 22.04 libjudydebian1 1.0.5-5",
+  "ci": "CI instruction-counts job, run 46127774097",
+  "host_local_build": "reference host, local GCC 11.4 build of 1.0.5 (sha256 0423c1bb484c979608abb384227d7181e2cb36e1efee7866873b79ed0e19ba0e), run 46172054502",
+  "host_ubuntu2404": "reference host, the pinned package, run 46218913542"
+ },
+ "arms": [
+  {
+   "id": "judy1_by_count_stock.random",
+   "ubuntu2404_swap": 264630456,
+   "ubuntu2204_swap": 229806642,
+   "ci": 264630456,
+   "host_local_build": 267093449,
+   "host_ubuntu2404": 264630450
+  },
+  {
+   "id": "judy1_colour_stock.n100k",
+   "ubuntu2404_swap": 260186219,
+   "ubuntu2204_swap": 333870073,
+   "ci": 260186219,
+   "host_local_build": 336280737,
+   "host_ubuntu2404": 260188352
+  },
+  {
+   "id": "judy1_colour_stock.n10k",
+   "ubuntu2404_swap": 20708242,
+   "ubuntu2204_swap": 27254618,
+   "ci": 20708242,
+   "host_local_build": 28187447,
+   "host_ubuntu2404": 20708138
+  },
+  {
+   "id": "judy1_count_stock.random",
+   "ubuntu2404_swap": 270228695,
+   "ubuntu2204_swap": 254158046,
+   "ci": 270228695,
+   "host_local_build": 283729500,
+   "host_ubuntu2404": 270228689
+  },
+  {
+   "id": "judy1_first_empty_stock.clustered",
+   "ubuntu2404_swap": 162630,
+   "ubuntu2204_swap": 182697,
+   "ci": 162630,
+   "host_local_build": 194008,
+   "host_ubuntu2404": 163092
+  },
+  {
+   "id": "judy1_first_stock.random",
+   "ubuntu2404_swap": 16460860,
+   "ubuntu2204_swap": 18390216,
+   "ci": 16460860,
+   "host_local_build": 19366264,
+   "host_ubuntu2404": 16460854
+  },
+  {
+   "id": "judy1_free_stock.random",
+   "ubuntu2404_swap": 1107335,
+   "ubuntu2204_swap": 1066353,
+   "ci": 1107345,
+   "host_local_build": 1040589,
+   "host_ubuntu2404": 1034851
+  },
+  {
+   "id": "judy1_last_empty_stock.clustered",
+   "ubuntu2404_swap": 160748,
+   "ubuntu2204_swap": 182529,
+   "ci": 160748,
+   "host_local_build": 190315,
+   "host_ubuntu2404": 161210
+  },
+  {
+   "id": "judy1_last_stock.random",
+   "ubuntu2404_swap": 16143861,
+   "ubuntu2204_swap": 17318852,
+   "ci": 16143861,
+   "host_local_build": 18634419,
+   "host_ubuntu2404": 16143855
+  },
+  {
+   "id": "judy1_next_empty_stock.clustered",
+   "ubuntu2404_swap": 117720,
+   "ubuntu2204_swap": 122112,
+   "ci": 117720,
+   "host_local_build": 121355,
+   "host_ubuntu2404": 118182
+  },
+  {
+   "id": "judy1_next_stock.random",
+   "ubuntu2404_swap": 11711427,
+   "ubuntu2204_swap": 12596663,
+   "ci": 11711427,
+   "host_local_build": 12844651,
+   "host_ubuntu2404": 11711421
+  },
+  {
+   "id": "judy1_prev_empty_stock.clustered",
+   "ubuntu2404_swap": 115838,
+   "ubuntu2204_swap": 121944,
+   "ci": 115838,
+   "host_local_build": 117662,
+   "host_ubuntu2404": 116300
+  },
+  {
+   "id": "judy1_prev_stock.random",
+   "ubuntu2404_swap": 11410604,
+   "ubuntu2204_swap": 11542089,
+   "ci": 11410604,
+   "host_local_build": 12128982,
+   "host_ubuntu2404": 11410598
+  },
+  {
+   "id": "judy1_set_stock.clustered",
+   "ubuntu2404_swap": 10533078,
+   "ubuntu2204_swap": 12336586,
+   "ci": 10533078,
+   "host_local_build": 11899560,
+   "host_ubuntu2404": 10536142
+  },
+  {
+   "id": "judy1_set_stock.random",
+   "ubuntu2404_swap": 15959173,
+   "ubuntu2204_swap": 17619951,
+   "ci": 15959734,
+   "host_local_build": 17259597,
+   "host_ubuntu2404": 15974992
+  },
+  {
+   "id": "judy1_test_stock.random",
+   "ubuntu2404_swap": 3967965,
+   "ubuntu2204_swap": 5192145,
+   "ci": 3967965,
+   "host_local_build": 5770227,
+   "host_ubuntu2404": 3967959
+  },
+  {
+   "id": "judy1_unset_stock.clustered",
+   "ubuntu2404_swap": 15210497,
+   "ubuntu2204_swap": 21116608,
+   "ci": 15210497,
+   "host_local_build": 16397144,
+   "host_ubuntu2404": 15210064
+  },
+  {
+   "id": "judy1_unset_stock.random",
+   "ubuntu2404_swap": 19411840,
+   "ubuntu2204_swap": 22940305,
+   "ci": 19415700,
+   "host_local_build": 20575779,
+   "host_ubuntu2404": 19372231
+  },
+  {
+   "id": "judyhs_del_stock.fixed8",
+   "ubuntu2404_swap": 43752977,
+   "ubuntu2204_swap": 45693200,
+   "ci": 43754332,
+   "host_local_build": 44863600,
+   "host_ubuntu2404": 43753795
+  },
+  {
+   "id": "judyhs_get_stock.fixed8",
+   "ubuntu2404_swap": 23302218,
+   "ubuntu2204_swap": 22854294,
+   "ci": 23302218,
+   "host_local_build": 25402212,
+   "host_ubuntu2404": 23302212
+  },
+  {
+   "id": "judyhs_insert_stock.fixed8",
+   "ubuntu2404_swap": 26638652,
+   "ubuntu2204_swap": 29323388,
+   "ci": 26636738,
+   "host_local_build": 28921167,
+   "host_ubuntu2404": 26635601
+  },
+  {
+   "id": "judyhs_long_del_stock.routes",
+   "ubuntu2404_swap": 72661201,
+   "ubuntu2204_swap": 77000422,
+   "ci": 72661258,
+   "host_local_build": 75983841,
+   "host_ubuntu2404": 72893802
+  },
+  {
+   "id": "judyhs_long_get_stock.routes",
+   "ubuntu2404_swap": 42753920,
+   "ubuntu2204_swap": 45239028,
+   "ci": 42753920,
+   "host_local_build": 45428906,
+   "host_ubuntu2404": 42993914
+  },
+  {
+   "id": "judyhs_long_insert_stock.routes",
+   "ubuntu2404_swap": 42927221,
+   "ubuntu2204_swap": 46377560,
+   "ci": 42927141,
+   "host_local_build": 45037631,
+   "host_ubuntu2404": 42980603
+  },
+  {
+   "id": "judyl_by_count_stock.random",
+   "ubuntu2404_swap": 244493018,
+   "ubuntu2204_swap": 230160508,
+   "ci": 244493018,
+   "host_local_build": 247831593,
+   "host_ubuntu2404": 244493012
+  },
+  {
+   "id": "judyl_churn_stock.random",
+   "ubuntu2404_swap": 51572261,
+   "ubuntu2204_swap": 57221087,
+   "ci": 51572252,
+   "host_local_build": 56299746,
+   "host_ubuntu2404": 51654424
+  },
+  {
+   "id": "judyl_count_stock.random",
+   "ubuntu2404_swap": 252717725,
+   "ubuntu2204_swap": 256065297,
+   "ci": 252717725,
+   "host_local_build": 265859169,
+   "host_ubuntu2404": 252717719
+  },
+  {
+   "id": "judyl_del_stock.clustered",
+   "ubuntu2404_swap": 18989831,
+   "ubuntu2204_swap": 22793678,
+   "ci": 18989677,
+   "host_local_build": 19920272,
+   "host_ubuntu2404": 18967378
+  },
+  {
+   "id": "judyl_del_stock.random",
+   "ubuntu2404_swap": 22310533,
+   "ubuntu2204_swap": 25651898,
+   "ci": 22313586,
+   "host_local_build": 23968855,
+   "host_ubuntu2404": 22824675
+  },
+  {
+   "id": "judyl_first_empty_stock.clustered",
+   "ubuntu2404_swap": 743170,
+   "ubuntu2204_swap": 696793,
+   "ci": 743170,
+   "host_local_build": 825109,
+   "host_ubuntu2404": 743632
+  },
+  {
+   "id": "judyl_first_stock.random",
+   "ubuntu2404_swap": 17820829,
+   "ubuntu2204_swap": 19218673,
+   "ci": 17820829,
+   "host_local_build": 20518505,
+   "host_ubuntu2404": 17820823
+  },
+  {
+   "id": "judyl_free_stock.random",
+   "ubuntu2404_swap": 2520441,
+   "ubuntu2204_swap": 2438590,
+   "ci": 2520309,
+   "host_local_build": 2481224,
+   "host_ubuntu2404": 2460801
+  },
+  {
+   "id": "judyl_get_stock.clustered",
+   "ubuntu2404_swap": 4236195,
+   "ubuntu2204_swap": 5179423,
+   "ci": 4236195,
+   "host_local_build": 5861565,
+   "host_ubuntu2404": 4236189
+  },
+  {
+   "id": "judyl_get_stock.random",
+   "ubuntu2404_swap": 5093173,
+   "ubuntu2204_swap": 6046579,
+   "ci": 5093173,
+   "host_local_build": 6769783,
+   "host_ubuntu2404": 5093167
+  },
+  {
+   "id": "judyl_get_stock.random_big",
+   "ubuntu2404_swap": 403153238,
+   "ubuntu2204_swap": 435199003,
+   "ci": 403153238,
+   "host_local_build": 478172566,
+   "host_ubuntu2404": 403153232
+  },
+  {
+   "id": "judyl_get_stock.sequential",
+   "ubuntu2404_swap": 5070109,
+   "ubuntu2204_swap": 6030109,
+   "ci": 5070109,
+   "host_local_build": 6690103,
+   "host_ubuntu2404": 5070103
+  },
+  {
+   "id": "judyl_insert_stock.clustered",
+   "ubuntu2404_swap": 12154621,
+   "ubuntu2204_swap": 14132541,
+   "ci": 12154621,
+   "host_local_build": 13367598,
+   "host_ubuntu2404": 12162281
+  },
+  {
+   "id": "judyl_insert_stock.random",
+   "ubuntu2404_swap": 17987836,
+   "ubuntu2204_swap": 19839063,
+   "ci": 17987720,
+   "host_local_build": 18979639,
+   "host_ubuntu2404": 18046665
+  },
+  {
+   "id": "judyl_insert_stock.sequential",
+   "ubuntu2404_swap": 12983113,
+   "ubuntu2204_swap": 15874992,
+   "ci": 12983113,
+   "host_local_build": 14707090,
+   "host_ubuntu2404": 12990628
+  },
+  {
+   "id": "judyl_last_empty_stock.clustered",
+   "ubuntu2404_swap": 909648,
+   "ubuntu2204_swap": 691916,
+   "ci": 909648,
+   "host_local_build": 935693,
+   "host_ubuntu2404": 910110
+  },
+  {
+   "id": "judyl_last_stock.random",
+   "ubuntu2404_swap": 17310006,
+   "ubuntu2204_swap": 18298102,
+   "ci": 17310006,
+   "host_local_build": 19637668,
+   "host_ubuntu2404": 17310000
+  },
+  {
+   "id": "judyl_next_empty_stock.clustered",
+   "ubuntu2404_swap": 671058,
+   "ubuntu2204_swap": 612758,
+   "ci": 671058,
+   "host_local_build": 728068,
+   "host_ubuntu2404": 671520
+  },
+  {
+   "id": "judyl_next_stock.random",
+   "ubuntu2404_swap": 12134157,
+   "ubuntu2204_swap": 12747625,
+   "ci": 12134157,
+   "host_local_build": 13185307,
+   "host_ubuntu2404": 12134151
+  },
+  {
+   "id": "judyl_prev_empty_stock.clustered",
+   "ubuntu2404_swap": 837536,
+   "ubuntu2204_swap": 607881,
+   "ci": 837536,
+   "host_local_build": 838652,
+   "host_ubuntu2404": 837998
+  },
+  {
+   "id": "judyl_prev_stock.clustered",
+   "ubuntu2404_swap": 4714155,
+   "ubuntu2204_swap": 5340446,
+   "ci": 4714155,
+   "host_local_build": 5409932,
+   "host_ubuntu2404": 4714149
+  },
+  {
+   "id": "judyl_prev_stock.random",
+   "ubuntu2404_swap": 11840040,
+   "ubuntu2204_swap": 12044419,
+   "ci": 11840040,
+   "host_local_build": 12521167,
+   "host_ubuntu2404": 11840034
+  },
+  {
+   "id": "judyl_prev_stock.sequential",
+   "ubuntu2404_swap": 5705849,
+   "ubuntu2204_swap": 6425590,
+   "ci": 5705849,
+   "host_local_build": 6455894,
+   "host_ubuntu2404": 5705843
+  },
+  {
+   "id": "judyl_small_array_stock.k1",
+   "ubuntu2404_swap": 819933,
+   "ubuntu2204_swap": 730933,
+   "ci": 819933,
+   "host_local_build": 779863,
+   "host_ubuntu2404": 816863
+  },
+  {
+   "id": "judyl_small_array_stock.k10",
+   "ubuntu2404_swap": 7719223,
+   "ubuntu2204_swap": 7125623,
+   "ci": 7719223,
+   "host_local_build": 7499501,
+   "host_ubuntu2404": 7723002
+  },
+  {
+   "id": "judyl_small_array_stock.k20",
+   "ubuntu2404_swap": 15334481,
+   "ubuntu2204_swap": 14722577,
+   "ci": 15334481,
+   "host_local_build": 14863989,
+   "host_ubuntu2404": 15334317
+  },
+  {
+   "id": "judyl_small_array_stock.k31",
+   "ubuntu2404_swap": 23688772,
+   "ubuntu2204_swap": 23954313,
+   "ci": 23688772,
+   "host_local_build": 22924842,
+   "host_ubuntu2404": 23679609
+  },
+  {
+   "id": "judyl_small_array_stock.k32",
+   "ubuntu2404_swap": 42162589,
+   "ubuntu2204_swap": 45268998,
+   "ci": 42162589,
+   "host_local_build": 46193392,
+   "host_ubuntu2404": 42180282
+  },
+  {
+   "id": "judyl_small_array_stock.k64",
+   "ubuntu2404_swap": 86041272,
+   "ubuntu2204_swap": 92700057,
+   "ci": 86041272,
+   "host_local_build": 96403574,
+   "host_ubuntu2404": 86095447
+  },
+  {
+   "id": "judysl_del_stock.random",
+   "ubuntu2404_swap": 55968299,
+   "ubuntu2204_swap": 58049085,
+   "ci": 55972029,
+   "host_local_build": 57758843,
+   "host_ubuntu2404": 56255852
+  },
+  {
+   "id": "judysl_first_stock.random",
+   "ubuntu2404_swap": 46801706,
+   "ubuntu2204_swap": 47096279,
+   "ci": 46808402,
+   "host_local_build": 50712256,
+   "host_ubuntu2404": 47135567
+  },
+  {
+   "id": "judysl_free_stock.random",
+   "ubuntu2404_swap": 22373119,
+   "ubuntu2204_swap": 22328067,
+   "ci": 22373683,
+   "host_local_build": 23551843,
+   "host_ubuntu2404": 22609490
+  },
+  {
+   "id": "judysl_get_stock.clustered",
+   "ubuntu2404_swap": 23517488,
+   "ubuntu2204_swap": 25373738,
+   "ci": 23517488,
+   "host_local_build": 27207434,
+   "host_ubuntu2404": 23637482
+  },
+  {
+   "id": "judysl_get_stock.random",
+   "ubuntu2404_swap": 14885482,
+   "ubuntu2204_swap": 15521591,
+   "ci": 14888512,
+   "host_local_build": 16633398,
+   "host_ubuntu2404": 15048830
+  },
+  {
+   "id": "judysl_get_stock.sequential",
+   "ubuntu2404_swap": 18763867,
+   "ubuntu2204_swap": 18921061,
+   "ci": 18763867,
+   "host_local_build": 20364757,
+   "host_ubuntu2404": 18883861
+  },
+  {
+   "id": "judysl_insert_stock.clustered",
+   "ubuntu2404_swap": 37923057,
+   "ubuntu2204_swap": 42142879,
+   "ci": 37923072,
+   "host_local_build": 41249450,
+   "host_ubuntu2404": 38054046
+  },
+  {
+   "id": "judysl_insert_stock.random",
+   "ubuntu2404_swap": 40590892,
+   "ubuntu2204_swap": 44328373,
+   "ci": 40591471,
+   "host_local_build": 43779850,
+   "host_ubuntu2404": 40959052
+  },
+  {
+   "id": "judysl_insert_stock.sequential",
+   "ubuntu2404_swap": 32237822,
+   "ubuntu2204_swap": 34501616,
+   "ci": 32237855,
+   "host_local_build": 33835057,
+   "host_ubuntu2404": 32368489
+  },
+  {
+   "id": "judysl_last_stock.random",
+   "ubuntu2404_swap": 46659333,
+   "ubuntu2204_swap": 47160401,
+   "ci": 46666029,
+   "host_local_build": 50301667,
+   "host_ubuntu2404": 46993192
+  },
+  {
+   "id": "judysl_next_stock.random",
+   "ubuntu2404_swap": 34032105,
+   "ubuntu2204_swap": 33899717,
+   "ci": 34035138,
+   "host_local_build": 36453621,
+   "host_ubuntu2404": 34431440
+  },
+  {
+   "id": "judysl_prev_stock.random",
+   "ubuntu2404_swap": 33893442,
+   "ubuntu2204_swap": 33967239,
+   "ci": 33896475,
+   "host_local_build": 36046846,
+   "host_ubuntu2404": 34292777
+  }
+ ]
+}
