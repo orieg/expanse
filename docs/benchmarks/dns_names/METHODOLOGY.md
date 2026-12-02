@@ -950,3 +950,72 @@ census does not describe the code, and nothing else is read until it does.
 The ceiling is A4.6's: these are the tries as built and called here, on
 synthetic names, single-threaded. The map has no concurrent form; the
 string map's does not apply to it.
+
+### A10 (2026-12-02): a predecessor lookup that returns the name, after A9
+
+Written after A9's two dispatches were read and before any code of A10.1's
+call or arm was built or run. Nothing in §1 to §7 or A1 to A9 is edited, and
+their verdicts stand as recorded.
+
+**Why.** A9 left `expanse_dns` slower than `expanse_direct` on the
+predecessor lookup in ten of sixteen cells, by up to 1.48 at
+n = 1,000,000. The two arms do not do the same work. `expanse_direct` is
+handed a stored key and writes the answer's key into a buffer.
+`expanse_dns` converts a wire name, returns the value alone, and the harness
+reads the answer's key from its table of names through that value, as it does
+for `knot_qp` and `bind_qp`. A7's artifacts show the same ratio, 1.06 to 1.44
+in all sixteen cells, on the string-map wrapper: most of it is older than the
+trie. Which of the conversion and the table read costs what is unmeasured.
+A name server answering a denial needs the predecessor's name, not a value
+to look it up with, and the map holds that name.
+
+**A10.1 The changes.**
+- `ExpanseDnsMap::predecessor_name(name, out)` writes the wire name of the
+  greatest stored name at or before `name` into a 255-octet buffer and
+  returns its length and its value. The name is the canonical form the map
+  stores: lower case, as RFC 4034 §6.2 has an owner name. The trie writes the
+  key's chunks as it descends and the leaf block's remainder after them, and
+  the map turns the key back into a wire name; nothing is read outside the
+  map.
+- A leaf block's search (`Leaf::search`, commit `e47836ae`, made before this
+  amendment) compares each name's first eight bytes as one word and compares
+  bytes only between names equal in them. `predecessor`, `insert` and
+  `remove` go through it; `get` and `closest_encloser` do not.
+
+**A10.2 What was seen before these predictions.** A7's and A9's artifacts,
+and the unit tests of the search change with two planted faults. No count or
+timing of the search change: its Callgrind run was in progress and unread. No
+build of `predecessor_name`.
+
+**A10.3 Harness.** `dns_c_predecessor` gains the arm `expanse_dns_name`: the
+wire probe, `predecessor_name` into a stack buffer, and the fold of the
+value, the returned length and the name's last label octet. It reads no
+table. `instructions.rs` gains `dnsmap_predecessor_name` beside
+`dnsmap_predecessor`, on the same map and probes. The dispatch token stays
+`dns_names_c_dns`; the artifacts are `baseline_c_dns_a10_*.json`, and A9's
+are not replaced. A9's timed predecessor figures were measured before the
+search change and are stale from `e47836ae`; A9's census is unaffected.
+
+**A10.4 Predictions.** Ratios and their PASS rule are A3.4's.
+- L1 (instructions, exact direction): `dnsmap_predecessor/names` retires
+  fewer instructions at the commit carrying A10.1 than at `4d954f26`.
+- L2: `expanse_dns_name` over `expanse_dns` is below 1.0 on the predecessor
+  lookup at n = 1,000,000: four cells. The claim is that writing the name
+  from the block already read costs less than the table read it replaces.
+- L3: `expanse_dns_name` is faster than `knot_qp` and than `bind_qp` on the
+  predecessor lookup at n = 1,000,000: eight comparisons.
+- L4: A9's J4 holds again for `expanse_dns` on the changed search: its
+  twenty-four comparisons.
+- No prediction, reported: `expanse_dns_name` over `expanse_direct`, which is
+  the comparison that prompted this amendment; L2 at n below 1,000,000, where
+  the table is in cache; `expanse_dns` over `expanse_direct` on the changed
+  search.
+
+L2 is the least certain: the conversion of the key back to a wire name is
+new code that nothing has counted.
+
+**A10.5 What it decides.** Whether the name-returning call is the one to
+document for denial answers: L2 and L3. It does not decide that the map
+"beats the string map on predecessor"; that row carries no prediction, and a
+loss there is published as one. L1 failing means the search change is
+reverted and recorded as a negative.
