@@ -585,6 +585,40 @@ def dns_memory_table(g_mem) -> list[str]:
     return out
 
 
+def a8_section(results: Path) -> list[str]:
+    """Amendment A8's record: a narrower suffix-leaf header, measured and rejected."""
+    path = results / "a8_suffix_header.json"
+    if not path.is_file():
+        return []
+    d = json.loads(path.read_text(encoding="utf-8"))
+    h2, h3, h4 = d["h2"], d["h3"], d["h4"]
+    ops = h4["ops"]
+    out = ["## A 12-byte suffix-leaf header for the string map (A8): rejected", "",
+           "A8 narrowed the string map's suffix-leaf header from 16 bytes to 12 "
+           f"(`{d['head']}` against `{d['base']}`) and required H1, H2 and H4 to hold for the "
+           "change to be kept (METHODOLOGY.md A8.4). H4 does not hold, and the change is "
+           "reverted; the string map's layout is the one every other section measured, except "
+           "A9's `expanse_direct` and `expanse_ordered` rows, which were taken with the narrow "
+           "header.", "",
+           f"- H1 (exact suffix bytes at n = 24 and 2,000): {d['h1']['verdict']}, in the "
+           "crate's bounds test at that commit.",
+           f"- H2 (exact `mem_used()` drop): {h2['verdict']}, {h2['exact']} of {h2['cells']} "
+           f"cells exact, one `dns_memory` run at each commit ({h2['runs'][0]}, "
+           f"{h2['runs'][1]}).",
+           f"- H3 (requested bytes lower in sixteen cells): {h3['verdict']}, lower in "
+           f"{h3['lower']} of {h3['cells']}.",
+           f"- H4 (no `strmap_*` arm above +0.1% instructions): {h4['verdict']} "
+           f"({h4['run']}). In a {h4['replica']}:"]
+    for arm, c in h4["arms"].items():
+        out.append(f"  - `{arm}`: {c['base']:,} against {c['head']:,} instructions over "
+                   f"{ops:,} operations, {(c['head'] - c['base']) / ops:+.2f} per operation "
+                   f"({100 * (c['head'] - c['base']) / c['base']:+.2f}%).")
+    out += [f"- Attribution of the lookup arms: {h4['attribution']}. One instruction on a "
+            "lookup of about 350 is already past the bound, so no form of the narrow field "
+            "was found that meets it.", ""]
+    return out
+
+
 def l1_line(results: Path) -> tuple[str, str]:
     """A10's L1 verdict and its sentence, from the committed Callgrind replica."""
     path = results / L1_FILE
@@ -1320,6 +1354,7 @@ def render(results: Path = RESULTS) -> str:
         out += d_section(E, V, "A6")
     if f_any:
         out += d_section(F, V, "A7", later=g_any)
+    out += a8_section(results)
     if g_any:
         out += d_section(G, V, "A9", g_mem=g_mem, later=h_any)
     if h_any:

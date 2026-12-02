@@ -448,15 +448,13 @@ fn strmap_suffix_leaf_costs_one_allocation() {
         }
         k
     };
-    // 16 bytes: the first chunk is 8 non-NUL bytes, so the key does not
-    // terminate there and its 8-byte remainder becomes a suffix leaf. Eight
-    // bytes rather than four so the leaf takes a slab class no node of
-    // either arm uses: a suffix of up to four bytes shares the 16-byte class
-    // with the nodes' own blocks, and the difference would not isolate it.
+    // 12 bytes: the first chunk is 8 non-NUL bytes, so the key does not
+    // terminate there and its 4-byte remainder becomes a suffix leaf. This
+    // is the `short` shape the comparison suites measure.
     let with_leaf = |i: u32| {
         let mut k = digits(i);
         k.extend_from_slice(b"abcd");
-        k.extend_from_slice(b"tailtail");
+        k.extend_from_slice(b"tail");
         k
     };
     // 7 bytes: the same leading digits, but the chunk now contains the
@@ -511,7 +509,7 @@ fn strmap_suffix_leaf_costs_one_allocation() {
         let per_leaf = with - without;
         // A leaf is a block of the tree's own allocator (the default since
         // #1586; `ablation-unpacked-suffix` restores the global allocation):
-        // an 8-byte suffix is a 20-byte request, served from the 32-byte slab
+        // a 4-byte suffix is a 20-byte request, served from the 32-byte slab
         // class, (4096 - 64) / 32 = 126 blocks per 4 KiB page, so the leaves
         // cost one global allocation per page they fill. Under Miri the tree's
         // allocator serves every block from the system allocator at its exact

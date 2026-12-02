@@ -160,15 +160,11 @@ const PREFIX_LEVELS: usize = 32;
 #[repr(C)]
 struct StrSuffix {
     value: u64,
-    /// Narrow on purpose: the bytes start in the padding after it, so a
-    /// suffix of up to four bytes shares the 16-byte block an empty one
-    /// takes. [`new_suffix`] refuses a longer suffix than it can record.
-    len: u32,
+    len: usize,
 }
 
-/// Byte offset of the inline suffix bytes within a `StrSuffix` allocation:
-/// directly after `len`, not after the struct's padded size.
-const SUFFIX_BYTES: usize = core::mem::offset_of!(StrSuffix, len) + size_of::<u32>();
+/// Byte offset of the inline suffix bytes within a `StrSuffix` allocation.
+const SUFFIX_BYTES: usize = size_of::<StrSuffix>();
 
 // The two layout invariants the rest of this module reads off the type,
 // checked at compile time rather than trusted (AGENTS.md §6.5). Neither
@@ -179,11 +175,6 @@ const _: () = {
         core::mem::offset_of!(StrSuffix, value) == 0,
         "`value` must stay at offset 0: `ins_slot`/`get_value_slot` hand out \
          `&raw mut (*sfx).value` as the JudySL `*mut Word` (docs/COMPAT.md)"
-    );
-    assert!(
-        SUFFIX_BYTES == 12 && size_of::<StrSuffix>() == 16,
-        "the suffix bytes start in the header's padding: a block is \
-         `SUFFIX_BYTES + len` bytes, never `size_of::<StrSuffix>() + len`"
     );
     assert!(
         align_of::<StrSuffix>() >= 2,
@@ -242,14 +233,7 @@ fn packed_suffix_bytes(layout: Layout) -> usize {
 }
 
 /// Allocates a suffix leaf holding `bytes` and `value` in one allocation.
-///
-/// # Panics
-///
-/// If `bytes` is longer than `u32::MAX`, which the header cannot record.
 fn new_suffix(bytes: &[u8], value: u64, arena: SuffixArena<'_>) -> *mut StrSuffix {
-    let Ok(len) = u32::try_from(bytes.len()) else {
-        suffix_too_long(bytes.len())
-    };
     let layout = suffix_layout(bytes.len());
     // Not zeroed (§47.11): the header and the `bytes.len()` bytes below are
     // the whole of what any reader reads (see `StrSuffix`).
@@ -261,7 +245,7 @@ fn new_suffix(bytes: &[u8], value: u64, arena: SuffixArena<'_>) -> *mut StrSuffi
     #[cfg(feature = "ablation-unpacked-suffix")]
     let raw = {
         let _ = arena;
-        // SAFETY: `layout` has non-zero size — the header alone is 12 bytes.
+        // SAFETY: `layout` has non-zero size — the header alone is 16 bytes.
         let raw = unsafe { core_alloc::alloc::alloc(layout) };
         if raw.is_null() {
             core_alloc::alloc::handle_alloc_error(layout);
@@ -277,33 +261,13 @@ fn new_suffix(bytes: &[u8], value: u64, arena: SuffixArena<'_>) -> *mut StrSuffi
     // the header write and the copy read none of them, and together they
     // initialise every byte a reader reads (`StrSuffix`).
     unsafe {
-        // Field by field: a whole-struct write would also write the padding
-        // after `len`, which is where the first key bytes go.
-        (&raw mut (*ptr).value).write(value);
-        (&raw mut (*ptr).len).write(len);
+        ptr.write(StrSuffix {
+            value,
+            len: bytes.len(),
+        });
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), raw.add(SUFFIX_BYTES), bytes.len());
     }
     ptr
-}
-
-/// The panic of [`new_suffix`], out of line so the allocation path carries a
-/// compare and a never-taken branch for it and nothing else.
-#[cold]
-#[inline(never)]
-fn suffix_too_long(len: usize) -> ! {
-    panic!("string key remainder of {len} bytes exceeds the 4 GiB a suffix leaf records")
-}
-
-/// The length of a live leaf's suffix.
-///
-/// # Safety
-///
-/// `ptr` must be a live allocation from [`new_suffix`].
-#[inline(always)]
-unsafe fn suffix_len(ptr: *const StrSuffix) -> usize {
-    // SAFETY: the caller guarantees a live leaf, whose header is initialised
-    // and write-once.
-    unsafe { (*ptr).len as usize }
 }
 
 /// The inline suffix bytes of a live leaf.
@@ -323,7 +287,7 @@ unsafe fn suffix_bytes<'a>(ptr: *const StrSuffix) -> &'a [u8] {
     // number of bytes written at `SUFFIX_BYTES`, so the slice is in bounds,
     // initialized, and — the bytes being write-once — not concurrently
     // mutated.
-    unsafe { core::slice::from_raw_parts(ptr.cast::<u8>().add(SUFFIX_BYTES), suffix_len(ptr)) }
+    unsafe { core::slice::from_raw_parts(ptr.cast::<u8>().add(SUFFIX_BYTES), (*ptr).len) }
 }
 
 #[inline(always)]
@@ -584,7 +548,7 @@ fn dispose_suffix(ptr: *mut StrSuffix, defer: DeferHandle<'_>, arena: SuffixAren
     // SAFETY: the caller unlinked `ptr` and this is the last owner, so the
     // header is still live and `len` — write-once since publication — still
     // describes the allocation `new_suffix` made.
-    let layout = suffix_layout(unsafe { suffix_len(ptr) });
+    let layout = suffix_layout(unsafe { (*ptr).len });
     // The tree's allocator decides between freeing and retiring by itself:
     // a shared tree's allocator is deferred, so this retires through the
     // same collector `defer` names.
@@ -1702,7 +1666,7 @@ impl StrNode {
                 if !is_terminal(k) {
                     if is_suffix_ptr(v) {
                         // SAFETY: tagged pointer encodes a live suffix leaf.
-                        let len = unsafe { suffix_len(unpack_suffix(v)) };
+                        let len = unsafe { (*unpack_suffix(v)).len };
                         // One block: header plus the inline bytes, which is
                         // exactly what `dispose_suffix` will hand back.
                         bytes += suffix_layout(len).size() as u64;
@@ -1748,7 +1712,7 @@ impl StrNode {
                     if is_suffix_ptr(v) {
                         strings += 1;
                         // SAFETY: tagged pointer encodes a live suffix leaf.
-                        let len = unsafe { suffix_len(unpack_suffix(v)) };
+                        let len = unsafe { (*unpack_suffix(v)).len };
                         *c.suffix_leaves.entry(len).or_insert(0) += 1;
                         #[cfg(not(feature = "ablation-unpacked-suffix"))]
                         let b = crate::alloc::accounted_size(
@@ -2492,7 +2456,7 @@ impl ExpanseStrMap {
                     if is_suffix_ptr(v) {
                         stats.suffix_leaves += 1;
                         // SAFETY: tagged pointer encodes a live suffix leaf.
-                        let len = unsafe { suffix_len(unpack_suffix(v)) };
+                        let len = unsafe { (*unpack_suffix(v)).len };
                         #[cfg(not(feature = "ablation-unpacked-suffix"))]
                         let b = crate::alloc::accounted_size(
                             packed_suffix_bytes(suffix_layout(len)),
@@ -4431,7 +4395,7 @@ mod olc {
     fn free_unpublished_suffix(ptr: *mut StrSuffix, arena: SuffixArena<'_>) {
         // SAFETY: allocated by `new_suffix` on this thread and never stored
         // anywhere; `len` describes the allocation.
-        let layout = suffix_layout(unsafe { suffix_len(ptr) });
+        let layout = suffix_layout(unsafe { (*ptr).len });
         // The block is the allocator's (unless `ablation-unpacked-suffix`): it goes back
         // through the unpublished path, which recycles it at once without a
         // grace period — no reader ever saw it.
@@ -7100,9 +7064,9 @@ mod tests {
             alloc.free_bytes(block, size);
         }
         let raw = block.as_ptr();
-        // Control 1: `len` (bytes 8..12, past the freelist link) reads stale.
+        // Control 1: `len` (bytes 8..16, past the freelist link) reads stale.
         // SAFETY: inside the initialised block.
-        let stale_len = unsafe { raw.add(8).cast::<u32>().read_unaligned() } as usize;
+        let stale_len = unsafe { raw.add(8).cast::<usize>().read_unaligned() };
         assert_ne!(stale_len, key.len());
         let p = new_suffix(key, 7, SuffixArena::of(&alloc));
         assert_eq!(
@@ -7113,7 +7077,7 @@ mod tests {
         // SAFETY: `new_suffix` wrote the header and bytes; the leaf is live.
         unsafe {
             assert_eq!((*p).value, 7);
-            assert_eq!(suffix_len(p), key.len());
+            assert_eq!((*p).len, key.len());
             assert_eq!(suffix_bytes(p), key);
             // Control 2: the tail was not written.
             for i in SUFFIX_BYTES + key.len()..size {

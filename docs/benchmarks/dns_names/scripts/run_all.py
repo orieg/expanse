@@ -730,7 +730,7 @@ def self_test() -> int:
     (row,) = derived_dns_bounds([2000])
     assert (row["expanse_dns"]["nodes"], row["expanse_dns"]["leaves"],
             row["expanse_dns"]["mem_used_lower_bound"]) == (1, 832, 44608), row
-    assert row["expanse_direct"]["mem_used_lower_bound"] == 829 * 48 + 14448 + 34432, row
+    assert row["expanse_direct"]["mem_used_lower_bound"] == 829 * 48 + 21840 + 34432, row
     for bench in C_TIMED:
         art = build_artifact(bench, [(_synthetic(bench, rd, True, True), window)
                                      for rd in range(3)], prov, True, True)

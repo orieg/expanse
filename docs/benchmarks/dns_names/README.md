@@ -1102,6 +1102,19 @@ Workload `dns_c_closest_encloser` (measured: 12th Gen Intel(R) Core(TM) i9-12900
 - `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.585 [0.584, 0.586]; 0.587 [0.584, 0.593])
 - `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.704 [0.702, 0.707]; 0.706 [0.702, 0.713])
 
+## A 12-byte suffix-leaf header for the string map (A8): rejected
+
+A8 narrowed the string map's suffix-leaf header from 16 bytes to 12 (`a1988d20` against `1705d53b`) and required H1, H2 and H4 to hold for the change to be kept (METHODOLOGY.md A8.4). H4 does not hold, and the change is reverted; the string map's layout is the one every other section measured, except A9's `expanse_direct` and `expanse_ordered` rows, which were taken with the narrow header.
+
+- H1 (exact suffix bytes at n = 24 and 2,000): PASS, in the crate's bounds test at that commit.
+- H2 (exact `mem_used()` drop): PASS, 16 of 16 cells exact, one `dns_memory` run at each commit (https://github.com/orieg/expanse/actions/runs/46927479754, https://github.com/orieg/expanse/actions/runs/46927526279).
+- H3 (requested bytes lower in sixteen cells): REFUTED, lower in 12 of 16.
+- H4 (no `strmap_*` arm above +0.1% instructions): REFUTED (https://github.com/orieg/expanse/actions/runs/46918966601). In a Callgrind replica of the instructions bench, rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04, x86_64:
+  - `strmap_raw_get/clean`: 17,358,156 against 17,407,912 instructions over 50,000 operations, +1.00 per operation (+0.29%).
+  - `strmap_get_short/short`: 20,782,775 against 20,832,170 instructions over 50,000 operations, +0.99 per operation (+0.24%).
+  - `sync_strmap_insert_short/short`: 101,159,756 against 102,300,736 instructions over 50,000 operations, +22.82 per operation (+1.13%).
+- Attribution of the lookup arms: per line, `ExpanseStrMap::get` gains 2 instructions per lookup: the 32-bit load of the suffix length, which the 64-bit length field folded into its compare, and one on a line the annotation does not identify. One instruction on a lookup of about 350 is already past the bound, so no form of the narrow field was found that meets it.
+
 ## The DNS name map on a trie of its own (A9)
 
 `expanse_dns` no longer wraps the string map. It holds a trie of the same word-map nodes in which the names sharing a full eight-byte chunk are one leaf block of their remainders, while there are at most 15 of them and none is longer than 255 bytes; a larger group is a child node (`crates/expanse/src/dns_trie.rs`, METHODOLOGY.md A9.1). The harness is A7's with the census run beside it. These are separate runs; A5's, A6's and A7's sections above are the records of the map as a string-map wrapper.
