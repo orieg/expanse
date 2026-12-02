@@ -9,24 +9,35 @@
 //!
 //! A name arrives as an absolute, uncompressed wire name: each label behind
 //! its length octet, leftmost label first, closed by the root label. It is
-//! stored in an [`ExpanseStrMap`] under one key, written in a single pass
-//! ([`encode_wire_name`]):
+//! stored under one key, written in a single pass ([`encode_wire_name`]):
 //!
 //! - labels in reverse order, so that a name's ancestors are prefixes of it;
 //! - ASCII letters folded to lower case;
 //! - each label followed by the separator `0x01`;
 //! - a label octet in `0x00..=0x02` written as the pair `0x02, octet + 2`.
 //!
-//! The key holds no `0x00`, which the string map requires, and `0x01` occurs
-//! in it only as a separator. Byte order of the keys is the canonical name
+//! The key holds no `0x00`, so it is also a valid
+//! [`ExpanseStrMap`](crate::strmap::ExpanseStrMap) key, and `0x01` occurs in
+//! it only as a separator. Byte order of the keys is the canonical name
 //! order of RFC 4034 §6.1: labels compared from the rightmost, as lower-case
 //! octet strings, a name before the names below it. The root name is the
 //! empty key.
 //!
 //! The lookups take the wire name and encode it into a buffer on the stack,
 //! so a caller holds nothing but the name it received.
+//!
+//! # Structure
+//!
+//! The keys are held in a trie of the map's own, eight key bytes a level,
+//! built from the word-map nodes the string map is built from. The names
+//! that share a full 8-byte chunk are kept together in one block, as their
+//! remainders in order, while there are few of them; a larger group is a
+//! node one level down. A zone's names cluster under their parent, so most
+//! lookups read the root node and one block.
+//! `docs/benchmarks/dns_names/METHODOLOGY.md` A9 has the layout and what it
+//! was measured against.
 
-use crate::strmap::{ExpanseStrMap, NulFreeStr};
+use crate::dns_trie::DnsTrie;
 use core::mem::MaybeUninit;
 
 /// Longest wire name: 255 octets, the root label included (RFC 1035 §2.3.4).
@@ -826,14 +837,6 @@ impl KeyBuf {
         // `MaybeUninit<u8>` has `u8`'s layout.
         unsafe { core::slice::from_raw_parts(self.key.as_ptr().cast::<u8>(), w.len) }
     }
-
-    #[inline(always)]
-    fn key(&self, w: Written) -> &NulFreeStr {
-        // SAFETY: `encode` writes no 0x00: a label octet below 0x03 becomes
-        // the pair (0x02, octet + 2), every other octet is copied or folded
-        // to lower case, and the separator is 0x01.
-        unsafe { NulFreeStr::new_unchecked(self.bytes(w)) }
-    }
 }
 
 /// Writes the stored key of the wire name `wire` into `out` and returns its
@@ -870,7 +873,7 @@ pub fn encode_wire_name(wire: &[u8], out: &mut [u8; DNS_KEY_MAX]) -> Result<usiz
 /// ```
 #[derive(Default)]
 pub struct ExpanseDnsMap {
-    inner: ExpanseStrMap,
+    inner: DnsTrie,
 }
 
 impl ExpanseDnsMap {
@@ -878,7 +881,7 @@ impl ExpanseDnsMap {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: ExpanseStrMap::new(),
+            inner: DnsTrie::new(),
         }
     }
 
@@ -894,17 +897,10 @@ impl ExpanseDnsMap {
         self.inner.len() == 0
     }
 
-    /// Heap bytes the map's nodes hold.
+    /// Heap bytes the map's nodes and blocks hold.
     #[must_use]
     pub fn mem_used(&self) -> usize {
         self.inner.mem_used()
-    }
-
-    /// The string map the names are stored in, under the key of the
-    /// [module docs](self).
-    #[must_use]
-    pub fn as_inner(&self) -> &ExpanseStrMap {
-        &self.inner
     }
 
     /// Stores `value` under `name` and returns the value it replaces.
@@ -916,7 +912,7 @@ impl ExpanseDnsMap {
     pub fn insert(&mut self, name: &[u8], value: u64) -> Result<Option<u64>, WireNameError> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name)?;
-        Ok(self.inner.insert(buf.key(w), value))
+        Ok(self.inner.insert(buf.bytes(w), value))
     }
 
     /// Removes `name` and returns its value. A byte string that is not a
@@ -924,7 +920,7 @@ impl ExpanseDnsMap {
     pub fn remove(&mut self, name: &[u8]) -> Option<u64> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        self.inner.remove(buf.key(w))
+        self.inner.remove(buf.bytes(w))
     }
 
     /// The value stored under `name`. A byte string that is not a wire name
@@ -934,25 +930,22 @@ impl ExpanseDnsMap {
     pub fn get(&self, name: &[u8]) -> Option<u64> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        self.inner.get(buf.key(w))
+        self.inner.get(buf.bytes(w))
     }
 
     /// The closest stored ancestor of `name`, the name itself included, as
     /// `(offset, value)`: `&name[offset..]` is the ancestor's wire name and
     /// `value` what is stored under it. An offset of 0 is an exact match.
     ///
-    /// One descent of the map, whatever the number of labels
-    /// ([`ExpanseStrMap::get_longest_prefix`]).
+    /// One descent of the map, whatever the number of labels.
     #[must_use]
     #[inline]
     pub fn closest_encloser(&self, name: &[u8]) -> Option<(usize, u64)> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        let Some((len, value)) = self.inner.get_longest_prefix(buf.key(w), SEP) else {
+        let Some((len, value)) = self.inner.longest_prefix(buf.bytes(w), SEP) else {
             // The root is an ancestor of every name, and its key is empty.
-            // SAFETY: the empty string holds no NUL.
-            let root = unsafe { NulFreeStr::new_unchecked(&[]) };
-            return self.inner.get(root).map(|v| (name.len() - 1, v));
+            return self.inner.get(&[]).map(|v| (name.len() - 1, v));
         };
         if len == w.len {
             return Some((0, value));
@@ -980,7 +973,7 @@ impl ExpanseDnsMap {
     pub fn predecessor(&self, name: &[u8]) -> Option<u64> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        self.inner.prev_at_or_before_value(buf.key(w))
+        self.inner.at_or_before(buf.bytes(w))
     }
 }
 

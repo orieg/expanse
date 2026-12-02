@@ -142,6 +142,8 @@ pub mod occ_stats;
 #[cfg(target_pointer_width = "64")]
 pub mod dns;
 #[cfg(target_pointer_width = "64")]
+mod dns_trie;
+#[cfg(target_pointer_width = "64")]
 pub mod ordered_bytesmap;
 #[cfg(target_pointer_width = "64")]
 pub mod set;
