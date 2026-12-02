@@ -962,6 +962,22 @@
       "suite": "dns_names"
     },
     {
+      "name": "dns_names_c",
+      "available": true,
+      "kind": "wallclock",
+      "runner": "builtin",
+      "summary": "The DNS-shaped key suite's C qp-trie arm (METHODOLOGY amendment A3) through `docs/benchmarks/dns_names/scripts/run_all.py --c-arms`: Knot DNS's qp-trie, linked from the pinned `third_party/knot` submodule by the detached `crates/expanse-dns-bench`, against the Expanse arms, `BTreeMap` and `qp-trie` on exact lookup, predecessor, closest encloser and a requested-bytes census; one process per round (12 rounds) with BCa intervals on per-round ratios over `knot_qp`; writes `results/baseline_c_*.json`.",
+      "suite": "dns_names"
+    },
+    {
+      "name": "dns_names_c_bind",
+      "available": true,
+      "kind": "wallclock",
+      "runner": "builtin",
+      "summary": "The DNS-shaped key suite's BIND 9 qp-trie arm (METHODOLOGY amendment A4) through `docs/benchmarks/dns_names/scripts/run_all.py --c-arms --bind`: the `dns_names_c` binaries built with the `bind` feature, after `scripts/fetch_bind.sh` downloads a pinned BIND release and the -dev packages its build needs and builds libisc and libdns under the crate's target directory (nothing is installed); adds `bind_qp`, its pre-keyed lookup and BIND's one-call closest-ancestor lookup; writes `results/baseline_c_bind_*.json`.",
+      "suite": "dns_names"
+    },
+    {
       "name": "hashbrown_comparison",
       "available": true,
       "kind": "wallclock",
