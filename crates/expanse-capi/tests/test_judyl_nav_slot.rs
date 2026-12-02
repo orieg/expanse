@@ -202,6 +202,37 @@ fn nav_and_by_count_return_get_slot() {
     }
 }
 
+/// A target whose low bytes are all ones, in a sorted leaf: the largest
+/// remainder the leaf's key width holds. `JudyLLast` and `JudyLPrev` must
+/// stay in that leaf; the largest index, `JudyLLast(-1)`, is such a target
+/// whenever the array's last keys share a leaf.
+#[test]
+fn last_and_prev_at_an_all_ones_target() {
+    let mut x = 0x51A7_F1E1_D000_0001u64;
+    let mut next = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    for pop in [3usize, 40, 300, 1_100, 2_500] {
+        let m: BTreeMap<u64, u64> = (0..pop)
+            .map(|_| {
+                let k = 0xFFFF_FFFF_FF00_0000 | (next() & 0x00FF_FFFF);
+                (k, k.rotate_left(9))
+            })
+            .collect();
+        let a = Array::build(&m);
+        let tag = format!("all-ones prefix, {pop} keys");
+        check_nav(&a, &m, u64::MAX, &tag);
+        for &k in m.keys().step_by((m.len() / 200).max(1)) {
+            for probe in [k | 0xFF, k | 0xFFFF, k | 0xFF_FFFF] {
+                check_nav(&a, &m, probe, &tag);
+            }
+        }
+    }
+}
+
 #[test]
 fn empty_and_null_arrays_find_nothing() {
     let m = BTreeMap::new();
