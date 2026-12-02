@@ -1242,7 +1242,7 @@ mod tests {
     fn decode_key_inverts_the_encoder() {
         let mut rng = XorShift(0xDEC0_DE5E_ED01 | 1);
         let (mut plain, mut escaped, mut long) = (0, 0, 0);
-        for round in 0..(if cfg!(miri) { 200 } else { 20_000 }) {
+        for round in 0u32..(if cfg!(miri) { 200 } else { 20_000 }) {
             // Every fourth name draws from an alphabet with escaped octets.
             let alphabet: &[u8] = if round.is_multiple_of(4) {
                 &[0, 1, 2, 3, b'a', 0xFF]
