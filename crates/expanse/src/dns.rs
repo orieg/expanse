@@ -929,16 +929,10 @@ fn put_label(
     let n = to - from;
     out[pos] = n as u8;
     if n <= WORD && from + WORD <= key.len() && pos + 1 + WORD <= WIRE_NAME_MAX {
-        // SAFETY: the sixteen source octets are inside `key` and the sixteen
-        // destination octets inside `out`, by the two bounds just checked;
-        // the buffers are distinct objects.
-        unsafe {
-            core::ptr::copy_nonoverlapping(
-                key.as_ptr().add(from),
-                out.as_mut_ptr().add(pos + 1),
-                WORD,
-            );
-        }
+        // Checked slices on purpose: the two bounds above are what keep the
+        // word inside both buffers, and a slice that panics without them is
+        // a fault a test can see where a raw copy would only be undefined.
+        out[pos + 1..pos + 1 + WORD].copy_from_slice(&key[from..from + WORD]);
     } else {
         out[pos + 1..pos + 1 + n].copy_from_slice(&key[from..to]);
     }
@@ -1282,6 +1276,35 @@ mod tests {
             plain > 0 && escaped > 0 && long > 0,
             "{plain} {escaped} {long}"
         );
+    }
+
+    /// The word copy of a short label stops at the end of either buffer.
+    /// The longest name ends in one-octet labels, written where a whole word
+    /// no longer fits the name; every key's last label has less than a word
+    /// of key after it. Without either bound of `put_label` the checked
+    /// copy panics here.
+    #[test]
+    fn a_short_label_at_the_end_of_either_buffer_is_copied_exactly() {
+        let long = [b'x'; LABEL_MAX];
+        let mut labels: Vec<&[u8]> = vec![&long, &long, &long];
+        labels.extend(core::iter::repeat_n(&b"y"[..], 31));
+        let name = wire(&labels);
+        assert_eq!(name.len(), WIRE_NAME_MAX);
+        let mut key = [0u8; DNS_KEY_MAX];
+        let klen = encode_wire_name(&name, &mut key).unwrap();
+        // An exact-size heap copy, so that a read past the key is a read
+        // past an allocation for the sanitizer lanes as well.
+        let exact = key[..klen].to_vec().into_boxed_slice();
+        let mut out = [0xEEu8; WIRE_NAME_MAX];
+        assert_eq!(decode_key(&exact, &mut out), WIRE_NAME_MAX);
+        assert_eq!(out, name[..]);
+
+        // A short name: its only label ends the key.
+        let name = wire(&[b"abc"]);
+        let klen = encode_wire_name(&name, &mut key).unwrap();
+        let exact = key[..klen].to_vec().into_boxed_slice();
+        let len = decode_key(&exact, &mut out);
+        assert_eq!(&out[..len], &name[..]);
     }
 
     #[test]
