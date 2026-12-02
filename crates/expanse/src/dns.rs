@@ -75,7 +75,7 @@ const fn lanes(k: usize) -> u128 {
 /// `rest <= WORD`; the octets past `rest` are folded too and mean nothing.
 #[inline(always)]
 fn fold_label(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
-    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    #[cfg(all(all(target_arch = "x86_64", target_feature = "sse2"), not(miri)))]
     {
         fold_label_sse2(src, rest)
     }
@@ -83,7 +83,13 @@ fn fold_label(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
     {
         fold_label_neon(src, rest)
     }
-    #[cfg(any(miri, not(any(target_arch = "x86_64", target_arch = "aarch64"))))]
+    #[cfg(any(
+        miri,
+        not(any(
+            all(target_arch = "x86_64", target_feature = "sse2"),
+            target_arch = "aarch64"
+        ))
+    ))]
     {
         fold_label_portable(src, rest)
     }
@@ -95,7 +101,10 @@ fn fold_label(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
     all(
         not(test),
         not(miri),
-        any(target_arch = "x86_64", target_arch = "aarch64")
+        any(
+            all(target_arch = "x86_64", target_feature = "sse2"),
+            target_arch = "aarch64"
+        )
     ),
     allow(dead_code)
 )]
@@ -116,7 +125,7 @@ fn fold_label_portable(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
     ((word | (upper >> 2)).to_le_bytes(), escaped)
 }
 
-#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[cfg(all(all(target_arch = "x86_64", target_feature = "sse2"), not(miri)))]
 #[inline(always)]
 fn fold_label_sse2(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
     use core::arch::x86_64::{
@@ -180,24 +189,48 @@ fn fold_label_neon(src: &[u8; WORD], rest: usize) -> ([u8; WORD], bool) {
 /// read at `UP - k` move a word's bytes up by `k` lanes, and at `UP + k`
 /// down by `k`, `k <= 16`, with zeros shifted in: a control byte with its
 /// top bit set selects zero.
-#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+#[cfg(all(
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64"
+    ),
+    not(miri)
+))]
 const UP: usize = 16;
 
 /// Sixteen bytes of [`TABLES`] read at `PAST - k` are zero in the low `k`
 /// lanes and all ones in the rest, `k <= 16`.
-#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+#[cfg(all(
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64"
+    ),
+    not(miri)
+))]
 const PAST: usize = 48 + 16;
 
 /// Sixteen bytes of [`TABLES`] read at `CLOSE - k` are zero in the low `k`
 /// lanes, `0xFE` in lane `k` and all ones above it, `k <= 16`: exclusive-or
 /// with a word whose lanes from `k` up are all ones leaves the low `k`
 /// lanes, the separator in lane `k` and zeros above it.
-#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+#[cfg(all(
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64"
+    ),
+    not(miri)
+))]
 const CLOSE: usize = 80 + 16;
 
 /// The tables of [`KeyBuf::encode_short`], in one object so that one
 /// register addresses them.
-#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+#[cfg(all(
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64"
+    ),
+    not(miri)
+))]
 static TABLES: [u8; 112] = {
     let mut t = [0u8; 112];
     let mut i = 0;
@@ -221,7 +254,7 @@ static TABLES: [u8; 112] = {
 /// pointer ones add the usual one, that sixteen bytes (eight for `load8`)
 /// are readable or writable there, and `read` and `store` that the pointer
 /// is aligned.
-#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[cfg(all(all(target_arch = "x86_64", target_feature = "sse2"), not(miri)))]
 mod v16 {
     use core::arch::x86_64::{
         __m128i, _mm_and_si128, _mm_cmpeq_epi8, _mm_cmpgt_epi8, _mm_cvtsi64_si128, _mm_load_si128,
@@ -497,7 +530,13 @@ impl KeyBuf {
     /// Parses `wire` and writes its stored key.
     #[inline(always)]
     fn encode(&mut self, wire: &[u8]) -> Result<Written, WireNameError> {
-        #[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
+        #[cfg(all(
+            any(
+                all(target_arch = "x86_64", target_feature = "sse2"),
+                target_arch = "aarch64"
+            ),
+            not(miri)
+        ))]
         if v16::available() {
             // SAFETY: `available` says the instructions `encode_short` is
             // compiled with are present on this processor.
@@ -530,8 +569,17 @@ impl KeyBuf {
     /// # Safety
     ///
     /// [`v16::available`] returned `true`.
-    #[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri)))]
-    #[cfg_attr(target_arch = "x86_64", target_feature(enable = "ssse3"))]
+    #[cfg(all(
+        any(
+            all(target_arch = "x86_64", target_feature = "sse2"),
+            target_arch = "aarch64"
+        ),
+        not(miri)
+    ))]
+    #[cfg_attr(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_feature(enable = "ssse3")
+    )]
     #[cfg_attr(target_arch = "aarch64", inline(always))]
     unsafe fn encode_short(&mut self, wire: &[u8]) -> Option<usize> {
         let total = wire.len();
