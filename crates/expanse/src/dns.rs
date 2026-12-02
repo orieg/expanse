@@ -896,10 +896,7 @@ fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
             seps &= !(0x80u64 << (8 * lane));
             let at = base + lane;
             if at != hi {
-                let label = &key[at + 1..hi];
-                out[pos] = label.len() as u8;
-                out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
-                pos += 1 + label.len();
+                pos = put_label(key, at + 1, hi, out, pos);
                 hi = at;
             }
         }
@@ -909,13 +906,43 @@ fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
         base -= 8;
     }
     if len != 0 {
-        let label = &key[..hi];
-        out[pos] = label.len() as u8;
-        out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
-        pos += 1 + label.len();
+        pos = put_label(key, 0, hi, out, pos);
     }
     out[pos] = 0;
     pos + 1
+}
+
+/// Writes the label `key[from..to]` behind its length octet at `out[pos]`
+/// and returns where the next one goes.
+///
+/// A label of at most sixteen octets is copied as one sixteen-octet word
+/// when the key and the name both have the room; what the word carries past
+/// the label is overwritten by the next label or lies past the name's end.
+#[inline(always)]
+fn put_label(
+    key: &[u8],
+    from: usize,
+    to: usize,
+    out: &mut [u8; WIRE_NAME_MAX],
+    pos: usize,
+) -> usize {
+    let n = to - from;
+    out[pos] = n as u8;
+    if n <= WORD && from + WORD <= key.len() && pos + 1 + WORD <= WIRE_NAME_MAX {
+        // SAFETY: the sixteen source octets are inside `key` and the sixteen
+        // destination octets inside `out`, by the two bounds just checked;
+        // the buffers are distinct objects.
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                key.as_ptr().add(from),
+                out.as_mut_ptr().add(pos + 1),
+                WORD,
+            );
+        }
+    } else {
+        out[pos + 1..pos + 1 + n].copy_from_slice(&key[from..to]);
+    }
+    pos + 1 + n
 }
 
 /// [`decode_key`] for a key that holds an escaped octet: label by label,
@@ -1217,7 +1244,7 @@ mod tests {
         let (mut plain, mut escaped, mut long) = (0, 0, 0);
         for round in 0..(if cfg!(miri) { 200 } else { 20_000 }) {
             // Every fourth name draws from an alphabet with escaped octets.
-            let alphabet: &[u8] = if round % 4 == 0 {
+            let alphabet: &[u8] = if round.is_multiple_of(4) {
                 &[0, 1, 2, 3, b'a', 0xFF]
             } else {
                 b"abcxyz0189-_\x03\x7f\xfe"
@@ -1225,7 +1252,8 @@ mod tests {
             let mut labels: Vec<Vec<u8>> = Vec::new();
             let mut room = WIRE_NAME_MAX - 1;
             for _ in 0..rng.next() % 9 {
-                let len = 1 + (rng.next() % if rng.next() % 5 == 0 { 63 } else { 12 }) as usize;
+                let len =
+                    1 + (rng.next() % if rng.next().is_multiple_of(5) { 63 } else { 12 }) as usize;
                 if len + 1 > room {
                     break;
                 }
