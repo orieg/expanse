@@ -104,6 +104,19 @@ const fn is_terminal(chunk: u64) -> bool {
     chunk & 0xFF == 0
 }
 
+/// The node's greatest entry at or before `chunk`: its key and its word.
+///
+/// Through the walk that returns the value slot, which follows the target's
+/// path down the node's tree once; [`MapCore::prev_at_or_before`] is the
+/// general walk and retires more instructions for the same answer.
+#[inline(always)]
+fn entry_at_or_before(node: &MapCore, chunk: u64) -> Option<(u64, u64)> {
+    let (key, slot) = node.prev_at_or_before_slot(chunk)?;
+    // SAFETY: the slot is the found entry's value word, live until the node
+    // is next mutated, which the shared borrow of `node` rules out here.
+    Some((key, unsafe { slot.as_ptr().read() }))
+}
+
 /// One name of a leaf block being built: its remainder and its value.
 type Part = (*const u8, usize, u64);
 
@@ -682,7 +695,7 @@ impl DnsTrie {
     /// `node` is a live node of this trie.
     unsafe fn at_or_before_in(node: &MapCore, key: &[u8]) -> Option<u64> {
         let (chunk, terminal) = chunk_at(key);
-        let (found, word) = node.prev_at_or_before(chunk)?;
+        let (found, word) = entry_at_or_before(node, chunk)?;
         if found == chunk && !terminal {
             let rem = &key[CHUNK..];
             // SAFETY: the entry's word addresses a live leaf block or child
@@ -699,7 +712,7 @@ impl DnsTrie {
             }
             // Every key under this chunk is after `key`: the answer is the
             // greatest key under the chunk before it.
-            let (k, w) = node.prev_before(chunk)?;
+            let (k, w) = entry_at_or_before(node, chunk.checked_sub(1)?)?;
             // SAFETY: an entry of a live node.
             return Some(unsafe { Self::greatest_under(k, w) });
         }
@@ -725,8 +738,7 @@ impl DnsTrie {
             }
             // SAFETY: an untagged word addresses a live child node, and a
             // linked child holds at least one entry.
-            (chunk, word) = unsafe { &*(word as *const MapCore) }
-                .last()
+            (chunk, word) = entry_at_or_before(unsafe { &*(word as *const MapCore) }, u64::MAX)
                 .expect("a linked child node is never empty");
         }
     }
@@ -758,7 +770,7 @@ impl DnsTrie {
         off: usize,
     ) -> Option<(usize, u64)> {
         let (chunk, terminal) = chunk_at(key);
-        let (found, word) = node.prev_at_or_before(chunk)?;
+        let (found, word) = entry_at_or_before(node, chunk)?;
         if found == chunk && !terminal {
             let rem = &key[CHUNK..];
             // SAFETY: as `at_or_before_in`; the chunk is eight bytes of a
@@ -776,7 +788,7 @@ impl DnsTrie {
             if below.is_some() {
                 return below;
             }
-            let (k, w) = node.prev_before(chunk)?;
+            let (k, w) = entry_at_or_before(node, chunk.checked_sub(1)?)?;
             // SAFETY: an entry of a live node.
             return Some(unsafe { Self::greatest_key_under(k, w, out, off) });
         }
@@ -823,8 +835,7 @@ impl DnsTrie {
             }
             // SAFETY: an untagged word addresses a live child node, and a
             // linked child holds at least one entry.
-            (chunk, word) = unsafe { &*(word as *const MapCore) }
-                .last()
+            (chunk, word) = entry_at_or_before(unsafe { &*(word as *const MapCore) }, u64::MAX)
                 .expect("a linked child node is never empty");
         }
     }
