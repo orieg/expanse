@@ -896,7 +896,10 @@ fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
             seps &= !(0x80u64 << (8 * lane));
             let at = base + lane;
             if at != hi {
-                pos = put_label(key, at + 1, hi, out, pos);
+                let label = &key[at + 1..hi];
+                out[pos] = label.len() as u8;
+                out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
+                pos += 1 + label.len();
                 hi = at;
             }
         }
@@ -906,37 +909,13 @@ fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
         base -= 8;
     }
     if len != 0 {
-        pos = put_label(key, 0, hi, out, pos);
+        let label = &key[..hi];
+        out[pos] = label.len() as u8;
+        out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
+        pos += 1 + label.len();
     }
     out[pos] = 0;
     pos + 1
-}
-
-/// Writes the label `key[from..to]` behind its length octet at `out[pos]`
-/// and returns where the next one goes.
-///
-/// A label of at most sixteen octets is copied as one sixteen-octet word
-/// when the key and the name both have the room; what the word carries past
-/// the label is overwritten by the next label or lies past the name's end.
-#[inline(always)]
-fn put_label(
-    key: &[u8],
-    from: usize,
-    to: usize,
-    out: &mut [u8; WIRE_NAME_MAX],
-    pos: usize,
-) -> usize {
-    let n = to - from;
-    out[pos] = n as u8;
-    if n <= WORD && from + WORD <= key.len() && pos + 1 + WORD <= WIRE_NAME_MAX {
-        // Checked slices on purpose: the two bounds above are what keep the
-        // word inside both buffers, and a slice that panics without them is
-        // a fault a test can see where a raw copy would only be undefined.
-        out[pos + 1..pos + 1 + WORD].copy_from_slice(&key[from..from + WORD]);
-    } else {
-        out[pos + 1..pos + 1 + n].copy_from_slice(&key[from..to]);
-    }
-    pos + 1 + n
 }
 
 /// [`decode_key`] for a key that holds an escaped octet: label by label,
@@ -1278,13 +1257,12 @@ mod tests {
         );
     }
 
-    /// The word copy of a short label stops at the end of either buffer.
-    /// The longest name ends in one-octet labels, written where a whole word
-    /// no longer fits the name; every key's last label has less than a word
-    /// of key after it. Without either bound of `put_label` the checked
-    /// copy panics here.
+    /// The longest name, ending in one-octet labels, and a one-label name:
+    /// the name buffer filled to its last octet and a key that ends inside
+    /// its first word. The keys are exact-size heap copies, so that a read
+    /// past one is a read past an allocation for the sanitizer lanes.
     #[test]
-    fn a_short_label_at_the_end_of_either_buffer_is_copied_exactly() {
+    fn decode_key_fills_the_name_buffer_exactly() {
         let long = [b'x'; LABEL_MAX];
         let mut labels: Vec<&[u8]> = vec![&long, &long, &long];
         labels.extend(core::iter::repeat_n(&b"y"[..], 31));
@@ -1292,8 +1270,6 @@ mod tests {
         assert_eq!(name.len(), WIRE_NAME_MAX);
         let mut key = [0u8; DNS_KEY_MAX];
         let klen = encode_wire_name(&name, &mut key).unwrap();
-        // An exact-size heap copy, so that a read past the key is a read
-        // past an allocation for the sanitizer lanes as well.
         let exact = key[..klen].to_vec().into_boxed_slice();
         let mut out = [0xEEu8; WIRE_NAME_MAX];
         assert_eq!(decode_key(&exact, &mut out), WIRE_NAME_MAX);
