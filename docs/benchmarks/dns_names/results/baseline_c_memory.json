@@ -373,7 +373,7 @@
   "provenance": {
     "suite": "dns_names",
     "issue": 1800,
-    "commit": "3fb37af8",
+    "commit": "6a24d99e",
     "host": {
       "cpu_model": "12th Gen Intel(R) Core(TM) i9-12900F",
       "cpus_online": 24,
@@ -413,7 +413,7 @@
     },
     "core_pin": "0-15",
     "host_description": "12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic)",
-    "run_id": "https://github.com/orieg/expanse/actions/runs/46193156776",
+    "run_id": "https://github.com/orieg/expanse/actions/runs/46768599856",
     "quick": false,
     "rounds_planned": {
       "dns_c_get": 12,
@@ -425,14 +425,14 @@
       {
         "label": "start",
         "since": null,
-        "load1": 1.99,
-        "load5": 0.47,
-        "load15": 0.15,
-        "at": "2026-11-28T21:46:28Z",
-        "stat_busy_jiffies": 90054492,
-        "stat_total_jiffies": 9081468065,
-        "child_cpu_s": 47.821,
-        "monotonic_s": 3785214.278,
+        "load1": 0.61,
+        "load5": 0.23,
+        "load15": 0.33,
+        "at": "2026-12-01T23:20:36Z",
+        "stat_busy_jiffies": 94755966,
+        "stat_total_jiffies": 9716932845,
+        "child_cpu_s": 47.581,
+        "monotonic_s": 4050062.833,
         "busy_cpus_since_prev": null,
         "own_busy_cpus_since_prev": null,
         "foreign_busy_cpus_since_prev": null
@@ -440,14 +440,14 @@
       {
         "label": "cell:dns_c_get/round=0",
         "since": "start",
-        "load1": 1.99,
-        "load5": 0.47,
-        "load15": 0.15,
-        "at": "2026-11-28T21:46:28Z",
-        "stat_busy_jiffies": 90054492,
-        "stat_total_jiffies": 9081468065,
-        "child_cpu_s": 47.821,
-        "monotonic_s": 3785214.278,
+        "load1": 0.61,
+        "load5": 0.23,
+        "load15": 0.33,
+        "at": "2026-12-01T23:20:36Z",
+        "stat_busy_jiffies": 94755966,
+        "stat_total_jiffies": 9716932845,
+        "child_cpu_s": 47.581,
+        "monotonic_s": 4050062.833,
         "busy_cpus_since_prev": null,
         "own_busy_cpus_since_prev": null,
         "foreign_busy_cpus_since_prev": null
@@ -455,14 +455,14 @@
       {
         "label": "cell:dns_c_get/round=1",
         "since": "cell:dns_c_get/round=0",
-        "load1": 1.71,
-        "load5": 0.5,
-        "load15": 0.17,
-        "at": "2026-11-28T21:46:50Z",
-        "stat_busy_jiffies": 90056743,
-        "stat_total_jiffies": 9081521116,
-        "child_cpu_s": 69.927,
-        "monotonic_s": 3785236.387,
+        "load1": 0.74,
+        "load5": 0.29,
+        "load15": 0.35,
+        "at": "2026-12-01T23:20:59Z",
+        "stat_busy_jiffies": 94758224,
+        "stat_total_jiffies": 9716986119,
+        "child_cpu_s": 69.782,
+        "monotonic_s": 4050085.036,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -470,14 +470,14 @@
       {
         "label": "cell:dns_c_get/round=2",
         "since": "cell:dns_c_get/round=1",
-        "load1": 1.54,
-        "load5": 0.56,
-        "load15": 0.2,
-        "at": "2026-11-28T21:47:12Z",
-        "stat_busy_jiffies": 90058989,
-        "stat_total_jiffies": 9081574273,
-        "child_cpu_s": 92.08,
-        "monotonic_s": 3785258.541,
+        "load1": 0.82,
+        "load5": 0.34,
+        "load15": 0.36,
+        "at": "2026-12-01T23:21:21Z",
+        "stat_busy_jiffies": 94760477,
+        "stat_total_jiffies": 9717039395,
+        "child_cpu_s": 91.983,
+        "monotonic_s": 4050107.239,
         "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.01
@@ -485,14 +485,14 @@
       {
         "label": "cell:dns_c_get/round=3",
         "since": "cell:dns_c_get/round=2",
-        "load1": 1.39,
-        "load5": 0.59,
-        "load15": 0.22,
-        "at": "2026-11-28T21:47:34Z",
-        "stat_busy_jiffies": 90061237,
-        "stat_total_jiffies": 9081627348,
-        "child_cpu_s": 114.196,
-        "monotonic_s": 3785280.659,
+        "load1": 0.87,
+        "load5": 0.38,
+        "load15": 0.38,
+        "at": "2026-12-01T23:21:43Z",
+        "stat_busy_jiffies": 94762731,
+        "stat_total_jiffies": 9717092637,
+        "child_cpu_s": 114.169,
+        "monotonic_s": 4050129.427,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -500,14 +500,14 @@
       {
         "label": "cell:dns_c_get/round=4",
         "since": "cell:dns_c_get/round=3",
-        "load1": 1.26,
-        "load5": 0.62,
-        "load15": 0.24,
-        "at": "2026-11-28T21:47:56Z",
-        "stat_busy_jiffies": 90063491,
-        "stat_total_jiffies": 9081680575,
-        "child_cpu_s": 136.377,
-        "monotonic_s": 3785302.841,
+        "load1": 0.92,
+        "load5": 0.44,
+        "load15": 0.39,
+        "at": "2026-12-01T23:22:05Z",
+        "stat_busy_jiffies": 94764992,
+        "stat_total_jiffies": 9717146093,
+        "child_cpu_s": 136.446,
+        "monotonic_s": 4050151.705,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -515,44 +515,44 @@
       {
         "label": "cell:dns_c_get/round=5",
         "since": "cell:dns_c_get/round=4",
-        "load1": 1.18,
-        "load5": 0.65,
-        "load15": 0.26,
-        "at": "2026-11-28T21:48:18Z",
-        "stat_busy_jiffies": 90065732,
-        "stat_total_jiffies": 9081733570,
-        "child_cpu_s": 158.46,
-        "monotonic_s": 3785324.926,
-        "busy_cpus_since_prev": 1.01,
-        "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.01
-      },
-      {
-        "label": "cell:dns_c_get/round=6",
-        "since": "cell:dns_c_get/round=5",
-        "load1": 1.13,
-        "load5": 0.67,
-        "load15": 0.28,
-        "at": "2026-11-28T21:48:41Z",
-        "stat_busy_jiffies": 90067976,
-        "stat_total_jiffies": 9081786547,
-        "child_cpu_s": 180.536,
-        "monotonic_s": 3785347.004,
+        "load1": 0.94,
+        "load5": 0.47,
+        "load15": 0.41,
+        "at": "2026-12-01T23:22:27Z",
+        "stat_busy_jiffies": 94767245,
+        "stat_total_jiffies": 9717199323,
+        "child_cpu_s": 158.627,
+        "monotonic_s": 4050173.888,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
       },
       {
+        "label": "cell:dns_c_get/round=6",
+        "since": "cell:dns_c_get/round=5",
+        "load1": 0.96,
+        "load5": 0.52,
+        "load15": 0.43,
+        "at": "2026-12-01T23:22:50Z",
+        "stat_busy_jiffies": 94769499,
+        "stat_total_jiffies": 9717252634,
+        "child_cpu_s": 180.843,
+        "monotonic_s": 4050196.105,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
         "label": "cell:dns_c_get/round=7",
         "since": "cell:dns_c_get/round=6",
-        "load1": 1.08,
-        "load5": 0.7,
-        "load15": 0.3,
-        "at": "2026-11-28T21:49:03Z",
-        "stat_busy_jiffies": 90070218,
-        "stat_total_jiffies": 9081839527,
-        "child_cpu_s": 202.613,
-        "monotonic_s": 3785369.083,
+        "load1": 0.97,
+        "load5": 0.55,
+        "load15": 0.44,
+        "at": "2026-12-01T23:23:12Z",
+        "stat_busy_jiffies": 94771750,
+        "stat_total_jiffies": 9717305784,
+        "child_cpu_s": 202.99,
+        "monotonic_s": 4050218.255,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -560,29 +560,29 @@
       {
         "label": "cell:dns_c_get/round=8",
         "since": "cell:dns_c_get/round=7",
-        "load1": 1.06,
-        "load5": 0.72,
-        "load15": 0.31,
-        "at": "2026-11-28T21:49:25Z",
-        "stat_busy_jiffies": 90072474,
-        "stat_total_jiffies": 9081892835,
-        "child_cpu_s": 224.828,
-        "monotonic_s": 3785391.299,
-        "busy_cpus_since_prev": 1.02,
+        "load1": 0.98,
+        "load5": 0.59,
+        "load15": 0.46,
+        "at": "2026-12-01T23:23:34Z",
+        "stat_busy_jiffies": 94774006,
+        "stat_total_jiffies": 9717359132,
+        "child_cpu_s": 225.221,
+        "monotonic_s": 4050240.488,
+        "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.02
+        "foreign_busy_cpus_since_prev": 0.01
       },
       {
         "label": "cell:dns_c_get/round=9",
         "since": "cell:dns_c_get/round=8",
-        "load1": 1.12,
-        "load5": 0.76,
-        "load15": 0.34,
-        "at": "2026-11-28T21:49:47Z",
-        "stat_busy_jiffies": 90074719,
-        "stat_total_jiffies": 9081945878,
-        "child_cpu_s": 246.931,
-        "monotonic_s": 3785413.404,
+        "load1": 1.05,
+        "load5": 0.63,
+        "load15": 0.47,
+        "at": "2026-12-01T23:23:56Z",
+        "stat_busy_jiffies": 94776257,
+        "stat_total_jiffies": 9717412317,
+        "child_cpu_s": 247.384,
+        "monotonic_s": 4050262.652,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -590,29 +590,29 @@
       {
         "label": "cell:dns_c_get/round=10",
         "since": "cell:dns_c_get/round=9",
-        "load1": 1.08,
-        "load5": 0.78,
-        "load15": 0.35,
-        "at": "2026-11-28T21:50:09Z",
-        "stat_busy_jiffies": 90076962,
-        "stat_total_jiffies": 9081998848,
-        "child_cpu_s": 269.004,
-        "monotonic_s": 3785435.478,
-        "busy_cpus_since_prev": 1.02,
+        "load1": 1.04,
+        "load5": 0.65,
+        "load15": 0.48,
+        "at": "2026-12-01T23:24:18Z",
+        "stat_busy_jiffies": 94778502,
+        "stat_total_jiffies": 9717465406,
+        "child_cpu_s": 269.506,
+        "monotonic_s": 4050284.776,
+        "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.02
+        "foreign_busy_cpus_since_prev": 0.01
       },
       {
         "label": "cell:dns_c_get/round=11",
         "since": "cell:dns_c_get/round=10",
-        "load1": 1.06,
-        "load5": 0.8,
-        "load15": 0.37,
-        "at": "2026-11-28T21:50:31Z",
-        "stat_busy_jiffies": 90079203,
-        "stat_total_jiffies": 9082051810,
-        "child_cpu_s": 291.074,
-        "monotonic_s": 3785457.55,
+        "load1": 1.02,
+        "load5": 0.68,
+        "load15": 0.5,
+        "at": "2026-12-01T23:24:40Z",
+        "stat_busy_jiffies": 94780754,
+        "stat_total_jiffies": 9717518594,
+        "child_cpu_s": 291.671,
+        "monotonic_s": 4050306.942,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -620,14 +620,14 @@
       {
         "label": "cell:dns_c_predecessor/round=0",
         "since": "cell:dns_c_get/round=11",
-        "load1": 1.04,
-        "load5": 0.81,
-        "load15": 0.38,
-        "at": "2026-11-28T21:50:53Z",
-        "stat_busy_jiffies": 90081455,
-        "stat_total_jiffies": 9082104978,
-        "child_cpu_s": 313.229,
-        "monotonic_s": 3785479.707,
+        "load1": 1.02,
+        "load5": 0.71,
+        "load15": 0.51,
+        "at": "2026-12-01T23:25:03Z",
+        "stat_busy_jiffies": 94783014,
+        "stat_total_jiffies": 9717571995,
+        "child_cpu_s": 313.923,
+        "monotonic_s": 4050329.196,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -635,29 +635,29 @@
       {
         "label": "cell:dns_c_predecessor/round=1",
         "since": "cell:dns_c_predecessor/round=0",
-        "load1": 1.03,
-        "load5": 0.82,
-        "load15": 0.4,
-        "at": "2026-11-28T21:51:14Z",
-        "stat_busy_jiffies": 90083588,
-        "stat_total_jiffies": 9082155481,
-        "child_cpu_s": 334.275,
-        "monotonic_s": 3785500.754,
-        "busy_cpus_since_prev": 1.01,
+        "load1": 1.08,
+        "load5": 0.75,
+        "load15": 0.53,
+        "at": "2026-12-01T23:25:24Z",
+        "stat_busy_jiffies": 94785157,
+        "stat_total_jiffies": 9717622658,
+        "child_cpu_s": 335.035,
+        "monotonic_s": 4050350.31,
+        "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.01
+        "foreign_busy_cpus_since_prev": 0.02
       },
       {
         "label": "cell:dns_c_predecessor/round=2",
         "since": "cell:dns_c_predecessor/round=1",
-        "load1": 1.02,
-        "load5": 0.84,
-        "load15": 0.41,
-        "at": "2026-11-28T21:51:35Z",
-        "stat_busy_jiffies": 90085724,
-        "stat_total_jiffies": 9082205958,
-        "child_cpu_s": 355.31,
-        "monotonic_s": 3785521.79,
+        "load1": 1.06,
+        "load5": 0.76,
+        "load15": 0.54,
+        "at": "2026-12-01T23:25:45Z",
+        "stat_busy_jiffies": 94787299,
+        "stat_total_jiffies": 9717673207,
+        "child_cpu_s": 356.1,
+        "monotonic_s": 4050371.375,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -665,14 +665,14 @@
       {
         "label": "cell:dns_c_predecessor/round=3",
         "since": "cell:dns_c_predecessor/round=2",
-        "load1": 1.01,
-        "load5": 0.85,
-        "load15": 0.43,
-        "at": "2026-11-28T21:51:56Z",
-        "stat_busy_jiffies": 90087864,
-        "stat_total_jiffies": 9082256570,
-        "child_cpu_s": 376.402,
-        "monotonic_s": 3785542.884,
+        "load1": 1.04,
+        "load5": 0.78,
+        "load15": 0.55,
+        "at": "2026-12-01T23:26:06Z",
+        "stat_busy_jiffies": 94789442,
+        "stat_total_jiffies": 9717723882,
+        "child_cpu_s": 377.217,
+        "monotonic_s": 4050392.494,
         "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.01
@@ -680,14 +680,14 @@
       {
         "label": "cell:dns_c_predecessor/round=4",
         "since": "cell:dns_c_predecessor/round=3",
-        "load1": 1.01,
-        "load5": 0.86,
-        "load15": 0.44,
-        "at": "2026-11-28T21:52:17Z",
-        "stat_busy_jiffies": 90089974,
-        "stat_total_jiffies": 9082306490,
-        "child_cpu_s": 397.204,
-        "monotonic_s": 3785563.687,
+        "load1": 1.03,
+        "load5": 0.8,
+        "load15": 0.56,
+        "at": "2026-12-01T23:26:27Z",
+        "stat_busy_jiffies": 94791559,
+        "stat_total_jiffies": 9717773954,
+        "child_cpu_s": 398.084,
+        "monotonic_s": 4050413.362,
         "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.01
@@ -695,14 +695,14 @@
       {
         "label": "cell:dns_c_predecessor/round=5",
         "since": "cell:dns_c_predecessor/round=4",
-        "load1": 1.0,
-        "load5": 0.87,
-        "load15": 0.46,
-        "at": "2026-11-28T21:52:38Z",
-        "stat_busy_jiffies": 90092108,
-        "stat_total_jiffies": 9082356890,
-        "child_cpu_s": 418.206,
-        "monotonic_s": 3785584.69,
+        "load1": 1.02,
+        "load5": 0.81,
+        "load15": 0.57,
+        "at": "2026-12-01T23:26:48Z",
+        "stat_busy_jiffies": 94793701,
+        "stat_total_jiffies": 9717824544,
+        "child_cpu_s": 419.165,
+        "monotonic_s": 4050434.445,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -710,44 +710,44 @@
       {
         "label": "cell:dns_c_predecessor/round=6",
         "since": "cell:dns_c_predecessor/round=5",
-        "load1": 1.0,
-        "load5": 0.88,
-        "load15": 0.47,
-        "at": "2026-11-28T21:52:59Z",
-        "stat_busy_jiffies": 90094241,
-        "stat_total_jiffies": 9082407352,
-        "child_cpu_s": 439.234,
-        "monotonic_s": 3785605.72,
-        "busy_cpus_since_prev": 1.01,
+        "load1": 1.01,
+        "load5": 0.83,
+        "load15": 0.58,
+        "at": "2026-12-01T23:27:09Z",
+        "stat_busy_jiffies": 94795840,
+        "stat_total_jiffies": 9717875096,
+        "child_cpu_s": 440.231,
+        "monotonic_s": 4050455.513,
+        "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.01
+        "foreign_busy_cpus_since_prev": 0.02
       },
       {
         "label": "cell:dns_c_predecessor/round=7",
         "since": "cell:dns_c_predecessor/round=6",
-        "load1": 1.0,
-        "load5": 0.89,
-        "load15": 0.48,
-        "at": "2026-11-28T21:53:20Z",
-        "stat_busy_jiffies": 90096377,
-        "stat_total_jiffies": 9082457877,
-        "child_cpu_s": 460.289,
-        "monotonic_s": 3785626.776,
-        "busy_cpus_since_prev": 1.01,
+        "load1": 1.01,
+        "load5": 0.84,
+        "load15": 0.59,
+        "at": "2026-12-01T23:27:30Z",
+        "stat_busy_jiffies": 94797983,
+        "stat_total_jiffies": 9717925738,
+        "child_cpu_s": 461.334,
+        "monotonic_s": 4050476.617,
+        "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.01
+        "foreign_busy_cpus_since_prev": 0.02
       },
       {
         "label": "cell:dns_c_predecessor/round=8",
         "since": "cell:dns_c_predecessor/round=7",
-        "load1": 1.0,
-        "load5": 0.9,
-        "load15": 0.49,
-        "at": "2026-11-28T21:53:41Z",
-        "stat_busy_jiffies": 90098479,
-        "stat_total_jiffies": 9082507552,
-        "child_cpu_s": 480.989,
-        "monotonic_s": 3785647.477,
+        "load1": 1.09,
+        "load5": 0.87,
+        "load15": 0.61,
+        "at": "2026-12-01T23:27:51Z",
+        "stat_busy_jiffies": 94800103,
+        "stat_total_jiffies": 9717975754,
+        "child_cpu_s": 482.176,
+        "monotonic_s": 4050497.46,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -755,14 +755,14 @@
       {
         "label": "cell:dns_c_predecessor/round=9",
         "since": "cell:dns_c_predecessor/round=8",
-        "load1": 1.0,
-        "load5": 0.91,
-        "load15": 0.51,
-        "at": "2026-11-28T21:54:02Z",
-        "stat_busy_jiffies": 90100614,
-        "stat_total_jiffies": 9082557971,
-        "child_cpu_s": 501.999,
-        "monotonic_s": 3785668.489,
+        "load1": 1.06,
+        "load5": 0.88,
+        "load15": 0.62,
+        "at": "2026-12-01T23:28:12Z",
+        "stat_busy_jiffies": 94802245,
+        "stat_total_jiffies": 9718026372,
+        "child_cpu_s": 503.269,
+        "monotonic_s": 4050518.555,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -770,29 +770,29 @@
       {
         "label": "cell:dns_c_predecessor/round=10",
         "since": "cell:dns_c_predecessor/round=9",
-        "load1": 1.0,
-        "load5": 0.91,
-        "load15": 0.52,
-        "at": "2026-11-28T21:54:23Z",
-        "stat_busy_jiffies": 90102745,
-        "stat_total_jiffies": 9082608353,
-        "child_cpu_s": 522.994,
-        "monotonic_s": 3785689.485,
-        "busy_cpus_since_prev": 1.02,
+        "load1": 1.04,
+        "load5": 0.89,
+        "load15": 0.63,
+        "at": "2026-12-01T23:28:33Z",
+        "stat_busy_jiffies": 94804386,
+        "stat_total_jiffies": 9718077007,
+        "child_cpu_s": 524.371,
+        "monotonic_s": 4050539.658,
+        "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.02
+        "foreign_busy_cpus_since_prev": 0.01
       },
       {
         "label": "cell:dns_c_predecessor/round=11",
         "since": "cell:dns_c_predecessor/round=10",
-        "load1": 1.0,
-        "load5": 0.92,
-        "load15": 0.53,
-        "at": "2026-11-28T21:54:44Z",
-        "stat_busy_jiffies": 90104885,
-        "stat_total_jiffies": 9082658893,
-        "child_cpu_s": 544.055,
-        "monotonic_s": 3785710.547,
+        "load1": 1.03,
+        "load5": 0.9,
+        "load15": 0.64,
+        "at": "2026-12-01T23:28:54Z",
+        "stat_busy_jiffies": 94806533,
+        "stat_total_jiffies": 9718127689,
+        "child_cpu_s": 545.49,
+        "monotonic_s": 4050560.779,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -800,29 +800,29 @@
       {
         "label": "cell:dns_c_closest_encloser/round=0",
         "since": "cell:dns_c_predecessor/round=11",
-        "load1": 1.0,
-        "load5": 0.93,
-        "load15": 0.54,
-        "at": "2026-11-28T21:55:05Z",
-        "stat_busy_jiffies": 90107021,
-        "stat_total_jiffies": 9082709349,
-        "child_cpu_s": 565.081,
-        "monotonic_s": 3785731.574,
-        "busy_cpus_since_prev": 1.02,
+        "load1": 1.02,
+        "load5": 0.9,
+        "load15": 0.65,
+        "at": "2026-12-01T23:29:15Z",
+        "stat_busy_jiffies": 94808648,
+        "stat_total_jiffies": 9718177710,
+        "child_cpu_s": 566.335,
+        "monotonic_s": 4050581.625,
+        "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.02
+        "foreign_busy_cpus_since_prev": 0.01
       },
       {
         "label": "cell:dns_c_closest_encloser/round=1",
         "since": "cell:dns_c_closest_encloser/round=0",
-        "load1": 1.0,
-        "load5": 0.93,
-        "load15": 0.55,
-        "at": "2026-11-28T21:55:19Z",
-        "stat_busy_jiffies": 90108432,
-        "stat_total_jiffies": 9082742695,
-        "child_cpu_s": 578.976,
-        "monotonic_s": 3785745.47,
+        "load1": 1.01,
+        "load5": 0.91,
+        "load15": 0.65,
+        "at": "2026-12-01T23:29:29Z",
+        "stat_busy_jiffies": 94810062,
+        "stat_total_jiffies": 9718211121,
+        "child_cpu_s": 580.258,
+        "monotonic_s": 4050595.549,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -830,14 +830,14 @@
       {
         "label": "cell:dns_c_closest_encloser/round=2",
         "since": "cell:dns_c_closest_encloser/round=1",
-        "load1": 1.0,
-        "load5": 0.93,
-        "load15": 0.56,
-        "at": "2026-11-28T21:55:33Z",
-        "stat_busy_jiffies": 90109838,
-        "stat_total_jiffies": 9082775904,
-        "child_cpu_s": 592.814,
-        "monotonic_s": 3785759.309,
+        "load1": 1.01,
+        "load5": 0.91,
+        "load15": 0.66,
+        "at": "2026-12-01T23:29:43Z",
+        "stat_busy_jiffies": 94811473,
+        "stat_total_jiffies": 9718244435,
+        "child_cpu_s": 594.14,
+        "monotonic_s": 4050609.432,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -845,44 +845,44 @@
       {
         "label": "cell:dns_c_closest_encloser/round=3",
         "since": "cell:dns_c_closest_encloser/round=2",
-        "load1": 1.0,
-        "load5": 0.94,
-        "load15": 0.56,
-        "at": "2026-11-28T21:55:47Z",
-        "stat_busy_jiffies": 90111232,
-        "stat_total_jiffies": 9082808951,
-        "child_cpu_s": 606.586,
-        "monotonic_s": 3785773.082,
-        "busy_cpus_since_prev": 1.01,
-        "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.01
-      },
-      {
-        "label": "cell:dns_c_closest_encloser/round=4",
-        "since": "cell:dns_c_closest_encloser/round=3",
-        "load1": 1.0,
-        "load5": 0.94,
-        "load15": 0.57,
-        "at": "2026-11-28T21:56:01Z",
-        "stat_busy_jiffies": 90112646,
-        "stat_total_jiffies": 9082842383,
-        "child_cpu_s": 620.519,
-        "monotonic_s": 3785787.016,
+        "load1": 1.01,
+        "load5": 0.92,
+        "load15": 0.66,
+        "at": "2026-12-01T23:29:57Z",
+        "stat_busy_jiffies": 94812881,
+        "stat_total_jiffies": 9718277683,
+        "child_cpu_s": 607.995,
+        "monotonic_s": 4050623.288,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
       },
       {
+        "label": "cell:dns_c_closest_encloser/round=4",
+        "since": "cell:dns_c_closest_encloser/round=3",
+        "load1": 1.01,
+        "load5": 0.92,
+        "load15": 0.67,
+        "at": "2026-12-01T23:30:11Z",
+        "stat_busy_jiffies": 94814298,
+        "stat_total_jiffies": 9718311217,
+        "child_cpu_s": 621.969,
+        "monotonic_s": 4050637.263,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
+      },
+      {
         "label": "cell:dns_c_closest_encloser/round=5",
         "since": "cell:dns_c_closest_encloser/round=4",
         "load1": 1.0,
-        "load5": 0.94,
-        "load15": 0.58,
-        "at": "2026-11-28T21:56:14Z",
-        "stat_busy_jiffies": 90114056,
-        "stat_total_jiffies": 9082875720,
-        "child_cpu_s": 634.41,
-        "monotonic_s": 3785800.908,
+        "load5": 0.93,
+        "load15": 0.68,
+        "at": "2026-12-01T23:30:25Z",
+        "stat_busy_jiffies": 94815716,
+        "stat_total_jiffies": 9718344723,
+        "child_cpu_s": 635.931,
+        "monotonic_s": 4050651.226,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -891,13 +891,13 @@
         "label": "cell:dns_c_closest_encloser/round=6",
         "since": "cell:dns_c_closest_encloser/round=5",
         "load1": 1.0,
-        "load5": 0.95,
-        "load15": 0.58,
-        "at": "2026-11-28T21:56:28Z",
-        "stat_busy_jiffies": 90115459,
-        "stat_total_jiffies": 9082908894,
-        "child_cpu_s": 648.234,
-        "monotonic_s": 3785814.733,
+        "load5": 0.93,
+        "load15": 0.68,
+        "at": "2026-12-01T23:30:39Z",
+        "stat_busy_jiffies": 94817128,
+        "stat_total_jiffies": 9718378038,
+        "child_cpu_s": 649.813,
+        "monotonic_s": 4050665.11,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -905,74 +905,74 @@
       {
         "label": "cell:dns_c_closest_encloser/round=7",
         "since": "cell:dns_c_closest_encloser/round=6",
-        "load1": 1.07,
-        "load5": 0.97,
-        "load15": 0.6,
-        "at": "2026-11-28T21:56:42Z",
-        "stat_busy_jiffies": 90116859,
-        "stat_total_jiffies": 9082941975,
-        "child_cpu_s": 662.019,
-        "monotonic_s": 3785828.52,
-        "busy_cpus_since_prev": 1.02,
-        "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.02
-      },
-      {
-        "label": "cell:dns_c_closest_encloser/round=8",
-        "since": "cell:dns_c_closest_encloser/round=7",
-        "load1": 1.06,
-        "load5": 0.97,
-        "load15": 0.6,
-        "at": "2026-11-28T21:56:56Z",
-        "stat_busy_jiffies": 90118271,
-        "stat_total_jiffies": 9082975379,
-        "child_cpu_s": 675.939,
-        "monotonic_s": 3785842.441,
+        "load1": 1.0,
+        "load5": 0.93,
+        "load15": 0.69,
+        "at": "2026-12-01T23:30:52Z",
+        "stat_busy_jiffies": 94818531,
+        "stat_total_jiffies": 9718411217,
+        "child_cpu_s": 663.64,
+        "monotonic_s": 4050678.938,
         "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.01
       },
       {
-        "label": "cell:dns_c_closest_encloser/round=9",
-        "since": "cell:dns_c_closest_encloser/round=8",
-        "load1": 1.05,
-        "load5": 0.97,
-        "load15": 0.61,
-        "at": "2026-11-28T21:57:10Z",
-        "stat_busy_jiffies": 90119682,
-        "stat_total_jiffies": 9083008741,
-        "child_cpu_s": 689.841,
-        "monotonic_s": 3785856.344,
+        "label": "cell:dns_c_closest_encloser/round=8",
+        "since": "cell:dns_c_closest_encloser/round=7",
+        "load1": 1.0,
+        "load5": 0.94,
+        "load15": 0.69,
+        "at": "2026-12-01T23:31:06Z",
+        "stat_busy_jiffies": 94819948,
+        "stat_total_jiffies": 9718444710,
+        "child_cpu_s": 677.597,
+        "monotonic_s": 4050692.896,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dns_c_closest_encloser/round=9",
+        "since": "cell:dns_c_closest_encloser/round=8",
+        "load1": 1.0,
+        "load5": 0.94,
+        "load15": 0.7,
+        "at": "2026-12-01T23:31:20Z",
+        "stat_busy_jiffies": 94821361,
+        "stat_total_jiffies": 9718478125,
+        "child_cpu_s": 691.522,
+        "monotonic_s": 4050706.822,
+        "busy_cpus_since_prev": 1.01,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.01
       },
       {
         "label": "cell:dns_c_closest_encloser/round=10",
         "since": "cell:dns_c_closest_encloser/round=9",
-        "load1": 1.04,
-        "load5": 0.97,
-        "load15": 0.62,
-        "at": "2026-11-28T21:57:24Z",
-        "stat_busy_jiffies": 90121086,
-        "stat_total_jiffies": 9083041901,
-        "child_cpu_s": 703.658,
-        "monotonic_s": 3785870.163,
-        "busy_cpus_since_prev": 1.02,
+        "load1": 1.0,
+        "load5": 0.94,
+        "load15": 0.7,
+        "at": "2026-12-01T23:31:34Z",
+        "stat_busy_jiffies": 94822765,
+        "stat_total_jiffies": 9718511364,
+        "child_cpu_s": 705.373,
+        "monotonic_s": 4050720.674,
+        "busy_cpus_since_prev": 1.01,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.02
+        "foreign_busy_cpus_since_prev": 0.01
       },
       {
         "label": "cell:dns_c_closest_encloser/round=11",
         "since": "cell:dns_c_closest_encloser/round=10",
-        "load1": 1.03,
-        "load5": 0.97,
-        "load15": 0.62,
-        "at": "2026-11-28T21:57:37Z",
-        "stat_busy_jiffies": 90122487,
-        "stat_total_jiffies": 9083075003,
-        "child_cpu_s": 717.452,
-        "monotonic_s": 3785883.958,
+        "load1": 1.0,
+        "load5": 0.95,
+        "load15": 0.71,
+        "at": "2026-12-01T23:31:48Z",
+        "stat_busy_jiffies": 94824171,
+        "stat_total_jiffies": 9718544560,
+        "child_cpu_s": 719.205,
+        "monotonic_s": 4050734.507,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -980,14 +980,14 @@
       {
         "label": "cell:dns_c_memory/round=0",
         "since": "cell:dns_c_closest_encloser/round=11",
-        "load1": 1.02,
-        "load5": 0.98,
-        "load15": 0.63,
-        "at": "2026-11-28T21:57:51Z",
-        "stat_busy_jiffies": 90123903,
-        "stat_total_jiffies": 9083108436,
-        "child_cpu_s": 731.384,
-        "monotonic_s": 3785897.891,
+        "load1": 1.08,
+        "load5": 0.97,
+        "load15": 0.72,
+        "at": "2026-12-01T23:32:02Z",
+        "stat_busy_jiffies": 94825588,
+        "stat_total_jiffies": 9718578051,
+        "child_cpu_s": 733.161,
+        "monotonic_s": 4050748.464,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -995,17 +995,17 @@
       {
         "label": "end",
         "since": "cell:dns_c_memory/round=0",
-        "load1": 1.02,
-        "load5": 0.98,
-        "load15": 0.64,
-        "at": "2026-11-28T21:58:01Z",
-        "stat_busy_jiffies": 90124910,
-        "stat_total_jiffies": 9083132253,
-        "child_cpu_s": 741.309,
-        "monotonic_s": 3785907.816,
-        "busy_cpus_since_prev": 1.01,
+        "load1": 1.07,
+        "load5": 0.97,
+        "load15": 0.72,
+        "at": "2026-12-01T23:32:12Z",
+        "stat_busy_jiffies": 94826598,
+        "stat_total_jiffies": 9718601917,
+        "child_cpu_s": 743.107,
+        "monotonic_s": 4050758.411,
+        "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": 0.01
+        "foreign_busy_cpus_since_prev": 0.02
       }
     ],
     "c_arms": {
@@ -1022,7 +1022,7 @@
         "id": "dns_c_get/round=0",
         "load": {
           "since": "cell:dns_c_get/round=0",
-          "wall_s": 22.108,
+          "wall_s": 22.203,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1032,7 +1032,7 @@
         "id": "dns_c_get/round=1",
         "load": {
           "since": "cell:dns_c_get/round=1",
-          "wall_s": 22.154,
+          "wall_s": 22.203,
           "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.01
@@ -1042,7 +1042,7 @@
         "id": "dns_c_get/round=2",
         "load": {
           "since": "cell:dns_c_get/round=2",
-          "wall_s": 22.119,
+          "wall_s": 22.188,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1052,7 +1052,7 @@
         "id": "dns_c_get/round=3",
         "load": {
           "since": "cell:dns_c_get/round=3",
-          "wall_s": 22.182,
+          "wall_s": 22.278,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1062,27 +1062,27 @@
         "id": "dns_c_get/round=4",
         "load": {
           "since": "cell:dns_c_get/round=4",
-          "wall_s": 22.085,
-          "busy_cpus_since_prev": 1.01,
-          "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.01
-        }
-      },
-      {
-        "id": "dns_c_get/round=5",
-        "load": {
-          "since": "cell:dns_c_get/round=5",
-          "wall_s": 22.077,
+          "wall_s": 22.183,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
         }
       },
       {
+        "id": "dns_c_get/round=5",
+        "load": {
+          "since": "cell:dns_c_get/round=5",
+          "wall_s": 22.217,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
         "id": "dns_c_get/round=6",
         "load": {
           "since": "cell:dns_c_get/round=6",
-          "wall_s": 22.079,
+          "wall_s": 22.149,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1092,17 +1092,17 @@
         "id": "dns_c_get/round=7",
         "load": {
           "since": "cell:dns_c_get/round=7",
-          "wall_s": 22.216,
-          "busy_cpus_since_prev": 1.02,
+          "wall_s": 22.233,
+          "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.02
+          "foreign_busy_cpus": 0.01
         }
       },
       {
         "id": "dns_c_get/round=8",
         "load": {
           "since": "cell:dns_c_get/round=8",
-          "wall_s": 22.105,
+          "wall_s": 22.164,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1112,17 +1112,17 @@
         "id": "dns_c_get/round=9",
         "load": {
           "since": "cell:dns_c_get/round=9",
-          "wall_s": 22.074,
-          "busy_cpus_since_prev": 1.02,
+          "wall_s": 22.125,
+          "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.02
+          "foreign_busy_cpus": 0.01
         }
       },
       {
         "id": "dns_c_get/round=10",
         "load": {
           "since": "cell:dns_c_get/round=10",
-          "wall_s": 22.071,
+          "wall_s": 22.166,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1132,7 +1132,7 @@
         "id": "dns_c_get/round=11",
         "load": {
           "since": "cell:dns_c_get/round=11",
-          "wall_s": 22.157,
+          "wall_s": 22.253,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1142,17 +1142,17 @@
         "id": "dns_c_predecessor/round=0",
         "load": {
           "since": "cell:dns_c_predecessor/round=0",
-          "wall_s": 21.048,
-          "busy_cpus_since_prev": 1.01,
+          "wall_s": 21.113,
+          "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.01
+          "foreign_busy_cpus": 0.02
         }
       },
       {
         "id": "dns_c_predecessor/round=1",
         "load": {
           "since": "cell:dns_c_predecessor/round=1",
-          "wall_s": 21.036,
+          "wall_s": 21.065,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1162,7 +1162,7 @@
         "id": "dns_c_predecessor/round=2",
         "load": {
           "since": "cell:dns_c_predecessor/round=2",
-          "wall_s": 21.093,
+          "wall_s": 21.119,
           "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.01
@@ -1172,7 +1172,7 @@
         "id": "dns_c_predecessor/round=3",
         "load": {
           "since": "cell:dns_c_predecessor/round=3",
-          "wall_s": 20.804,
+          "wall_s": 20.868,
           "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.01
@@ -1182,7 +1182,7 @@
         "id": "dns_c_predecessor/round=4",
         "load": {
           "since": "cell:dns_c_predecessor/round=4",
-          "wall_s": 21.003,
+          "wall_s": 21.083,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1192,27 +1192,27 @@
         "id": "dns_c_predecessor/round=5",
         "load": {
           "since": "cell:dns_c_predecessor/round=5",
-          "wall_s": 21.029,
-          "busy_cpus_since_prev": 1.01,
+          "wall_s": 21.068,
+          "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.01
+          "foreign_busy_cpus": 0.02
         }
       },
       {
         "id": "dns_c_predecessor/round=6",
         "load": {
           "since": "cell:dns_c_predecessor/round=6",
-          "wall_s": 21.056,
-          "busy_cpus_since_prev": 1.01,
+          "wall_s": 21.104,
+          "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.01
+          "foreign_busy_cpus": 0.02
         }
       },
       {
         "id": "dns_c_predecessor/round=7",
         "load": {
           "since": "cell:dns_c_predecessor/round=7",
-          "wall_s": 20.701,
+          "wall_s": 20.843,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1222,7 +1222,7 @@
         "id": "dns_c_predecessor/round=8",
         "load": {
           "since": "cell:dns_c_predecessor/round=8",
-          "wall_s": 21.011,
+          "wall_s": 21.094,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1232,17 +1232,17 @@
         "id": "dns_c_predecessor/round=9",
         "load": {
           "since": "cell:dns_c_predecessor/round=9",
-          "wall_s": 20.996,
-          "busy_cpus_since_prev": 1.02,
+          "wall_s": 21.103,
+          "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.02
+          "foreign_busy_cpus": 0.01
         }
       },
       {
         "id": "dns_c_predecessor/round=10",
         "load": {
           "since": "cell:dns_c_predecessor/round=10",
-          "wall_s": 21.062,
+          "wall_s": 21.121,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1252,17 +1252,17 @@
         "id": "dns_c_predecessor/round=11",
         "load": {
           "since": "cell:dns_c_predecessor/round=11",
-          "wall_s": 21.026,
-          "busy_cpus_since_prev": 1.02,
+          "wall_s": 20.846,
+          "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.02
+          "foreign_busy_cpus": 0.01
         }
       },
       {
         "id": "dns_c_closest_encloser/round=0",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=0",
-          "wall_s": 13.897,
+          "wall_s": 13.924,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1272,7 +1272,7 @@
         "id": "dns_c_closest_encloser/round=1",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=1",
-          "wall_s": 13.839,
+          "wall_s": 13.883,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1282,27 +1282,27 @@
         "id": "dns_c_closest_encloser/round=2",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=2",
-          "wall_s": 13.773,
-          "busy_cpus_since_prev": 1.01,
-          "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.01
-        }
-      },
-      {
-        "id": "dns_c_closest_encloser/round=3",
-        "load": {
-          "since": "cell:dns_c_closest_encloser/round=3",
-          "wall_s": 13.933,
+          "wall_s": 13.856,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
         }
       },
       {
+        "id": "dns_c_closest_encloser/round=3",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=3",
+          "wall_s": 13.975,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
+        }
+      },
+      {
         "id": "dns_c_closest_encloser/round=4",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=4",
-          "wall_s": 13.893,
+          "wall_s": 13.963,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1312,7 +1312,7 @@
         "id": "dns_c_closest_encloser/round=5",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=5",
-          "wall_s": 13.825,
+          "wall_s": 13.883,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1322,47 +1322,47 @@
         "id": "dns_c_closest_encloser/round=6",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=6",
-          "wall_s": 13.786,
-          "busy_cpus_since_prev": 1.02,
-          "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.02
-        }
-      },
-      {
-        "id": "dns_c_closest_encloser/round=7",
-        "load": {
-          "since": "cell:dns_c_closest_encloser/round=7",
-          "wall_s": 13.921,
+          "wall_s": 13.828,
           "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.01
         }
       },
       {
-        "id": "dns_c_closest_encloser/round=8",
+        "id": "dns_c_closest_encloser/round=7",
         "load": {
-          "since": "cell:dns_c_closest_encloser/round=8",
-          "wall_s": 13.903,
+          "since": "cell:dns_c_closest_encloser/round=7",
+          "wall_s": 13.958,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dns_c_closest_encloser/round=8",
+        "load": {
+          "since": "cell:dns_c_closest_encloser/round=8",
+          "wall_s": 13.926,
+          "busy_cpus_since_prev": 1.01,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.01
         }
       },
       {
         "id": "dns_c_closest_encloser/round=9",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=9",
-          "wall_s": 13.818,
-          "busy_cpus_since_prev": 1.02,
+          "wall_s": 13.852,
+          "busy_cpus_since_prev": 1.01,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.02
+          "foreign_busy_cpus": 0.01
         }
       },
       {
         "id": "dns_c_closest_encloser/round=10",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=10",
-          "wall_s": 13.795,
+          "wall_s": 13.833,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1372,7 +1372,7 @@
         "id": "dns_c_closest_encloser/round=11",
         "load": {
           "since": "cell:dns_c_closest_encloser/round=11",
-          "wall_s": 13.933,
+          "wall_s": 13.957,
           "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
           "foreign_busy_cpus": 0.02
@@ -1382,10 +1382,10 @@
         "id": "dns_c_memory/round=0",
         "load": {
           "since": "cell:dns_c_memory/round=0",
-          "wall_s": 9.925,
-          "busy_cpus_since_prev": 1.01,
+          "wall_s": 9.946,
+          "busy_cpus_since_prev": 1.02,
           "own_busy_cpus": 1.0,
-          "foreign_busy_cpus": 0.01
+          "foreign_busy_cpus": 0.02
         }
       }
     ],
@@ -1393,9 +1393,9 @@
   },
   "load": {
     "since": "cell:dns_c_memory/round=0",
-    "wall_s": 9.925,
-    "busy_cpus_since_prev": 1.01,
+    "wall_s": 9.946,
+    "busy_cpus_since_prev": 1.02,
     "own_busy_cpus": 1.0,
-    "foreign_busy_cpus": 0.01
+    "foreign_busy_cpus": 0.02
   }
 }
