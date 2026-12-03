@@ -378,7 +378,9 @@ pub(crate) unsafe fn next<const MAP: bool>(
     }
 }
 
-/// [`next`] returning the found entry's value slot (map flavor).
+/// [`next`] returning the found entry's value slot (map flavor), from the
+/// top edge (`level` 8). The walk descends on the target's own path
+/// ([`next_slot_impl`]), as [`prev_slot`]'s does.
 ///
 /// # Safety
 ///
@@ -389,9 +391,397 @@ pub(crate) unsafe fn next_slot(
     edge: *const Edge,
     suffix: u64,
     level: u8,
-) -> Option<(u64, *mut u64)> {
+) -> Option<(u64, NonNull<u64>)> {
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    // SAFETY: forwarded contract; `available()` gates the popcnt clone.
+    unsafe {
+        if crate::bits::popcnt_rt::available() {
+            next_slot_popcnt(edge, suffix, level)
+        } else {
+            next_slot_swar(edge, suffix, level)
+        }
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
     // SAFETY: forwarded contract.
-    unsafe { next_hit::<true, Slot>(edge, suffix, level) }
+    unsafe {
+        next_slot_impl(edge, suffix, level)
+    }
+}
+
+/// [`next_slot`] for a caller that wants no frame of its own (as
+/// [`prev_slot_entry`]).
+///
+/// # Safety
+///
+/// As [`next_slot`].
+#[inline(always)]
+pub(crate) unsafe fn next_slot_entry(
+    edge: *const Edge,
+    suffix: u64,
+    level: u8,
+) -> Option<(u64, NonNull<u64>)> {
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    if crate::bits::popcnt_rt::detected() {
+        // SAFETY: forwarded contract; the check found `popcnt`.
+        return unsafe { next_slot_popcnt(edge, suffix, level) };
+    }
+    // SAFETY: forwarded contract.
+    unsafe { next_slot_checked(edge, suffix, level) }
+}
+
+/// [`next_slot`] out of line, for [`next_slot_entry`] (as
+/// [`prev_slot_checked`]).
+///
+/// # Safety
+///
+/// As [`next_slot`].
+#[inline(never)]
+unsafe fn next_slot_checked(
+    edge: *const Edge,
+    suffix: u64,
+    level: u8,
+) -> Option<(u64, NonNull<u64>)> {
+    // SAFETY: forwarded contract.
+    unsafe { next_slot(edge, suffix, level) }
+}
+
+/// The portable half of [`next_slot`]'s dispatch pair.
+///
+/// # Safety
+///
+/// As [`next_slot`].
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[inline(never)]
+unsafe fn next_slot_swar(edge: *const Edge, suffix: u64, level: u8) -> Option<(u64, NonNull<u64>)> {
+    // SAFETY: forwarded contract.
+    unsafe { next_slot_impl(edge, suffix, level) }
+}
+
+/// [`next_slot`] compiled with `popcnt`.
+///
+/// # Safety
+///
+/// As [`next_slot`]; the CPU must support `popcnt`.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[target_feature(enable = "popcnt")]
+unsafe fn next_slot_popcnt(
+    edge: *const Edge,
+    suffix: u64,
+    level: u8,
+) -> Option<(u64, NonNull<u64>)> {
+    // SAFETY: forwarded contract; the `inline(always)` body adopts the
+    // feature.
+    unsafe { next_slot_impl(edge, suffix, level) }
+}
+
+/// The body behind [`next_slot`]'s dispatch, the mirror of
+/// [`prev_slot_impl`]: descend on the target's own digits and search only
+/// the node the path ends in for the smallest key at or above the target.
+/// Where the path breaks off, the search resumes there
+/// ([`next_slot_resume`]) rather than at the root.
+///
+/// # Safety
+///
+/// As [`next_slot`]; `level` is 8.
+#[inline(always)]
+unsafe fn next_slot_impl(top: *const Edge, key: u64, level: u8) -> Option<(u64, NonNull<u64>)> {
+    debug_assert_eq!(level, 8);
+    let (mut edge, mut level) = (top, level);
+    // The branch the walk last passed ([`pack_branch`]).
+    let mut pp = pack_branch(top, level);
+    loop {
+        // SAFETY: live edge per contract.
+        let tag = unsafe { (*edge).tag_byte() };
+        match tag {
+            0x01 => {
+                // SAFETY: live BranchL3 per contract; the child edge
+                // pointer derives from the raw node pointer.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchL3>();
+                    let bl = (*b).hdr.level;
+                    if bl < level && !crate::get::decode_matches(&*edge, key, bl, level) {
+                        return next_slot_resume(top, key, pp, false);
+                    }
+                    let Some(slot) = (*b).hdr.find(digit(key, bl)) else {
+                        return next_slot_resume(top, key, pack_branch(edge, level), true);
+                    };
+                    pp = pack_branch(edge, level);
+                    edge = (&raw const (*b).edges).cast::<Edge>().add(slot);
+                    level = bl - 1;
+                }
+            }
+            0x02 => {
+                // SAFETY: live BranchL7 per contract; as above.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchL7>();
+                    let bl = (*b).hdr.level;
+                    if bl < level && !crate::get::decode_matches(&*edge, key, bl, level) {
+                        return next_slot_resume(top, key, pp, false);
+                    }
+                    let Some(slot) = (*b).hdr.find(digit(key, bl)) else {
+                        return next_slot_resume(top, key, pack_branch(edge, level), true);
+                    };
+                    pp = pack_branch(edge, level);
+                    edge = (&raw const (*b).edges).cast::<Edge>().add(slot);
+                    level = bl - 1;
+                }
+            }
+            0x03 => {
+                // SAFETY: live BranchB per contract; child from the stored
+                // subarray pointer.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchB>();
+                    let bl = (*b).level;
+                    if bl < level && !crate::get::decode_matches(&*edge, key, bl, level) {
+                        return next_slot_resume(top, key, pp, false);
+                    }
+                    let Some((sub, rank)) = (*b)
+                        .bitmap
+                        .test_and_subexpanse_rank_with_sub(digit(key, bl))
+                    else {
+                        return next_slot_resume(top, key, pack_branch(edge, level), true);
+                    };
+                    pp = pack_branch(edge, level);
+                    edge = (*(*b).subarrays.as_ptr().add(sub)).add(rank).cast_const();
+                    level = bl - 1;
+                }
+            }
+            0x04 => {
+                // SAFETY: live BranchU per contract; 256 child edges.
+                unsafe {
+                    let b = (*edge).node_ptr().cast::<BranchU>();
+                    let child = (&raw const (*b).edges)
+                        .cast::<Edge>()
+                        .add(digit(key, level) as usize);
+                    if (*child).is_null() {
+                        return next_slot_resume(top, key, pack_branch(edge, level), true);
+                    }
+                    pp = pack_branch(edge, level);
+                    edge = child;
+                    level -= 1;
+                }
+            }
+            0x0C => {
+                // SAFETY: live LeafBitmapL per contract; the slot derives
+                // from the stored value-subarray pointer.
+                unsafe {
+                    if level > 1 && !crate::get::decode_matches(&*edge, key, 1, level) {
+                        return next_slot_resume(top, key, pp, false);
+                    }
+                    let node = (*edge).node_ptr().cast::<LeafBitmapL>();
+                    let Some(d) = (*node).bitmap.next_set(key as u8) else {
+                        return next_slot_resume(top, key, pp, edge != top);
+                    };
+                    let rank = (*node).bitmap.subexpanse_rank(d) as usize;
+                    let v = (*(*node).values.as_ptr().add((d >> 5) as usize)).add(rank);
+                    // The slot derives from a live value subarray, never null.
+                    return Some(((key & !0xFF) | u64::from(d), NonNull::new_unchecked(v)));
+                }
+            }
+            0x05..=0x0B => {
+                // SAFETY: live map leaf on the path per contract.
+                return unsafe { next_slot_leaf(top, key, edge, level, pp) };
+            }
+            _ => {
+                // SAFETY: live edge per contract.
+                let Some(EdgeTag::Immed(im)) = (unsafe { (*edge).tag() }) else {
+                    // SAFETY: as above.
+                    return unsafe { next_slot_resume(top, key, pp, false) };
+                };
+                // SAFETY: live map immediate per contract.
+                let Some((k, v)) = (unsafe { map_immed_next_slot(edge, im, key_low(key, level)) })
+                else {
+                    // SAFETY: `pe` is the immediate's branch unless it is the top.
+                    return unsafe { next_slot_resume(top, key, pp, edge != top) };
+                };
+                let high = if level >= 8 {
+                    0
+                } else {
+                    key & !(pow256(level) - 1)
+                };
+                // SAFETY: an immediate's slot is its edge or its live value
+                // array, never null.
+                return Some((high | k, unsafe { NonNull::new_unchecked(v) }));
+            }
+        }
+    }
+}
+
+/// The smallest key `>= low` of a map immediate, with its slot (the mirror
+/// of [`map_immed_prev_slot`]).
+///
+/// # Safety
+///
+/// `ep` points at a live map immediate edge of tag `im`.
+#[inline(always)]
+unsafe fn map_immed_next_slot(
+    ep: *const Edge,
+    im: crate::types::ImmedType,
+    low: u64,
+) -> Option<(u64, *mut u64)> {
+    // SAFETY: live edge per contract.
+    let aux = u64::from_le(unsafe { (*ep).aux_word() });
+    let bits = 8 * u32::from(im.key_bytes());
+    let mask = (1u64 << bits) - 1;
+    for slot in 0..im.key_count() as usize {
+        let k = (aux >> (bits * slot as u32)) & mask;
+        if k >= low {
+            // SAFETY: live map immediate per contract; slot < key_count.
+            return Some((k, unsafe { Slot::immed(ep, im, slot) }));
+        }
+    }
+    None
+}
+
+/// [`next_slot_impl`]'s step into a sorted leaf on the target's path, out
+/// of line (as [`prev_slot_leaf`]).
+///
+/// # Safety
+///
+/// As [`prev_slot_leaf`].
+#[inline(never)]
+unsafe fn next_slot_leaf(
+    top: *const Edge,
+    key: u64,
+    edge: *const Edge,
+    level: u8,
+    pp: *const Edge,
+) -> Option<(u64, NonNull<u64>)> {
+    // SAFETY: live map leaf per contract: values, then packed keys.
+    unsafe {
+        let kb = (*edge).tag_byte() - 0x04;
+        if level > kb && !crate::get::decode_matches(&*edge, key, kb, level) {
+            return next_slot_resume(top, key, pp, false);
+        }
+        let pop = (*edge).pop0(kb) as usize + 1;
+        let base = (*edge).node_ptr();
+        let keys = base.add(leaf::map_keys_offset(pop));
+        let low = key_low(key, kb);
+        let slot = match kb {
+            1 => leaf::lower_bound_fixed::<1>(keys, pop, low),
+            2 => leaf::lower_bound_fixed::<2>(keys, pop, low),
+            3 => leaf::lower_bound_fixed::<3>(keys, pop, low),
+            4 => leaf::lower_bound_fixed::<4>(keys, pop, low),
+            5 => leaf::lower_bound_fixed::<5>(keys, pop, low),
+            6 => leaf::lower_bound_fixed::<6>(keys, pop, low),
+            7 => leaf::lower_bound_fixed::<7>(keys, pop, low),
+            _ => unreachable!(),
+        };
+        if slot == pop {
+            return next_slot_resume(top, key, pp, edge != top);
+        }
+        let k = crate::mutate::read_packed(keys, slot, kb as usize);
+        // The slot derives from the live leaf, never null.
+        Some((
+            (key & !(pow256(kb) - 1)) | k,
+            NonNull::new_unchecked(base.cast::<u64>().add(slot)),
+        ))
+    }
+}
+
+/// [`next_slot`] after its path broke off at the edge `pe` (entry level
+/// `pl`, both packed in `pp` by [`pack_branch`]): with `above`, `pe` is a
+/// branch whose child for the target's digit is absent or holds nothing at
+/// or above the target, so the answer is the smallest key under a larger
+/// digit there; otherwise [`next_hit`] searches `pe`'s subtree. When that
+/// finds nothing, the walk from the top answers.
+///
+/// # Safety
+///
+/// As [`prev_slot_resume`].
+#[cold]
+#[inline(never)]
+unsafe fn next_slot_resume(
+    top: *const Edge,
+    key: u64,
+    pp: *const Edge,
+    above: bool,
+) -> Option<(u64, NonNull<u64>)> {
+    let pe = pp.map_addr(|a| a & !7);
+    let pl = (pp.addr() & 7) as u8 + 1;
+    // SAFETY: forwarded contract.
+    let hit = unsafe {
+        if above {
+            next_slot_above(pe, pl, key).or_else(|| next_hit::<true, Slot>(top, key, 8))
+        } else {
+            let high = if pl >= 8 { 0 } else { key & !(pow256(pl) - 1) };
+            match next_hit::<true, Slot>(pe, key_low(key, pl), pl) {
+                Some((k, v)) => Some((high | k, v)),
+                None if pe != top => next_hit::<true, Slot>(top, key, 8),
+                None => None,
+            }
+        }
+    };
+    hit.and_then(|(k, p)| Some((k, NonNull::new(p)?)))
+}
+
+/// The smallest key above `key`'s own digit at the branch `ep` (entry level
+/// `level`) on `key`'s path, with its slot: the smallest key of the child
+/// under the next larger digit (the mirror of [`prev_slot_below`]).
+///
+/// # Safety
+///
+/// As [`prev_slot_below`].
+#[inline(never)]
+unsafe fn next_slot_above(ep: *const Edge, level: u8, key: u64) -> Option<(u64, *mut u64)> {
+    // SAFETY: live branch per contract.
+    let edge = unsafe { &*ep };
+    let (bl, bd, child) = match edge.tag().expect("valid edge tag") {
+        EdgeTag::Structural(t @ (EdgeType::BranchL3 | EdgeType::BranchL7)) => {
+            // SAFETY: live branch per contract.
+            let bl = unsafe { crate::mutate::branch_form_level(edge, t, level) };
+            let d = digit(key, bl);
+            // SAFETY: live branch per contract.
+            let (num, digits, edges_ptr) =
+                unsafe { linear_branch_parts(edge, matches!(t, EdgeType::BranchL3)) };
+            let slot = digits[..num].partition_point(|&x| x <= d);
+            if slot == num {
+                return None;
+            }
+            // SAFETY: slot < num live child edges.
+            (bl, digits[slot], unsafe { edges_ptr.add(slot) })
+        }
+        EdgeTag::Structural(EdgeType::BranchB) => {
+            // SAFETY: live branch per contract.
+            let bl = unsafe { crate::mutate::branch_form_level(edge, EdgeType::BranchB, level) };
+            // SAFETY: live BranchB per contract.
+            let b = unsafe { &*edge.node_ptr().cast::<BranchB>() };
+            let bd = b.bitmap.next_set(digit(key, bl).checked_add(1)?)?;
+            let rank = b.bitmap.subexpanse_rank(bd) as usize;
+            // SAFETY: bit set → subarray holds rank + 1 edges.
+            let child = unsafe { b.subarrays[(bd >> 5) as usize].add(rank).cast_const() };
+            (bl, bd, child)
+        }
+        EdgeTag::Structural(EdgeType::BranchU) => {
+            // SAFETY: a BranchU holds 256 live child edges; the array's
+            // address comes from the stored node pointer.
+            let edges =
+                unsafe { (&raw const (*edge.node_ptr().cast::<BranchU>()).edges).cast::<Edge>() };
+            let mut bd = digit(key, level);
+            loop {
+                bd = bd.checked_add(1)?;
+                // SAFETY: as above.
+                let child = unsafe { edges.add(bd as usize) };
+                // SAFETY: as above.
+                if !unsafe { (*child).is_null() } {
+                    break (level, bd, child);
+                }
+            }
+        }
+        _ => unreachable!("a path miss names a branch"),
+    };
+    // The child's digit is above the target's, so its smallest key answers.
+    // SAFETY: live child edge per contract.
+    let (r, v) = unsafe {
+        if let Some(EdgeTag::Immed(im)) = (*child).tag() {
+            let k = ImmedKeys::of::<true>(&*child, im).get(0);
+            (k, Slot::immed(child, im, 0))
+        } else {
+            next_hit::<true, Slot>(child, 0, bl - 1)?
+        }
+    };
+    let high = if bl >= 8 { 0 } else { key & !(pow256(bl) - 1) };
+    Some((high | compose(bd, r, bl), v))
 }
 
 /// The walk behind [`next`] and [`next_slot`].
@@ -963,15 +1353,24 @@ unsafe fn prev_slot_leaf(
         let base = (*edge).node_ptr();
         let keys = base.add(leaf::map_keys_offset(pop));
         let low = key_low(key, kb);
-        let bound = match kb {
-            1 => leaf::lower_bound_fixed::<1>(keys, pop, low + 1),
-            2 => leaf::lower_bound_fixed::<2>(keys, pop, low + 1),
-            3 => leaf::lower_bound_fixed::<3>(keys, pop, low + 1),
-            4 => leaf::lower_bound_fixed::<4>(keys, pop, low + 1),
-            5 => leaf::lower_bound_fixed::<5>(keys, pop, low + 1),
-            6 => leaf::lower_bound_fixed::<6>(keys, pop, low + 1),
-            7 => leaf::lower_bound_fixed::<7>(keys, pop, low + 1),
-            _ => unreachable!(),
+        // The bound is the first key above `low`. At the largest remainder
+        // `kb` bytes hold there is none, and `low + 1` does not fit the
+        // width: the kernels narrow the needle, so it would search for 0 and
+        // send the walk to a smaller digit past every key of this leaf
+        // (`prev_hit` makes the same test).
+        let bound = if low == key_low(u64::MAX, kb) {
+            pop
+        } else {
+            match kb {
+                1 => leaf::lower_bound_fixed::<1>(keys, pop, low + 1),
+                2 => leaf::lower_bound_fixed::<2>(keys, pop, low + 1),
+                3 => leaf::lower_bound_fixed::<3>(keys, pop, low + 1),
+                4 => leaf::lower_bound_fixed::<4>(keys, pop, low + 1),
+                5 => leaf::lower_bound_fixed::<5>(keys, pop, low + 1),
+                6 => leaf::lower_bound_fixed::<6>(keys, pop, low + 1),
+                7 => leaf::lower_bound_fixed::<7>(keys, pop, low + 1),
+                _ => unreachable!(),
+            }
         };
         let Some(slot) = bound.checked_sub(1) else {
             return prev_slot_resume(top, key, pp, edge != top);

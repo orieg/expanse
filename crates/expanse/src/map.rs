@@ -3882,8 +3882,7 @@ impl MapCore {
                 (at < *pop).then(|| self.leaf_entry_slot(at))
             }
             // SAFETY: trie maintained/owned by this map's engine.
-            Root::Tree { top, .. } => unsafe { crate::nav::next_slot(Self::top_ptr(top), key, 8) }
-                .and_then(|(k, p)| Some((k, NonNull::new(p)?))),
+            Root::Tree { top, .. } => unsafe { crate::nav::next_slot(Self::top_ptr(top), key, 8) },
         }
     }
 
@@ -5305,6 +5304,11 @@ impl ExpanseMap {
     #[doc(hidden)]
     #[must_use]
     pub fn next_at_or_after_slot(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
+        // A tree first: it falls through to the walk.
+        if let Root::Tree { top, .. } = &self.core.root {
+            // SAFETY: top is the live root edge of this map's tree.
+            return unsafe { crate::nav::next_slot_entry(&raw const *top, key, 8) };
+        }
         self.core.next_at_or_after_slot(key)
     }
 
@@ -5315,7 +5319,13 @@ impl ExpanseMap {
     #[doc(hidden)]
     #[must_use]
     pub fn next_after_slot(&self, key: Key) -> Option<(u64, NonNull<u64>)> {
-        self.core.next_at_or_after_slot(key.checked_add(1)?)
+        let key = key.checked_add(1)?;
+        // A tree first: it falls through to the walk.
+        if let Root::Tree { top, .. } = &self.core.root {
+            // SAFETY: top is the live root edge of this map's tree.
+            return unsafe { crate::nav::next_slot_entry(&raw const *top, key, 8) };
+        }
+        self.core.next_at_or_after_slot(key)
     }
 
     /// [`prev_at_or_before`](Self::prev_at_or_before) returning the value
