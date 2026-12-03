@@ -2,7 +2,7 @@
   "provenance": {
     "suite": "hot_comparison",
     "issue": 693,
-    "commit": "c1b604ad",
+    "commit": "5e62cfbb",
     "hot_commit": "96bf6fb",
     "cpu": "x86_64",
     "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -50,14 +50,14 @@
       {
         "label": "start",
         "since": null,
-        "load1": 0.9,
-        "load5": 0.27,
-        "load15": 0.09,
-        "at": "2026-11-08T11:21:01Z",
-        "stat_busy_jiffies": 51906810,
-        "stat_total_jiffies": 4845354383,
-        "child_cpu_s": 43.224,
-        "monotonic_s": 2019687.505,
+        "load1": 0.8,
+        "load5": 0.31,
+        "load15": 0.68,
+        "at": "2026-12-03T08:21:08Z",
+        "stat_busy_jiffies": 5746344,
+        "stat_total_jiffies": 262072576,
+        "child_cpu_s": 44.77,
+        "monotonic_s": 109242.577,
         "busy_cpus_since_prev": null,
         "own_busy_cpus_since_prev": null,
         "foreign_busy_cpus_since_prev": null
@@ -65,29 +65,29 @@
       {
         "label": "after-validate",
         "since": "start",
-        "load1": 0.9,
-        "load5": 0.27,
-        "load15": 0.09,
-        "at": "2026-11-08T11:21:02Z",
-        "stat_busy_jiffies": 51906887,
-        "stat_total_jiffies": 4845356242,
-        "child_cpu_s": 43.999,
-        "monotonic_s": 2019688.281,
-        "busy_cpus_since_prev": 0.99,
+        "load1": 0.8,
+        "load5": 0.31,
+        "load15": 0.68,
+        "at": "2026-12-03T08:21:09Z",
+        "stat_busy_jiffies": 5746418,
+        "stat_total_jiffies": 262074281,
+        "child_cpu_s": 45.481,
+        "monotonic_s": 109243.288,
+        "busy_cpus_since_prev": 1.04,
         "own_busy_cpus_since_prev": 1.0,
-        "foreign_busy_cpus_since_prev": -0.01
+        "foreign_busy_cpus_since_prev": 0.04
       },
       {
         "label": "after-sensitivity",
         "since": "after-validate",
-        "load1": 1.03,
-        "load5": 0.4,
-        "load15": 0.15,
-        "at": "2026-11-08T11:21:51Z",
-        "stat_busy_jiffies": 51911918,
-        "stat_total_jiffies": 4845475159,
-        "child_cpu_s": 93.429,
-        "monotonic_s": 2019737.839,
+        "load1": 0.9,
+        "load5": 0.41,
+        "load15": 0.7,
+        "at": "2026-12-03T08:21:57Z",
+        "stat_busy_jiffies": 5751368,
+        "stat_total_jiffies": 262190635,
+        "child_cpu_s": 93.848,
+        "monotonic_s": 109291.784,
         "busy_cpus_since_prev": 1.02,
         "own_busy_cpus_since_prev": 1.0,
         "foreign_busy_cpus_since_prev": 0.02
@@ -184,118 +184,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 131.7886,
+      "expanse_ns_per_op_median": 130.0265,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 158.8877,
-          "expanse_ns_per_op": 133.9712
+          "hot_ns_per_op": 158.1859,
+          "expanse_ns_per_op": 130.0468
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 161.1314,
-          "expanse_ns_per_op": 131.7886
+          "hot_ns_per_op": 160.6979,
+          "expanse_ns_per_op": 128.8617
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.5231,
-          "expanse_ns_per_op": 132.1818
+          "hot_ns_per_op": 161.6994,
+          "expanse_ns_per_op": 130.2189
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 160.786,
-          "expanse_ns_per_op": 130.7051
+          "hot_ns_per_op": 162.1445,
+          "expanse_ns_per_op": 128.8775
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.4951,
-          "expanse_ns_per_op": 131.8971
+          "hot_ns_per_op": 159.4378,
+          "expanse_ns_per_op": 130.0265
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 160.4993,
-          "expanse_ns_per_op": 130.9994
+          "hot_ns_per_op": 163.1254,
+          "expanse_ns_per_op": 129.2582
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.5762,
-          "expanse_ns_per_op": 131.6951
+          "hot_ns_per_op": 159.8507,
+          "expanse_ns_per_op": 129.898
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 163.0058,
-          "expanse_ns_per_op": 130.876
+          "hot_ns_per_op": 160.5484,
+          "expanse_ns_per_op": 128.8389
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.7636,
-          "expanse_ns_per_op": 132.0493
+          "hot_ns_per_op": 158.8378,
+          "expanse_ns_per_op": 130.162
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 160.9484,
-          "expanse_ns_per_op": 130.754
+          "hot_ns_per_op": 160.626,
+          "expanse_ns_per_op": 131.4162
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.8683,
-          "expanse_ns_per_op": 131.709
+          "hot_ns_per_op": 159.0385,
+          "expanse_ns_per_op": 131.4766
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 160.553,
-          "expanse_ns_per_op": 131.9134
+          "hot_ns_per_op": 162.0811,
+          "expanse_ns_per_op": 129.1128
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.7791,
-          "expanse_ns_per_op": 131.8967
+          "hot_ns_per_op": 161.3907,
+          "expanse_ns_per_op": 132.919
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 160.6433,
-          "expanse_ns_per_op": 130.7195
+          "hot_ns_per_op": 161.7303,
+          "expanse_ns_per_op": 129.1466
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.551,
-          "expanse_ns_per_op": 132.8867
+          "hot_ns_per_op": 158.8839,
+          "expanse_ns_per_op": 130.2466
         }
       ],
-      "hot_ns_per_op_median": 159.8683,
-      "hot_over_expanse": 1.2166,
-      "ci_lower": 1.2115,
-      "ci_upper": 1.222,
+      "hot_ns_per_op_median": 160.626,
+      "hot_over_expanse": 1.2347,
+      "ci_lower": 1.2261,
+      "ci_upper": 1.2416,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -309,118 +309,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 101.2639,
+      "expanse_ns_per_op_median": 93.2334,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 145.6346,
-          "expanse_ns_per_op": 98.7799
+          "hot_ns_per_op": 147.5592,
+          "expanse_ns_per_op": 90.649
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 140.4625,
-          "expanse_ns_per_op": 102.6802
+          "hot_ns_per_op": 139.6901,
+          "expanse_ns_per_op": 94.7541
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 143.8348,
-          "expanse_ns_per_op": 98.8036
+          "hot_ns_per_op": 144.9283,
+          "expanse_ns_per_op": 90.1905
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 139.9255,
-          "expanse_ns_per_op": 101.9359
+          "hot_ns_per_op": 140.013,
+          "expanse_ns_per_op": 94.3604
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 143.5421,
-          "expanse_ns_per_op": 97.7222
+          "hot_ns_per_op": 144.9726,
+          "expanse_ns_per_op": 90.2903
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 139.8272,
-          "expanse_ns_per_op": 102.9804
+          "hot_ns_per_op": 139.1407,
+          "expanse_ns_per_op": 94.4161
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 144.0882,
-          "expanse_ns_per_op": 100.9668
+          "hot_ns_per_op": 143.4839,
+          "expanse_ns_per_op": 90.3858
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 144.3488,
-          "expanse_ns_per_op": 101.9431
+          "hot_ns_per_op": 139.1576,
+          "expanse_ns_per_op": 93.6528
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 143.2846,
-          "expanse_ns_per_op": 97.752
+          "hot_ns_per_op": 143.5159,
+          "expanse_ns_per_op": 94.3921
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 139.9518,
-          "expanse_ns_per_op": 102.4618
+          "hot_ns_per_op": 139.4019,
+          "expanse_ns_per_op": 93.2837
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 144.6463,
-          "expanse_ns_per_op": 98.2168
+          "hot_ns_per_op": 144.2622,
+          "expanse_ns_per_op": 91.4516
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 139.9201,
-          "expanse_ns_per_op": 101.5736
+          "hot_ns_per_op": 138.9155,
+          "expanse_ns_per_op": 93.2334
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 143.386,
-          "expanse_ns_per_op": 98.1348
+          "hot_ns_per_op": 142.6998,
+          "expanse_ns_per_op": 92.2881
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 140.7493,
-          "expanse_ns_per_op": 101.422
+          "hot_ns_per_op": 139.7264,
+          "expanse_ns_per_op": 93.3366
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 143.2786,
-          "expanse_ns_per_op": 101.2639
+          "hot_ns_per_op": 142.744,
+          "expanse_ns_per_op": 90.5469
         }
       ],
-      "hot_ns_per_op_median": 143.2846,
-      "hot_over_expanse": 1.4183,
-      "ci_lower": 1.4021,
-      "ci_upper": 1.4352,
+      "hot_ns_per_op_median": 142.6998,
+      "hot_over_expanse": 1.5356,
+      "ci_lower": 1.5165,
+      "ci_upper": 1.5567,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -434,118 +434,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 131.4506,
+      "expanse_ns_per_op_median": 130.7044,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 162.4803,
-          "expanse_ns_per_op": 131.4506
+          "hot_ns_per_op": 162.8836,
+          "expanse_ns_per_op": 130.8151
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 164.1622,
-          "expanse_ns_per_op": 131.4805
+          "hot_ns_per_op": 161.7551,
+          "expanse_ns_per_op": 129.7096
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 161.2898,
-          "expanse_ns_per_op": 131.574
+          "hot_ns_per_op": 160.7071,
+          "expanse_ns_per_op": 130.7462
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 162.3838,
-          "expanse_ns_per_op": 130.8666
+          "hot_ns_per_op": 164.2827,
+          "expanse_ns_per_op": 129.5428
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 160.9139,
-          "expanse_ns_per_op": 131.9604
+          "hot_ns_per_op": 160.5634,
+          "expanse_ns_per_op": 130.7777
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 162.525,
-          "expanse_ns_per_op": 130.6485
+          "hot_ns_per_op": 161.9867,
+          "expanse_ns_per_op": 131.0659
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 160.9771,
-          "expanse_ns_per_op": 131.6592
+          "hot_ns_per_op": 160.3113,
+          "expanse_ns_per_op": 130.8091
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 162.391,
-          "expanse_ns_per_op": 130.6555
+          "hot_ns_per_op": 163.1757,
+          "expanse_ns_per_op": 131.4378
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 163.3247,
-          "expanse_ns_per_op": 132.3104
+          "hot_ns_per_op": 160.52,
+          "expanse_ns_per_op": 130.7044
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 162.378,
-          "expanse_ns_per_op": 130.7165
+          "hot_ns_per_op": 161.6377,
+          "expanse_ns_per_op": 129.481
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 162.0121,
-          "expanse_ns_per_op": 131.7087
+          "hot_ns_per_op": 160.3323,
+          "expanse_ns_per_op": 133.0752
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 162.4399,
-          "expanse_ns_per_op": 130.8579
+          "hot_ns_per_op": 162.579,
+          "expanse_ns_per_op": 129.4092
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 161.1213,
-          "expanse_ns_per_op": 131.4059
+          "hot_ns_per_op": 162.4353,
+          "expanse_ns_per_op": 130.4499
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 162.6958,
-          "expanse_ns_per_op": 130.6339
+          "hot_ns_per_op": 161.8233,
+          "expanse_ns_per_op": 129.6992
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 160.867,
-          "expanse_ns_per_op": 131.9321
+          "hot_ns_per_op": 163.2961,
+          "expanse_ns_per_op": 130.5018
         }
       ],
-      "hot_ns_per_op_median": 162.3838,
-      "hot_over_expanse": 1.2346,
-      "ci_lower": 1.2306,
-      "ci_upper": 1.2389,
+      "hot_ns_per_op_median": 161.8233,
+      "hot_over_expanse": 1.24,
+      "ci_lower": 1.2335,
+      "ci_upper": 1.246,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -559,118 +559,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 190.6732,
+      "expanse_ns_per_op_median": 180.7054,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 246.3187,
-          "expanse_ns_per_op": 189.6806
+          "hot_ns_per_op": 242.8836,
+          "expanse_ns_per_op": 180.7054
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 253.9105,
-          "expanse_ns_per_op": 191.9905
+          "hot_ns_per_op": 252.7175,
+          "expanse_ns_per_op": 182.301
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 250.9352,
-          "expanse_ns_per_op": 189.8851
+          "hot_ns_per_op": 250.8835,
+          "expanse_ns_per_op": 179.9072
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 257.413,
-          "expanse_ns_per_op": 191.0971
+          "hot_ns_per_op": 253.241,
+          "expanse_ns_per_op": 185.3684
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 251.7259,
-          "expanse_ns_per_op": 189.6377
+          "hot_ns_per_op": 249.2743,
+          "expanse_ns_per_op": 179.4801
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 254.7792,
-          "expanse_ns_per_op": 191.5424
+          "hot_ns_per_op": 255.8774,
+          "expanse_ns_per_op": 182.6459
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 252.3001,
-          "expanse_ns_per_op": 189.473
+          "hot_ns_per_op": 250.7821,
+          "expanse_ns_per_op": 180.1005
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 253.4344,
-          "expanse_ns_per_op": 191.977
+          "hot_ns_per_op": 255.6768,
+          "expanse_ns_per_op": 181.0048
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 254.5575,
-          "expanse_ns_per_op": 189.4717
+          "hot_ns_per_op": 249.7422,
+          "expanse_ns_per_op": 179.2795
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 253.9548,
-          "expanse_ns_per_op": 190.8817
+          "hot_ns_per_op": 254.4028,
+          "expanse_ns_per_op": 181.7148
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 251.6173,
-          "expanse_ns_per_op": 189.1606
+          "hot_ns_per_op": 255.7085,
+          "expanse_ns_per_op": 179.9341
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 255.1105,
-          "expanse_ns_per_op": 190.6732
+          "hot_ns_per_op": 252.6105,
+          "expanse_ns_per_op": 183.466
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 252.3708,
-          "expanse_ns_per_op": 191.8467
+          "hot_ns_per_op": 253.0724,
+          "expanse_ns_per_op": 180.1373
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 254.0142,
-          "expanse_ns_per_op": 191.1948
+          "hot_ns_per_op": 253.2008,
+          "expanse_ns_per_op": 180.5404
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 252.329,
-          "expanse_ns_per_op": 189.6404
+          "hot_ns_per_op": 251.2341,
+          "expanse_ns_per_op": 180.9458
         }
       ],
-      "hot_ns_per_op_median": 253.4344,
-      "hot_over_expanse": 1.3277,
-      "ci_lower": 1.3194,
-      "ci_upper": 1.3344,
+      "hot_ns_per_op_median": 252.7175,
+      "hot_over_expanse": 1.3914,
+      "ci_lower": 1.3781,
+      "ci_upper": 1.4007,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -684,118 +684,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 131.9143,
+      "expanse_ns_per_op_median": 129.9761,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.6568,
-          "expanse_ns_per_op": 132.2727
+          "hot_ns_per_op": 240.3724,
+          "expanse_ns_per_op": 130.0041
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 243.705,
-          "expanse_ns_per_op": 131.0982
+          "hot_ns_per_op": 242.4332,
+          "expanse_ns_per_op": 128.7407
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.7901,
-          "expanse_ns_per_op": 132.8969
+          "hot_ns_per_op": 243.6929,
+          "expanse_ns_per_op": 130.2197
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 243.6783,
-          "expanse_ns_per_op": 130.9346
+          "hot_ns_per_op": 244.45,
+          "expanse_ns_per_op": 128.8649
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.3955,
-          "expanse_ns_per_op": 132.0751
+          "hot_ns_per_op": 241.2637,
+          "expanse_ns_per_op": 130.115
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 245.7657,
-          "expanse_ns_per_op": 131.3735
+          "hot_ns_per_op": 242.4694,
+          "expanse_ns_per_op": 131.2111
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.9687,
-          "expanse_ns_per_op": 132.1193
+          "hot_ns_per_op": 241.1215,
+          "expanse_ns_per_op": 129.8559
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 244.7222,
-          "expanse_ns_per_op": 131.7527
+          "hot_ns_per_op": 245.5153,
+          "expanse_ns_per_op": 128.7293
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.3602,
-          "expanse_ns_per_op": 131.9143
+          "hot_ns_per_op": 241.5148,
+          "expanse_ns_per_op": 129.8513
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 243.4473,
-          "expanse_ns_per_op": 130.9584
+          "hot_ns_per_op": 242.7755,
+          "expanse_ns_per_op": 130.0708
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 243.2571,
-          "expanse_ns_per_op": 133.4567
+          "hot_ns_per_op": 244.6328,
+          "expanse_ns_per_op": 129.906
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 244.3372,
-          "expanse_ns_per_op": 130.9738
+          "hot_ns_per_op": 242.7879,
+          "expanse_ns_per_op": 129.0121
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.9073,
-          "expanse_ns_per_op": 132.5721
+          "hot_ns_per_op": 241.3209,
+          "expanse_ns_per_op": 130.2158
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 243.591,
-          "expanse_ns_per_op": 131.1718
+          "hot_ns_per_op": 243.5966,
+          "expanse_ns_per_op": 131.2334
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 242.8812,
-          "expanse_ns_per_op": 132.5637
+          "hot_ns_per_op": 242.7339,
+          "expanse_ns_per_op": 129.9761
         }
       ],
-      "hot_ns_per_op_median": 243.2571,
-      "hot_over_expanse": 1.8459,
-      "ci_lower": 1.8398,
-      "ci_upper": 1.8519,
+      "hot_ns_per_op_median": 242.7339,
+      "hot_over_expanse": 1.8689,
+      "ci_lower": 1.8611,
+      "ci_upper": 1.8762,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -809,118 +809,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 101.3891,
+      "expanse_ns_per_op_median": 91.9754,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 164.7691,
-          "expanse_ns_per_op": 107.9325
+          "hot_ns_per_op": 164.889,
+          "expanse_ns_per_op": 91.9754
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 158.7795,
-          "expanse_ns_per_op": 102.9295
+          "hot_ns_per_op": 157.843,
+          "expanse_ns_per_op": 94.6886
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 160.2785,
-          "expanse_ns_per_op": 99.7847
+          "hot_ns_per_op": 160.5322,
+          "expanse_ns_per_op": 90.5295
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 158.2299,
-          "expanse_ns_per_op": 102.7994
+          "hot_ns_per_op": 157.747,
+          "expanse_ns_per_op": 94.0858
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.857,
-          "expanse_ns_per_op": 99.04
+          "hot_ns_per_op": 162.1059,
+          "expanse_ns_per_op": 90.997
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 158.3205,
-          "expanse_ns_per_op": 102.1126
+          "hot_ns_per_op": 157.7208,
+          "expanse_ns_per_op": 93.8185
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.9796,
-          "expanse_ns_per_op": 99.1731
+          "hot_ns_per_op": 160.9679,
+          "expanse_ns_per_op": 90.2508
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 157.7302,
-          "expanse_ns_per_op": 102.2127
+          "hot_ns_per_op": 158.4007,
+          "expanse_ns_per_op": 93.4431
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 162.5107,
-          "expanse_ns_per_op": 99.6264
+          "hot_ns_per_op": 161.3481,
+          "expanse_ns_per_op": 90.9345
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 157.6648,
-          "expanse_ns_per_op": 102.114
+          "hot_ns_per_op": 157.2489,
+          "expanse_ns_per_op": 93.3315
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.8116,
-          "expanse_ns_per_op": 98.7027
+          "hot_ns_per_op": 159.5998,
+          "expanse_ns_per_op": 90.4508
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 157.2402,
-          "expanse_ns_per_op": 101.3891
+          "hot_ns_per_op": 158.0175,
+          "expanse_ns_per_op": 93.121
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 159.7917,
-          "expanse_ns_per_op": 98.1311
+          "hot_ns_per_op": 161.9554,
+          "expanse_ns_per_op": 90.3761
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "sorted",
-          "hot_ns_per_op": 156.8003,
-          "expanse_ns_per_op": 101.5708
+          "hot_ns_per_op": 158.6907,
+          "expanse_ns_per_op": 95.8717
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "sorted",
-          "hot_ns_per_op": 160.2236,
-          "expanse_ns_per_op": 97.8667
+          "hot_ns_per_op": 159.6434,
+          "expanse_ns_per_op": 90.5983
         }
       ],
-      "hot_ns_per_op_median": 159.7917,
-      "hot_over_expanse": 1.5785,
-      "ci_lower": 1.5539,
-      "ci_upper": 1.5978,
+      "hot_ns_per_op_median": 159.5998,
+      "hot_over_expanse": 1.7311,
+      "ci_lower": 1.7115,
+      "ci_upper": 1.7507,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -934,118 +934,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 133.7571,
+      "expanse_ns_per_op_median": 130.3612,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 245.3287,
-          "expanse_ns_per_op": 133.8535
+          "hot_ns_per_op": 246.8887,
+          "expanse_ns_per_op": 130.4057
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 247.7675,
-          "expanse_ns_per_op": 132.7104
+          "hot_ns_per_op": 249.844,
+          "expanse_ns_per_op": 129.4141
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 244.3786,
-          "expanse_ns_per_op": 134.8066
+          "hot_ns_per_op": 244.43,
+          "expanse_ns_per_op": 130.1384
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 245.9878,
-          "expanse_ns_per_op": 132.9899
+          "hot_ns_per_op": 246.2544,
+          "expanse_ns_per_op": 129.4127
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 244.1132,
-          "expanse_ns_per_op": 133.7571
+          "hot_ns_per_op": 247.0127,
+          "expanse_ns_per_op": 130.3465
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 246.0558,
-          "expanse_ns_per_op": 132.9398
+          "hot_ns_per_op": 247.5685,
+          "expanse_ns_per_op": 129.3324
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 247.6814,
-          "expanse_ns_per_op": 135.2756
+          "hot_ns_per_op": 245.0839,
+          "expanse_ns_per_op": 130.3712
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 245.8426,
-          "expanse_ns_per_op": 132.8308
+          "hot_ns_per_op": 246.5757,
+          "expanse_ns_per_op": 131.543
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 244.6881,
-          "expanse_ns_per_op": 134.0403
+          "hot_ns_per_op": 245.0367,
+          "expanse_ns_per_op": 130.3612
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 245.7794,
-          "expanse_ns_per_op": 132.8899
+          "hot_ns_per_op": 248.4511,
+          "expanse_ns_per_op": 129.3635
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 244.4284,
-          "expanse_ns_per_op": 134.0246
+          "hot_ns_per_op": 244.3061,
+          "expanse_ns_per_op": 130.5654
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 245.7851,
-          "expanse_ns_per_op": 132.9728
+          "hot_ns_per_op": 246.2947,
+          "expanse_ns_per_op": 130.7515
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 246.1039,
-          "expanse_ns_per_op": 134.1451
+          "hot_ns_per_op": 247.2177,
+          "expanse_ns_per_op": 130.4567
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 246.1647,
-          "expanse_ns_per_op": 133.0079
+          "hot_ns_per_op": 246.0387,
+          "expanse_ns_per_op": 129.2013
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 244.2553,
-          "expanse_ns_per_op": 133.7999
+          "hot_ns_per_op": 245.457,
+          "expanse_ns_per_op": 130.4646
         }
       ],
-      "hot_ns_per_op_median": 245.7851,
-      "hot_over_expanse": 1.8385,
-      "ci_lower": 1.8316,
-      "ci_upper": 1.8447,
+      "hot_ns_per_op_median": 246.2947,
+      "hot_over_expanse": 1.8936,
+      "ci_lower": 1.8863,
+      "ci_upper": 1.901,
       "ci_method": "bca",
       "verdict": "expanse"
     },
@@ -1059,118 +1059,118 @@
       "mean_key_len": 12.0,
       "hot_not_representable": 0,
       "rounds": 15,
-      "expanse_ns_per_op_median": 192.2519,
+      "expanse_ns_per_op_median": 182.5483,
       "rounds_raw": [
         {
           "round": 0,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 342.6338,
-          "expanse_ns_per_op": 193.4489
+          "hot_ns_per_op": 337.9541,
+          "expanse_ns_per_op": 182.5483
         },
         {
           "round": 1,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 352.9446,
-          "expanse_ns_per_op": 194.7757
+          "hot_ns_per_op": 350.2116,
+          "expanse_ns_per_op": 182.9354
         },
         {
           "round": 2,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 346.8092,
-          "expanse_ns_per_op": 194.0246
+          "hot_ns_per_op": 341.3355,
+          "expanse_ns_per_op": 181.9224
         },
         {
           "round": 3,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 353.2706,
-          "expanse_ns_per_op": 192.2519
+          "hot_ns_per_op": 347.9416,
+          "expanse_ns_per_op": 184.649
         },
         {
           "round": 4,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 344.8996,
-          "expanse_ns_per_op": 195.3171
+          "hot_ns_per_op": 342.7928,
+          "expanse_ns_per_op": 181.076
         },
         {
           "round": 5,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 353.0231,
-          "expanse_ns_per_op": 192.9522
+          "hot_ns_per_op": 346.7265,
+          "expanse_ns_per_op": 184.0152
         },
         {
           "round": 6,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 346.0135,
-          "expanse_ns_per_op": 191.9933
+          "hot_ns_per_op": 340.1944,
+          "expanse_ns_per_op": 181.1861
         },
         {
           "round": 7,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 353.3337,
-          "expanse_ns_per_op": 191.4229
+          "hot_ns_per_op": 346.5501,
+          "expanse_ns_per_op": 183.2819
         },
         {
           "round": 8,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 346.8284,
-          "expanse_ns_per_op": 192.0189
+          "hot_ns_per_op": 342.5359,
+          "expanse_ns_per_op": 182.3481
         },
         {
           "round": 9,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 351.9817,
-          "expanse_ns_per_op": 191.8009
+          "hot_ns_per_op": 346.6308,
+          "expanse_ns_per_op": 181.3797
         },
         {
           "round": 10,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 346.3084,
-          "expanse_ns_per_op": 192.3496
+          "hot_ns_per_op": 340.716,
+          "expanse_ns_per_op": 184.7034
         },
         {
           "round": 11,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 351.8351,
-          "expanse_ns_per_op": 192.2176
+          "hot_ns_per_op": 348.6064,
+          "expanse_ns_per_op": 180.9215
         },
         {
           "round": 12,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 349.3445,
-          "expanse_ns_per_op": 192.1051
+          "hot_ns_per_op": 341.2543,
+          "expanse_ns_per_op": 183.4265
         },
         {
           "round": 13,
           "first_arm": "expanse",
           "order": "shuffled",
-          "hot_ns_per_op": 353.2524,
-          "expanse_ns_per_op": 191.4491
+          "hot_ns_per_op": 347.6142,
+          "expanse_ns_per_op": 180.8105
         },
         {
           "round": 14,
           "first_arm": "hot",
           "order": "shuffled",
-          "hot_ns_per_op": 346.3358,
-          "expanse_ns_per_op": 192.7073
+          "hot_ns_per_op": 342.844,
+          "expanse_ns_per_op": 183.0329
         }
       ],
-      "hot_ns_per_op_median": 349.3445,
-      "hot_over_expanse": 1.8122,
-      "ci_lower": 1.8013,
-      "ci_upper": 1.8224,
+      "hot_ns_per_op_median": 342.844,
+      "hot_over_expanse": 1.8859,
+      "ci_lower": 1.8755,
+      "ci_upper": 1.898,
       "ci_method": "bca",
       "verdict": "expanse"
     }
