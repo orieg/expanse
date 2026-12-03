@@ -708,7 +708,11 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
                f"L3 (`{NAME}` faster than `{KNOT}` and than `{BIND}` at n = 1,000,000): "
                f"{V.get('L3')}. L4 (A9's J4 again): {V.get('L4')}.",
                f"`{NAME}` over `expanse_direct` carries no prediction and is listed below "
-               "the predecessor table; a ratio above 1.0 there is a loss.", ""]
+               "the predecessor table; a ratio above 1.0 there is a loss.",
+               f"What L3 compares: `{NAME}`'s time includes rebuilding the name, and "
+               f"`{KNOT}`'s and `{BIND}`'s include one read of the harness's table of names, "
+               "one heap vector per name. How either server hands an owner name to its own "
+               "caller is not what is timed.", ""]
     elif amend == "A9":
         smaller = V.get("J2") == "PASS" and V.get("J3") == "PASS"
         out = ["## The DNS name map on a trie of its own (A9)", "",
@@ -726,7 +730,12 @@ def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = Fal
                + ("met." if met else f"not met (J4 {V.get('J4')})."),
                f"J5 (`{DNS}` faster than `expanse_direct` on exact lookup at n = 1,000,000): "
                f"{V.get('J5')}. J1, the census pins, is a unit test of the crate "
-               "(`dns_trie::tests::census_matches_the_bounds_script`).", ""]
+               "(`dns_trie::tests::census_matches_the_bounds_script`).",
+               "The bytes per name are those of this suite's synthetic zone, in which a "
+               "registration and the few names below it share a chunk and a leaf block holds "
+               "about 2.4 names (A9.2's census). A zone of another shape was not measured. "
+               "The leaf block's cap of 15 names and the 8-byte chunk were chosen from that "
+               "census; no other value of either was measured.", ""]
     elif amend == "A7":
         out = ["## The DNS name map, its key assembled in whole words (A7)", "",
                f"`{DNS}` at commit `cf59edc2`: a name with nothing to escape is converted in one "

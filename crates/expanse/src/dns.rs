@@ -569,13 +569,16 @@ impl KeyBuf {
     /// by a byte shuffle and merged into the key's sixteen-byte words, each
     /// of which is loaded and stored whole.
     ///
-    /// Two things about how the key is read back decide this form. The map
+    /// Two readings of how the key is read back decided this form. The map
     /// loads the key eight bytes at a time while these stores are still in
     /// the store buffer, and a load is served from there only when one store
-    /// covers all of it; a word stored whole covers both of its halves. And
-    /// what this function costs a lookup in a large map is less its own time
-    /// than the instructions it puts between one lookup's cache misses and
-    /// the next lookup's.
+    /// covers all of it; a word stored whole covers both of its halves
+    /// (blocked store forwards were counted in a scratch probe on the
+    /// reference host, unpublished: `docs/benchmarks/dns_names/METHODOLOGY.md`
+    /// A7). The second is a
+    /// hypothesis no counter isolates: that what this function costs a
+    /// lookup in a large map is less its own time than the instructions it
+    /// puts between one lookup's cache misses and the next lookup's.
     ///
     /// # Safety
     ///
@@ -1045,7 +1048,9 @@ impl ExpanseDnsMap {
     /// `(offset, value)`: `&name[offset..]` is the ancestor's wire name and
     /// `value` what is stored under it. An offset of 0 is an exact match.
     ///
-    /// One descent of the map, whatever the number of labels.
+    /// One descent of the map records the node reached at each chunk of the
+    /// key; the candidates, longest first, are then looked up in those nodes.
+    /// No label is searched for from the root again.
     #[must_use]
     #[inline]
     pub fn closest_encloser(&self, name: &[u8]) -> Option<(usize, u64)> {
