@@ -1074,3 +1074,119 @@ trie at n = 1,000, which S4 predicts stands. Closing that one is a change to
 the engine's allocator (a first page smaller than 4 KiB, or one page shared by
 the size classes of one block size), which every Expanse type would take; it
 is not part of this amendment.
+
+### A12 (2026-12-03): smaller slab pages while an allocator is small
+
+Written after A10's figures were re-measured at `4d43a139` and before any
+allocator code was written or run. Nothing in §1 to §7 or A1 to A10 is
+edited. A11 (`shrink_to_fit`) is registered on another branch and is
+independent of this: it returns pages that hold nothing, and this changes
+how large a page is.
+
+**Why.** At n = 1,000 the DNS map requests 92.42 and 96.51 B/name against
+`knot_qp`'s 46.47 (workload: dns_c_memory, A10's table). Its `mem_used()` is
+31.60 B/name. The rest is the allocator's: `NodeAlloc` serves each of its 62
+size classes from pages of 4,096 bytes of its own, and at this population 22
+classes hold one page each, 17 of them with live blocks, 29,296 bytes of
+them on 69,632 bytes of pages.
+
+**A12.1 The change.** In `crates/expanse/src/alloc.rs`, the page a plain
+tree's allocator carves for a size class is 4,096 bytes only once the
+allocator's `bytes_in_use` has reached 65,536. Below that it is the smallest
+of 512 and 1,024 bytes that holds three blocks after the 64-byte header. The
+page records its size in its header. Nothing on the path that takes a block
+from a freelist changes; the choice is made where a page is carved. A tree
+shared through a concurrent wrapper carves no pages and is not affected.
+The threshold is one value, chosen before any run; no other was tried.
+
+**A12.2 Derived input** (`scripts/dns_name_bounds.py::slab_bytes_lower_bound`,
+pinned in its self-test). The live blocks of the census at n = 1,000 need at
+least 38,912 bytes of such pages, against 69,632 now. With the 2,304 bytes
+served by the system allocator that is at least 41,216 bytes, 41.22 B/name.
+It is a lower bound: five classes hold a page for blocks that were live only
+during the build, and a class needs pages for its peak.
+
+**A12.3 What was seen before these predictions.** The allocator census at
+n = 1,000 and 10,000 of the map at `fae80947`, and A10's memory table. No
+build, test or measurement of the change.
+
+**A12.4 Predictions.** Exact counts, `PASS` or `REFUTED` on integer
+comparison, read on the `dns_memory` workload's `expanse_dns` rows of two
+dispatches.
+- M1: requested bytes at n = 1,000 are below `knot_qp`'s 46,472 in both
+  build orders: two cells.
+- M2: requested bytes at n = 10,000 are below those of A10's table in both
+  orders: two cells.
+- M3: requested bytes at n = 100,000 and 1,000,000 are within 0.5% of A10's
+  table, either way, in both orders: four cells. A9's J3 holds again.
+- M4: `mem_used()` is unchanged in all eight cells.
+- M5 (instructions): no arm of the `instructions` bench rises by more than
+  0.5%, and no more than one arm by more than 0.1%, against the parent
+  commit in a Callgrind replica and in the pull request's own job. Arms that
+  build a tree past 65,536 live bytes carve about 130 more pages while
+  below it, each a system allocation; arms that build small trees carve
+  smaller pages. Which of the two dominates an arm is not predicted.
+- No prediction, reported: every other arm's requested bytes; allocation
+  counts; build time; every timed ratio.
+
+M1 is the reason for the change. M5 is the least certain: nothing has
+counted a page carve.
+
+**A12.5 What it decides.** M1 and M5 both PASS: the change is kept. M1
+REFUTED: it does not do what it is for and is reverted. M5 REFUTED with M1
+PASS: the cost is stated per arm and the change is kept only if the owner
+accepts it; the bound is not moved. Requested bytes and `bytes_held()` of
+every plain tree change with this, so each suite that publishes them is
+stale from the commit that carries it until re-measured (§8.7); the pull
+request lists them.
+
+### A13 (2026-12-03): the DNS map's leaf blocks in one size class per block size
+
+Written after A12.1 was built and its held bytes counted in a test of the
+crate, and before any code of A13.1 was written or run. A12 is not edited.
+
+**What had been seen.** `NodeAlloc::bytes_held()` of the DNS map in a crate
+test, the suite's names, exact counts (uncommitted; the published figures
+are the dispatches'): at n = 1,000, 92,416 before A12.1; with it 45,824 in
+sorted order and 48,896 to 50,432 over six shuffles of the test's own,
+against `knot_qp`'s 46,472. So A12's M1 is expected to be REFUTED in
+shuffled order when its dispatches are read, and A12.5 then has A12.1
+reverted. A13 does not change that rule: it registers a second change and
+reads the two together under predictions of their own.
+
+**A13.1 The change.** The DNS trie fits a leaf block's request to the
+smallest size class of the same accounted size (`alloc::raw_class_fit`), so
+blocks of one accounted size are spread over up to nine classes (33 to 48
+bytes over 36, 40, 44 and 48), each with pages of its own. From A13 it
+requests the largest class of that accounted size, so every leaf block of
+one accounted size shares pages. `mem_used()` cannot change: the accounted
+size is the same. Only `crates/expanse/src/dns_trie.rs`'s request changes,
+with a second fit function beside the first; the string map's suffix leaves
+keep theirs, and the engine's own nodes ask for the sizes they did.
+
+**A13.2 Derived input** (`scripts/dns_name_bounds.py`, pinned). If every
+class of one block size shared pages, the census's live blocks at n = 1,000
+would need at least 37,376 bytes of A12's pages, 1,536 fewer than with a
+page set per class. That is less than the shuffled-order gap above. The
+bound does not count the classes that held blocks only during the build,
+which this change also merges; how many is not derived.
+
+**A13.3 Predictions.** Exact counts on the `dns_memory` workload's
+`expanse_dns` rows, two dispatches, with A12.1 and A13.1 both in the build.
+- N1: requested bytes at n = 1,000 are below `knot_qp`'s 46,472 in both
+  build orders: two cells.
+- N2: requested bytes at n = 1,000 are lower than with A12.1 alone in both
+  orders, counted in the crate's test at both commits.
+- N3: `mem_used()` is unchanged in all eight cells.
+- N4: A12's M2, M3 and M5 hold for the two changes together.
+- No prediction, reported: requested bytes at other populations; the row
+  after `shrink_to_fit`.
+
+N1 in shuffled order is the uncertain one, and A13.2's bound says so: the
+derived gain is smaller than the gap.
+
+**A13.4 What it decides.** N1 PASS with N4 PASS: both changes are kept. N1
+REFUTED in either order: "fewer bytes than Knot at 1,000 names" is not met
+without `shrink_to_fit`, the loss stays published, and whether A12.1 is
+kept for the reduction it does give is the owner's decision; no bound is
+moved to make it a PASS.

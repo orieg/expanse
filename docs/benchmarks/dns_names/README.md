@@ -1515,6 +1515,35 @@ Workload `dns_c_memory` (measured: 12th Gen Intel(R) Core(TM) i9-12900F (24 thre
 - `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 1,000,000, shuffled (no prediction): fewer requested bytes, 33.50 against 46.07 B/name
 - `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 1,000,000, shuffled (no prediction): fewer requested bytes, 33.50 against 44.45 B/name
 
+## Smaller slab pages for a small allocator (A12, A13): rejected
+
+A12 had the engine's allocator carve 512-byte pages (1,024 for blocks over 144 bytes) while it held under 65,536 live bytes, and A13 had the DNS trie's leaf blocks of one accounted size share one size class (METHODOLOGY.md A12, A13). Neither is in the engine. The candidate is `results/a12_candidate.patch`, three diffs that apply to `5e62cfbb`; the counts are `results/a12_small_pages.json`. The `dns_memory` dispatches M1 to M4, N1 and N3 are registered on were not run, so those have no verdict.
+
+- M5 and N4 (no arm of the `instructions` bench above +0.5%, at most 1 above +0.1%): REFUTED in each build counted, in a Callgrind replica of the instructions bench, rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04, x86_64 over 319 arms against `5e62cfbb`. The pull request's own job was not run.
+
+| Build | Arms above +0.1% | Arms above +0.5% | Largest rise | Arms below -0.1% |
+|---|---:|---:|---|---:|
+| A12, page size chosen inside the inlined allocation body | 38 | 16 | `set_subtree_condense/wide` +2.54% | 65 |
+| A12 and A13 | 38 | 16 | `set_subtree_condense/wide` +2.54% | 65 |
+| A12 and A13, the carve in a cold out-of-line function | 47 | 19 | `set_subtree_split_control/e1024` +3.43% | 58 |
+| the same code as the row above with every page 4,096 bytes | 49 | 21 | `map_small_tree/hashjudy` +7.13% | 45 |
+
+- Page size alone, the third row against the fourth: 11 arms above +0.1% and 3 above +0.5%, the largest `set_subtree_condense/wide` +3.82%. So the bound is not met by the smaller pages whatever the shape of the code around them.
+- The fourth row changes no page size and still moves arms in both directions. It is not a clean control: beside the out-of-line carve it carries the page-size field in the page header, the wider entries `release_free` sorts, A13, a carve whose block size and block count are run-time values, and no second fill of the first block. Which of these moves which arm is unmeasured; no per-function profile or disassembly was taken.
+- `map_small_tree/hashjudy` is the one arm whose fall is specific to the smaller pages: -77.47% with them and +7.13% in the fourth row. A 512-byte first page per class was tried before and also broke a pre-registered bound (https://github.com/orieg/expanse/pull/1743).
+- A13 by itself costs nothing counted: against the first row the second moves 4 arms, the largest by +0.006%. Its effect on held bytes without A12 was not counted.
+
+Held bytes of the DNS map at n = 1,000 against `knot_qp`'s 46,472, NodeAlloc::bytes_held() of the DNS map over the suite's names in a test of the crate on the candidate; exact counts, not a dispatch (workload: dns_c_memory). N2 reads the second and third rows; the shuffled column is the range over 6 orders.
+
+| Build | Sorted order | Shuffled orders |
+|---|---:|---:|
+| `5e62cfbb` | 92,416 | not counted |
+| A12 | 45,824 | 48,896 to 50,432 |
+| A12 and A13 | 44,800 | 47,360 to 49,920 |
+| A12 and A13, after `release_free` | 40,704 | 43,264 to 45,312 |
+
+In shuffled order both changes together stay above `knot_qp` until empty pages are returned, which is what M1 and N1 would have read. The loss at n = 1,000 in the A11 section stands.
+
 ## Reproduce
 
 ```bash

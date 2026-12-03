@@ -544,7 +544,62 @@ def _arbitrary_names(count: int, seed: int) -> list[tuple[bytes, ...]]:
     return out
 
 
+SLAB_HEADER = 64
+SLAB_PAGE = 4096
+# A12: the slab page of a small allocator. `(block, align) -> live blocks`
+# of the DNS map at n = 1,000, as the allocator census of commit fae80947
+# reports them (classes with a live block; the same in both build orders).
+A12_CENSUS_1000: dict[tuple[int, int], list[int]] = {
+    (128, 64): [7], (16, 16): [74], (32, 16): [72, 42], (48, 16): [32, 32, 80],
+    (64, 16): [45, 32], (80, 16): [31, 38], (96, 16): [14, 19],
+    (112, 16): [15, 3], (128, 16): [2], (192, 16): [4],
+}
+A12_SYSTEM_BYTES_1000 = 2304  # blocks above the slab ceiling, same census
+A12_KNOT_BYTES_1000 = 46472  # `knot_qp` requested bytes, baseline_c_dns_a10_memory.json
+
+
+def young_page_bytes(block: int) -> int:
+    """A12's slab page for a small allocator: the smallest of 512 and 1,024
+    bytes that holds three blocks after the 64-byte header."""
+    for page in (512, 1024):
+        if (page - SLAB_HEADER) // block >= 3:
+            return page
+    raise ValueError(f"no young page holds three {block}-byte blocks")
+
+
+def slab_bytes_lower_bound(live: dict[tuple[int, int], list[int]], page_of) -> int:
+    """Bytes of slab pages needed for `live` blocks, each size class on pages
+    of its own of `page_of(block)` bytes with a 64-byte header. A lower bound
+    on what a build holds: a class that held blocks only during the build
+    keeps a page this does not count, and a class needs pages for its peak."""
+    total = 0
+    for (block, _align), classes in live.items():
+        page = page_of(block)
+        per_page = (page - SLAB_HEADER) // block
+        if per_page < 1:
+            raise ValueError(f"a {page}-byte page holds no {block}-byte block")
+        for count in classes:
+            if count < 0:
+                raise ValueError("a negative block count")
+            total += -(-count // per_page) * page
+    return total
+
+
 def test_bounds() -> None:
+    # --- A12: slab pages of a small allocator ---
+    assert young_page_bytes(16) == 512 and young_page_bytes(144) == 512
+    assert young_page_bytes(160) == 1024 and young_page_bytes(256) == 1024
+    assert slab_bytes_lower_bound({(16, 16): [74]}, lambda b: SLAB_PAGE) == 4096
+    assert slab_bytes_lower_bound({(16, 16): [74]}, young_page_bytes) == 3 * 512  # 28 a page
+    assert slab_bytes_lower_bound({(192, 16): [4]}, young_page_bytes) == 1024  # 5 a page
+    live_1000 = sum(b * sum(c) for (b, _), c in A12_CENSUS_1000.items())
+    assert live_1000 == 29296, live_1000  # mem_used 31,600 less the system bytes
+    assert slab_bytes_lower_bound(A12_CENSUS_1000, lambda b: SLAB_PAGE) == 17 * 4096
+    assert slab_bytes_lower_bound(A12_CENSUS_1000, young_page_bytes) == 38912
+    # --- A13: every class of one block size on the same pages ---
+    merged = {k: [sum(v)] for k, v in A12_CENSUS_1000.items()}
+    assert slab_bytes_lower_bound(merged, young_page_bytes) == 37376
+
     # --- RFC 4034 §6.1 example: every encoding sorts it as the RFC lists it ---
     shuffled = list(reversed(RFC4034_SORTED))
     assert tuple(sorted(shuffled, key=canonical_sort_key)) == RFC4034_SORTED
