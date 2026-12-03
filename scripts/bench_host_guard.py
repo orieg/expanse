@@ -723,7 +723,7 @@ def read_buddyinfo(proc: Path) -> dict[tuple[str, str], list[int]]:
     """`(node, zone)` -> free block counts by order, from `/proc/buddyinfo`. Raises OSError/ValueError."""
     out: dict[tuple[str, str], list[int]] = {}
     for line in (proc / "buddyinfo").read_text().splitlines():
-        m = re.match(r"Node\s+(\d+),\s+zone\s+(\S+)\s+((?:\d+\s*)+)$", line.strip())
+        m = re.match(r"Node\s+(\d+),\s+zone\s+(\S+)\s+(\d+(?:\s+\d+)*)$", line.strip())
         if m:
             out[(m.group(1), m.group(2))] = [int(x) for x in m.group(3).split()]
     if not out:

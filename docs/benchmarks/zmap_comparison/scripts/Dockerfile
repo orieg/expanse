@@ -1,6 +1,6 @@
 # zmap x libJudy evaluation image. Build-time network only; every run uses
 # `docker run --network none`, so no container has an interface beyond lo.
-FROM rust:1.98-bookworm AS base
+FROM rust:1.98-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential cmake libgmp3-dev gengetopt libpcap-dev flex byacc \
       libjson-c-dev pkg-config libunistring-dev iproute2 python3 time procps \
