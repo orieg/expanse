@@ -34,12 +34,6 @@ occ-stats = []
 # path changes, which the `instruction-counts` job's `sync_*` arms verify at
 # 0.00%. Not a stability surface (docs/ARCHITECTURE.md §4.2). Needs `std`.
 diag-entry = []
-# Retired name, promoted to the default (Refs #568, #930): the writer mutex,
-# writer gate, tree population counter and version word are on their own cache
-# lines in every build. Kept declared so Cargo does not reject an old
-# `--features lock-padded` invocation; `lib.rs` turns it into a compiler error
-# naming the inverse, and it is never a no-op (AGENTS.md §2.7).
-lock-padded = []
 # Diagnostic-only: restores the packed layout the default now pads away, so the
 # promoted default can itself be ablated (AGENTS.md §2.7). With this on,
 # `Line<X>` is a transparent alias again. Applies to the 64-bit `sync` wrappers
@@ -58,31 +52,11 @@ advance-never = []
 # Rust 1.89, so enabling it raises the effective MSRV above the declared
 # 1.88 floor. No library code is behind this feature.
 avx512 = []
-# Retired name, promoted to the default (Refs #568, #930) in its DEFERRED-GATED
-# form: `NodeAlloc` keeps its three inline atomics and allocates one
-# cache-line-aligned accounting shard per writer slot only in `defer_to`, in the
-# same boxed cell as the collector handle, so a tree that never becomes
-# concurrent carries no extra word and `size_of::<ExpanseMap>()` stays 712 B
-# rather than the inline layout's 4,864 B. Kept
-# declared so Cargo does not reject an old `--features ablation-sharded-alloc`
-# invocation; `lib.rs` turns it into a compiler error naming the inverse, and it
-# is never a no-op (AGENTS.md §2.7).
-ablation-sharded-alloc = []
 # Diagnostic-only: never allocates the shards, so the three accounting atomics
 # (`bytes_in_use`, `live_allocs`, `total_allocs`) stay shared across writers as
 # they were before the promotion — the state the per-slot shards replaced, so
 # the promoted default can itself be ablated (AGENTS.md §2.7).
 ablation-unsharded-alloc = []
-# Retired name (Refs #568): striped epoch garbage bins are the production
-# default. It was declared as a no-op alias, which AGENTS.md §2.7 forbids — a
-# no-op silently compares the default with itself — so `lib.rs` now turns it
-# into a compiler error naming `writer_scaling` instead.
-ablation-striped-epoch = []
-# Deprecated / Landed in production standard (Refs #568): Per-writer-stripe
-# collector freelists are now the standard default architecture. Retained to
-# prevent Cargo from rejecting `--features ablation-striped-freelist` so rustc
-# emits an informative compiler error pointing to `ablation-unstriped-freelist`.
-ablation-striped-freelist = []
 # Diagnostic-only: reverts collector freelists to a single shared array across
 # all writer stripes (reverting Hypothesis D Arm c to measure contention).
 ablation-unstriped-freelist = []
@@ -121,12 +95,6 @@ ablation-one-digit-band = []
 # arenas default can itself be ablated. Mutually exclusive with
 # `ablation-blob-serial-writers`.
 ablation-blob-shared-arena = []
-# Retired name, promoted to the default architecture (Refs #929): each writer slot
-# bump-allocates arena payloads into a chunk it owns privately, taking `arena_write`
-# only to obtain a new chunk. Kept declared so Cargo does not reject an old
-# `--features ablation-blob-writer-arenas` invocation; `lib.rs` turns it into a
-# compiler error naming the inverse (AGENTS.md §2.7).
-ablation-blob-writer-arenas = []
 # Diagnostic-only candidate (Refs #1202, AGENTS.md §2.7): every `BranchU`
 # keeps its non-null slot count in its header line, and the optimistic
 # removal's pre-lock floor test (`sync::null_branch_u_slot`) reads that count
