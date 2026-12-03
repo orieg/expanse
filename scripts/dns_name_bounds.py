@@ -596,6 +596,9 @@ def test_bounds() -> None:
     assert live_1000 == 29296, live_1000  # mem_used 31,600 less the system bytes
     assert slab_bytes_lower_bound(A12_CENSUS_1000, lambda b: SLAB_PAGE) == 17 * 4096
     assert slab_bytes_lower_bound(A12_CENSUS_1000, young_page_bytes) == 38912
+    # --- A13: every class of one block size on the same pages ---
+    merged = {k: [sum(v)] for k, v in A12_CENSUS_1000.items()}
+    assert slab_bytes_lower_bound(merged, young_page_bytes) == 37376
 
     # --- RFC 4034 §6.1 example: every encoding sorts it as the RFC lists it ---
     shuffled = list(reversed(RFC4034_SORTED))
