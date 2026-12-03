@@ -11,7 +11,7 @@ reached through a C++ FFI shim over the reference implementation.
 > their own provenance block.
 > *(measured: reference host — Intel Core i9-12900F, 8P+8E/24 threads, 30 MiB L3,
 > Ubuntu 22.04; HOT [`speedskater/hot`](https://github.com/speedskater/hot) `96bf6fb`,
-> ISC; harness commit `ae9e716e` for the integer arms (§1–§4), measured in two runs on the same host with the committed artifacts as run 1 and `results/baseline_latency_run2.json`, `baseline_memory_curve_run2.json` and `baseline_sensitivity_run2.json` as run 2 — load average 0.01 / 0.29 / 0.35 / 0.69 at the start, after the sensitivity set, after the memory sweep and at the end of run 1, 1.02 / 1.02 / 1.02 / 1.00 for run 2, and at most 0.05 core-equivalents of busy CPU outside the benchmark between any two snapshots of either run; **the string arms (§6, and §4.1's string insertion-order rows) were re-measured twice at `b868fb2e`** with `run.sh strings`, after [#941](https://github.com/orieg/expanse/issues/941) moved string-key NUL validation out of the timed loops — load average 1.21 / 1.21 / 1.09 / 1.06 / 1.00 at the start, after the gate, after the insertion-order set, after the memory sweep and at the end of run 1, 1.00 at every snapshot of run 2, and at most 0.01 core-equivalents of busy CPU outside the benchmark between any two snapshots of either run; the string tables are run 1, with run 2 quoted beside them; `docs/benchmarks/hot_comparison/run.sh`; benchmark
+> ISC; harness commit `ae9e716e` for the integer arms (§1–§4), measured in two runs on the same host with the committed artifacts as run 1 and `results/baseline_latency_run2.json`, `baseline_memory_curve_run2.json` and `baseline_sensitivity_run2.json` as run 2 — load average 0.01 / 0.29 / 0.35 / 0.69 at the start, after the sensitivity set, after the memory sweep and at the end of run 1, 1.02 / 1.02 / 1.02 / 1.00 for run 2, and at most 0.05 core-equivalents of busy CPU outside the benchmark between any two snapshots of either run; **the string arms (§6, and §4.1's string insertion-order rows) were re-measured twice at `5e62cfbb`** with `run.sh strings --sensitivity`, after [#1760](https://github.com/orieg/expanse/issues/1760) put each `ExpanseBytesMap` collision bucket in one allocation — load average 0.80 / 0.80 / 0.90 / 0.94 / 1.02 at the start, after the gate, after the insertion-order set, after the memory sweep and at the end of run 1, 0.66 / 0.69 / 0.91 / 0.94 / 1.00 for run 2, and at most 0.04 core-equivalents of busy CPU outside the benchmark between any two snapshots of either run (§6 carries the runs and the superseded `b868fb2e` and `c1b604ad` figures); the string tables are run 1, with run 2 quoted beside them; `docs/benchmarks/hot_comparison/run.sh`; benchmark
 > shell pinned to CPUs 0-15; both arms built for one ISA target —
 > `-C target-cpu=haswell` and `-march=haswell -O3 -std=c++17 -DNDEBUG`; 15 rounds per cell, the arm timed first
 > alternating per round (§12.1), median reported, BCa 95% bootstrap ratio intervals
@@ -383,34 +383,42 @@ winner is not established** (`docs/BENCHMARKING.md` rule 18), and it claims none
 
 | Arm | Order | HOT alloc B/key | Expanse alloc B/key | Expanse `mem_used` B/key | `lookup_hit` HOT ÷ Expanse | `insert` HOT ÷ Expanse |
 |---|---|---:|---:|---:|---:|---:|
-| C · str | `sorted` | 12.23 | 54.64 | **53.47** | 1.217 [1.212, 1.222] | 1.418 [1.402, 1.435] |
-| C · str | `shuffled` | 12.72 | 57.39 | **53.47** | 1.235 [1.231, 1.239] | 1.328 [1.319, 1.334] |
-| D · map | `sorted` | 36.29 | 54.64 | **53.47** | 1.846 [1.840, 1.852] | 1.579 [1.554, 1.598] |
-| D · map | `shuffled` | 36.83 | 57.35 | **53.47** | 1.839 [1.832, 1.845] | 1.812 [1.801, 1.822] |
+| C · str | `sorted` | 12.23 | 54.64 | **53.47** | 1.235 [1.226, 1.242] | 1.536 [1.516, 1.557] |
+| C · str | `shuffled` | 12.72 | 57.39 | **53.47** | 1.240 [1.234, 1.246] | 1.391 [1.378, 1.401] |
+| D · map | `sorted` | 36.29 | 54.64 | **53.47** | 1.869 [1.861, 1.876] | 1.731 [1.712, 1.751] |
+| D · map | `shuffled` | 36.83 | 57.35 | **53.47** | 1.894 [1.886, 1.901] | 1.886 [1.875, 1.898] |
 
 *(measured: reference host — Intel i9-12900F, 8P+8E / 24 threads, P-core pin `0-15`;
-commit `c1b604ad`, two runs dispatched as `hot_string_memory`
-([42475222558](https://github.com/orieg/expanse/actions/runs/42475222558) and
-[42534597928](https://github.com/orieg/expanse/actions/runs/42534597928)); `run.sh strings --sensitivity`; 15 rounds per cell, BCa 95%;
-busy CPU outside the benchmark at most 0.02 core-equivalents across the
-insertion-order phase of run 1, and at most 0.04 in run 2;
+commit `5e62cfbb`, two runs dispatched as `hot_string_latency`
+([47065512248](https://github.com/orieg/expanse/actions/runs/47065512248) and
+[47074859489](https://github.com/orieg/expanse/actions/runs/47074859489)); `run.sh strings --sensitivity`; 15 rounds per cell, BCa 95%;
+busy CPU outside the benchmark at most 0.04 core-equivalents across the
+gate and insertion-order phase of run 1, and at most 0.02 in run 2;
 [`results/baseline_string_sensitivity.json`](results/baseline_string_sensitivity.json)
 is run 1 and [`results/baseline_string_sensitivity_run2.json`](results/baseline_string_sensitivity_run2.json) run 2; workloads: `hot_str_ptr`, `hot_str_map`)*.
-The census columns are
-identical in run 2, and its ratios, row by row, are 1.221 [1.216, 1.225] /
-1.414 [1.394, 1.435], 1.228 [1.224, 1.233] / 1.325 [1.316, 1.332],
-1.854 [1.846, 1.861] / 1.581 [1.564, 1.597] and 1.868 [1.862, 1.874] /
-1.815 [1.802, 1.827], every winner the same.
+The census columns are identical in run 2 and in the two `c1b604ad` runs, and
+run 2's ratios, row by row, are 1.228 [1.222, 1.236] / 1.531 [1.507, 1.552],
+1.244 [1.238, 1.251] / 1.398 [1.389, 1.408], 1.871 [1.858, 1.880] /
+1.687 [1.670, 1.708] and 1.871 [1.858, 1.880] / 1.899 [1.885, 1.910], every
+winner the same. (The two Arm D `lookup_hit` cells of run 2 agree to the third
+decimal by coincidence: 1.8705 and 1.8711 before rounding.)
 
-> **Correction: these rows are re-measured after design B; the `b868fb2e` rows
-> are superseded.** Design B ([#1586](https://github.com/orieg/expanse/issues/1586))
+> **Correction: the `c1b604ad` latency columns are superseded.** They read,
+> row by row, 1.217 [1.212, 1.222] / 1.418 [1.402, 1.435],
+> 1.235 [1.231, 1.239] / 1.328 [1.319, 1.334], 1.846 [1.840, 1.852] /
+> 1.579 [1.554, 1.598] and 1.839 [1.832, 1.845] / 1.812 [1.801, 1.822]
+> (`lookup_hit` / `insert`, run 1). Every winner is the same. The `c1b604ad` and
+> `5e62cfbb` cells are separate measurements of different engines, and a move
+> between them is not attributed to any one change (`docs/BENCHMARKING.md`
+> rule 18).
+
+> **Correction: the census rows were re-measured after design B; the `b868fb2e`
+> rows are superseded.** Design B ([#1586](https://github.com/orieg/expanse/issues/1586))
 > moved the Expanse census. Allocator: 48.19 → 54.64 sorted, 50.95 → 57.39 shuffled
 > (50.93 → 57.35 on Arm D). `mem_used`: 43.25 → 53.47 B/key. HOT's columns are
 > unchanged. The `b868fb2e` ratios, row by row, were 1.228 / 1.331, 1.242 / 1.258,
 > 1.856 / 1.494 and 1.878 / 1.720 (`lookup_hit` / `insert`). Every winner is the
-> same. The `b868fb2e` and `c1b604ad` latency cells are separate measurements of
-> different engines, and a move between them is not claimed as a design-B effect
-> (`docs/BENCHMARKING.md` rule 18). The earlier `64f8a3af` rows (47.83 / 50.61 /
+> same. The earlier `64f8a3af` rows (47.83 / 50.61 /
 > 50.60 B/key allocator, 42.77 `mem_used`) and the `0f4fd40c` rows withheld under
 > [#772](https://github.com/orieg/expanse/issues/772) (69.16 / 71.99 index,
 > 50.77 `mem_used`) stay registered in `.github/superseded-figures.json`.
@@ -485,42 +493,45 @@ for the string arms and §11.6 for the concurrent arm:
 
 ## 6. String keys (#693): `ExpanseStrMap` and `ExpanseBytesMap` against HOT's C-string configuration
 
-> **Arm E (`ExpanseBytesMap`) is pending re-measurement.** [#1760](https://github.com/orieg/expanse/issues/1760) changed the map's collision bucket from three allocations (a boxed bucket, its entry vector and a boxed copy of each key) to one: a header, the entries and the key bytes. Every Arm E figure in this section, latency, insertion and memory, was measured on the earlier layout, and the explanation of its footprint below describes that layout. The figures stay as measured at their commits and are not re-estimated; they are pending a re-run of `run.sh strings` (Refs #1760).
-
-> **The memory census is re-measured after design B; the latency pillars are not.** Design B ([#1586](https://github.com/orieg/expanse/issues/1586), concurrency `METHODOLOGY.md` §47) made `ExpanseStrMap`'s node shells and suffix leaves blocks of the map's own allocator. `mem_used` now counts every block at its accounted size, and the allocator census sees slab pages where it saw one allocation per shell and suffix. Every memory figure in this section, its tables, the §6.4 sweep and the gate transcript come from `results/baseline_string_memory.json` and `results/baseline_string_memory_run2.json` at `c1b604ad`, two runs of `run.sh strings` through the `hot_string_memory` dispatch. The latency, insertion and scan figures remain the `b868fb2e` runs described next. The figures measured before design B are superseded, not overwritten. §6.1 gives each next to its replacement, and `.github/superseded-figures.json` registers them.
-
-> **Measured twice at `b868fb2e`, after key validation left the timed loops.**
-> Since [#810](https://github.com/orieg/expanse/issues/810) the string maps take
-> a NUL-free key type, and the harness had adapted by validating each key inside
-> the timed lookup, insert and scan loops while HOT received the pointer
-> unchecked. [#941](https://github.com/orieg/expanse/issues/941) validates every
-> key once, at construction, and this section was re-measured on a head that
-> includes it. The `7fe02c0b` artifacts it replaces predate #810, so neither
-> measurement carries the per-call validation. Both runs, and the `7fe02c0b`
-> artifact, agree on the winner of every N = 1M cell and every scan cell; five
-> 100%-hit lookup cells at N = 10,000 and 100,000 do not, and §6.6 names them.
-> The probe builder carries the [#760](https://github.com/orieg/expanse/issues/760)
-> hit-sampling fix in all three.
+> **Re-measured twice at `5e62cfbb`, after [#1760](https://github.com/orieg/expanse/issues/1760) put each `ExpanseBytesMap` collision bucket in one allocation.**
+> Every figure in this section, latency, insertion, scan and memory on all three
+> arms, comes from two runs of `run.sh strings --sensitivity` at `5e62cfbb`. They
+> supersede the `b868fb2e` latency runs and the `c1b604ad` memory runs. The
+> `ExpanseStrMap` and HOT memory columns are identical to the digit in all four
+> runs; the Arm E (`ExpanseBytesMap`) census moved, and §6.1 gives each superseded
+> Arm E figure next to its replacement. Every latency cell was re-measured.
+> Between `b868fb2e` and `5e62cfbb` the engine changed under both maps — design B
+> ([#1586](https://github.com/orieg/expanse/issues/1586)) under `ExpanseStrMap`,
+> the one-allocation bucket and a key hash that no longer mixes in the slice
+> length ([#1727](https://github.com/orieg/expanse/issues/1727)) under `ExpanseBytesMap`,
+> among others — so no latency move in this section is attributed to one change;
+> each cause is unmeasured. The two runs agree on the winner of every N = 1M cell
+> and every scan cell; two Arm E `prefixed` lookup cells at N = 10,000 do not, and
+> §6.6 names them. The harness validates every key once, at construction
+> ([#941](https://github.com/orieg/expanse/issues/941)), and the probe builder
+> carries the [#760](https://github.com/orieg/expanse/issues/760) hit-sampling fix.
+> The superseded `b868fb2e` and `c1b604ad` figures are registered in
+> `.github/superseded-figures.json`.
 
 > *(measured: reference host — Intel Core i9-12900F, 8P+8E/24 threads, 30 MiB L3,
-> Ubuntu 22.04 / kernel 6.8; HOT `96bf6fb`; harness commit `b868fb2e`, two runs;
-> `docs/benchmarks/hot_comparison/run.sh strings`; benchmark shell pinned to CPUs
-> 0-15; both arms `-C target-cpu=haswell` / `-march=haswell -O3 -std=c++17
-> -DNDEBUG`; load average 1.21 / 1.21 / 1.09 / 1.06 / 1.00 at start, after the
-> gate, after the insertion-order set, after the memory sweep and at the end of
-> run 1, and 1.00 at every snapshot of run 2; busy CPU 0.99–1.00 core-equivalents
-> between snapshots, of which at most 0.01 outside the benchmark; 15 rounds per
-> cell, the arm timed first alternating per round (§12.1), median reported,
-> BCa 95% bootstrap ratio intervals over 2,000 resamples;
-> `results/baseline_string_latency.json` is run 1)*. Memory census and gate
-> transcript *(measured: same host and pin, harness commit `c1b604ad`, two runs
-> dispatched as `hot_string_memory`, runs
-> [42420035139](https://github.com/orieg/expanse/actions/runs/42420035139) and
-> [42475222558](https://github.com/orieg/expanse/actions/runs/42475222558); deterministic byte counts, no rounds; load average 1.04–1.60 across
-> run 1's four snapshots, the benchmark's own load, with at most 0.03
-> core-equivalents of busy CPU outside it, and 0.90–1.03 across run 2's five with at most 0.03 outside it; the gate transcript is identical in both runs;
-> `results/baseline_string_memory.json` and `results/string_validate.log` are
-> run 1, `results/baseline_string_memory_run2.json` is run 2)*. Pre-registration:
+> Ubuntu 22.04 / kernel 6.8; HOT `96bf6fb`; harness commit `5e62cfbb`, two runs,
+> [47065512248](https://github.com/orieg/expanse/actions/runs/47065512248) and
+> [47074859489](https://github.com/orieg/expanse/actions/runs/47074859489);
+> `docs/benchmarks/hot_comparison/run.sh strings --sensitivity`; benchmark shell
+> pinned to CPUs 0-15; both arms `-C target-cpu=haswell` / `-march=haswell -O3
+> -std=c++17 -DNDEBUG`; host-guard verdict `quiet` before each run, with at most
+> 0.03 (run 1) and 0.044 (run 2) core-equivalents of foreign busy CPU over the
+> activity samples; load average 0.80 / 0.80 / 0.90 / 0.94 / 1.02 at start, after
+> the gate, after the insertion-order set, after the memory sweep and at the end
+> of run 1, and 0.66 / 0.69 / 0.91 / 0.94 / 1.00 in run 2; busy CPU 1.00–1.04
+> core-equivalents between snapshots, of which at most 0.04 outside the benchmark;
+> 15 rounds per cell, the arm timed first alternating per round (§12.1), median
+> reported, BCa 95% bootstrap ratio intervals over 2,000 resamples; memory cells
+> are deterministic byte counts with no rounds; `results/baseline_string_latency.json`,
+> `baseline_string_memory.json` and `baseline_string_sensitivity.json` are run 1
+> and the `_run2.json` files beside them run 2; the gate transcript in
+> `results/string_validate.log` is reproduced line for line by both runs)*.
+> Pre-registration:
 > [`METHODOLOGY.md` §10](METHODOLOGY.md#10-string-key-arms-693-pre-registration).
 > Tables in this section are curated from `scripts/string_tables.py` over those
 > files; where run 2 is quoted, it follows run 1. Internal work; no external peer
@@ -541,13 +552,20 @@ each; the census counts them on neither side (§10.3).
 ### 6.1 The losses first
 
 **Ordered scan is still a loss in every cell, and it is still the largest loss
-in this suite — but it is roughly half the loss it was.** All 72 scan cells
-with a HOT column go to HOT, in both runs; HOT ÷ Expanse runs from
-0.646 [0.643, 0.650] (`counter`, Arm D, k = 10, N = 1M) down to
-0.050 [0.049, 0.050] (`skewed`, Arm C, k = 1000, N = 100k), and run 2 reads
-0.646 [0.643, 0.649] and 0.049 [0.049, 0.050] on the same two cells
-*(workloads: `hot_str_ptr`, `hot_str_map`)*. That is the pre-registered
+in this suite.** All 72 scan cells with a HOT column go to HOT, in both runs;
+HOT ÷ Expanse runs from 0.872 [0.857, 0.886] (`prefixed`, Arm D, k = 10,
+N = 100k) down to 0.130 [0.130, 0.130] (`skewed`, Arm C, k = 1000, N = 100k),
+and run 2 reads 0.868 [0.854, 0.885] and 0.130 [0.129, 0.131] on the same two
+cells *(workloads: `hot_str_ptr`, `hot_str_map`)*. That is the pre-registered
 high-confidence loss (§10.7), **`CONFIRMED`** on all 72.
+
+> **Correction: the `b868fb2e` scan figures are superseded, and every scan cell
+> moved in Expanse's favour again.** The range above previously read
+> 0.646 [0.643, 0.650] down to 0.050 [0.049, 0.050]. Between `b868fb2e` and
+> `5e62cfbb` Expanse's per-element scan time fell by 1.09× to 3.12× (median
+> 1.89×) across the 90 scan cells, `beyond` included, while HOT's moved by
+> −4% to +9%. No cell changed winner. Which of the engine changes between the
+> two commits moved the pillar is unmeasured.
 
 > **Re-measured after [#722](https://github.com/orieg/expanse/issues/722), and
 > the comparison it replaces was not symmetric.** This pillar drove
@@ -576,22 +594,23 @@ high-confidence loss (§10.7), **`CONFIRMED`** on all 72.
 
 | Arm | Shape | N | k=10 | k=100 | k=1000 |
 |---|---|---:|---:|---:|---:|
-| C · ptr | `counter` | 1,000,000 | 0.508 [0.502, 0.513] | 0.136 [0.132, 0.139] | 0.079 [0.078, 0.080] |
-| C · ptr | `prefixed` | 1,000,000 | 0.464 [0.459, 0.469] | 0.178 [0.172, 0.184] | 0.103 [0.100, 0.106] |
-| C · ptr | `short` | 1,000,000 | 0.454 [0.448, 0.460] | 0.145 [0.139, 0.151] | 0.085 [0.082, 0.087] |
-| C · ptr | `skewed` | 998,150 | 0.382 [0.378, 0.387] | 0.111 [0.107, 0.115] | 0.064 [0.062, 0.066] |
-| D · map | `counter` | 1,000,000 | 0.646 [0.643, 0.650] | 0.177 [0.175, 0.179] | 0.093 [0.092, 0.094] |
-| D · map | `prefixed` | 1,000,000 | 0.581 [0.577, 0.584] | 0.250 [0.246, 0.253] | 0.135 [0.133, 0.137] |
-| D · map | `short` | 1,000,000 | 0.598 [0.594, 0.601] | 0.204 [0.201, 0.206] | 0.117 [0.115, 0.118] |
-| D · map | `skewed` | 998,150 | 0.496 [0.493, 0.499] | 0.159 [0.157, 0.161] | 0.086 [0.085, 0.088] |
-| C, D | `beyond` | any | Expanse 27–108 ns/element in both runs; HOT column withheld (§10.4) | | |
+| C · ptr | `counter` | 1,000,000 | 0.591 [0.584, 0.598] | 0.237 [0.231, 0.243] | 0.152 [0.150, 0.154] |
+| C · ptr | `prefixed` | 1,000,000 | 0.660 [0.651, 0.667] | 0.440 [0.429, 0.453] | 0.330 [0.322, 0.339] |
+| C · ptr | `short` | 1,000,000 | 0.506 [0.499, 0.513] | 0.306 [0.296, 0.317] | 0.236 [0.229, 0.242] |
+| C · ptr | `skewed` | 998,150 | 0.449 [0.443, 0.455] | 0.195 [0.188, 0.202] | 0.146 [0.142, 0.150] |
+| D · map | `counter` | 1,000,000 | 0.750 [0.744, 0.759] | 0.295 [0.290, 0.299] | 0.171 [0.169, 0.174] |
+| D · map | `prefixed` | 1,000,000 | 0.820 [0.810, 0.829] | 0.600 [0.590, 0.612] | 0.412 [0.405, 0.420] |
+| D · map | `short` | 1,000,000 | 0.649 [0.643, 0.656] | 0.414 [0.406, 0.422] | 0.289 [0.284, 0.294] |
+| D · map | `skewed` | 998,150 | 0.565 [0.560, 0.570] | 0.276 [0.271, 0.280] | 0.191 [0.187, 0.195] |
+| C, D | `beyond` | any | Expanse 10–72 ns/element in both runs; HOT column withheld (§10.4) | | |
 
-Run 1; run 2 is within 0.01 of every N = 1M cell above. The 10k and 100k rows
-are in `results/baseline_string_latency.json`: at k = 10 they run 0.245–0.551
-(0.245–0.545 in run 2), and at k = 100 and k = 1000 none is above 0.18 in either
-run. **Correction:** this sentence previously read that none of the 10k and 100k
-rows was above 0.22; that holds only at k = 100 and k = 1000, and the k = 10
-cells were above it in the `7fe02c0b` artifact as well.
+Run 1; run 2 is within 0.014 of every N = 1M cell above. The 10k and 100k rows
+are in `results/baseline_string_latency.json`: at k = 10 they run 0.335–0.872
+(0.334–0.868 in run 2), and at k = 100 and k = 1000 none is above 0.43 in either
+run. **Correction:** at `b868fb2e` this sentence read 0.245–0.551 at k = 10 and
+no row above 0.18 at k = 100 and k = 1000, now superseded; before that it read
+that none of the 10k and 100k rows was above 0.22, which held only at k = 100
+and k = 1000.
 
 **Memory ownership on `short` and `skewed` goes to HOT.** §10.7 registered, at
 low-medium confidence, that Expanse would win the `ownership` column on `short`
@@ -607,7 +626,7 @@ and `counter`. On `counter` it does. On `short` it does not, 36.23 against
 | `prefixed` | 136.00 (121.00) | 12.23 | 56.46 | 148.23 | **56.46** | 55.25 |
 | `beyond` | 280.00 (273.00) | withheld | 56.49 | withheld | 56.49 | 55.25 |
 
-*(Deterministic allocator census; the `ExpanseStrMap` and HOT columns are identical in both runs.)*
+*(Deterministic allocator census; the `ExpanseStrMap` and HOT columns are identical in all four runs, the two at `c1b604ad` and the two at `5e62cfbb`.)*
 
 > **Correction: design B moved the Expanse columns; the figures before it are
 > superseded.** Against the `b868fb2e` census, the allocator column moved
@@ -653,59 +672,109 @@ and labelled so: the contest is the `ownership` column above, where HOT's
 external string table is added back.
 
 **`prefixed` point lookup on Arm C is HOT's at N = 1M and N = 10,000, as
-registered, and not at N = 100,000.** At N = 1M, 100% hit 0.797 [0.790, 0.800]
-and 50/50 0.930 [0.928, 0.933]; run 2 0.798 [0.795, 0.800] and
-0.933 [0.930, 0.937] *(workload: `hot_str_ptr`)*. This is the regime HOT is
+registered, and not at N = 100,000.** At N = 1M, 100% hit 0.788 [0.787, 0.790]
+and 50/50 0.925 [0.921, 0.928]; run 2 0.791 [0.790, 0.794] and
+0.935 [0.932, 0.939] *(workload: `hot_str_ptr`)*. This is the regime HOT is
 designed for — 96 shared bytes that its discriminative-bit selection skips and
 `ExpanseStrMap` descends one chunk at a time — and it is the one place in the
 string suite where the pre-registered loss on HOT's home ground landed as
-predicted. At N = 100,000 the 50/50 cell spans parity, 1.026 [0.989, 1.067]
-(run 2 1.032 [0.995, 1.074]), and the 100%-hit cell goes to Expanse in both
-runs, 1.063 [1.024, 1.108] and 1.049 [1.010, 1.095] — **`REFUTED`** at that
-population. **Correction:** the `7fe02c0b` artifact had that 100%-hit cell at
-parity, 1.018 [0.982, 1.058]; both runs here put it on Expanse's side, and the
-cause of the move is unmeasured.
+predicted. At N = 100,000 both cells go to Expanse in both runs: 100% hit
+1.091 [1.051, 1.135] and 1.063 [1.025, 1.106], 50/50 1.060 [1.022, 1.101] and
+1.060 [1.022, 1.105] — **`REFUTED`** at that population. **Correction:** at
+`b868fb2e` the 50/50 cell spanned parity in both runs, 1.026 [0.989, 1.067] and
+1.032 [0.995, 1.074], and the N = 1M figures read 0.797 [0.790, 0.800] and
+0.930 [0.928, 0.933], now superseded; the `7fe02c0b` artifact had the 100%-hit
+cell at parity as well, 1.018 [0.982, 1.058]. The causes of the moves are
+unmeasured.
 
-**`ExpanseBytesMap` (Arm E) loses insertion at every population and most
-100%-hit lookups at N = 1M, and its index is the heaviest thing measured here.**
-Insert at N = 1M: 0.515 [0.514, 0.517] on `counter`, 0.639 [0.633, 0.660] on
-`short`, 0.656 [0.652, 0.662] on `skewed`, 0.742 [0.741, 0.743] on `prefixed`
-(run 2 0.520 [0.518, 0.521], 0.637 [0.632, 0.652], 0.656 [0.651, 0.669],
-0.742 [0.740, 0.749]). 100% hit: HOT on `prefixed` 0.933 [0.928, 0.948],
-`short` 0.937 [0.933, 0.940], `skewed` 0.989 [0.986, 0.993]; Expanse only on
-`counter` 1.020 [1.017, 1.024] (run 2 0.930 [0.926, 0.934],
-0.937 [0.934, 0.939], 0.986 [0.984, 0.989] and 1.017 [1.014, 1.020], the same
-winners) *(workload: `hot_bytes_ptr`)*. Its index costs 97.7–103.2 B/key on
-12–15-byte keys and 193.7–193.8 B/key on `prefixed` at N = 1M across the two
-runs — a hash-trie entry, a boxed collision bucket, the bucket's vector, and a
-boxed copy of the key. None of this was pre-registered (§10.7 declined to
-predict Arm E); it is reported as `not pre-registered` and it is the largest
-per-entry footprint in either HOT suite. Arm E does win every 50/50 cell at
-N = 1M (1.117–1.215 across the two runs).
+**`ExpanseBytesMap` (Arm E) still loses insertion at N = 10,000 and 1M, and its
+index is still the heaviest thing measured here; it now wins three of the four
+100%-hit lookups at N = 1M.** Insert at N = 1M: 0.710 [0.707, 0.713] on
+`counter`, 0.844 [0.837, 0.850] on `short`, 0.864 [0.858, 0.870] on `skewed`,
+0.928 [0.925, 0.929] on `prefixed` (run 2 0.711 [0.708, 0.714],
+0.839 [0.832, 0.847], 0.863 [0.858, 0.869], 0.926 [0.924, 0.928]), and HOT wins
+all four at N = 10,000 as well, 0.674–0.947 in run 1. At N = 100,000 the shapes
+split: Expanse on `short` 1.115 [1.095, 1.126] and `skewed`
+1.147 [1.145, 1.149] (run 2 1.101 [1.095, 1.108] and 1.077 [1.074, 1.079]), HOT
+on `counter` 0.820 [0.816, 0.823] (run 2 0.814 [0.813, 0.816]), and `prefixed`
+spans parity in both runs, 1.012 [0.998, 1.028] and 1.012 [0.991, 1.037].
+100% hit at N = 1M: Expanse on `counter` 1.110 [1.105, 1.116], `skewed`
+1.092 [1.087, 1.097] and `short` 1.066 [1.062, 1.070]; HOT on `prefixed`
+0.840 [0.838, 0.843] (run 2 1.099 [1.094, 1.104], 1.091 [1.086, 1.097],
+1.067 [1.061, 1.072] and 0.842 [0.838, 0.845], the same winners). Arm E wins
+every 50/50 cell at N = 1M, 1.066–1.341 across the two runs
+*(workload: `hot_bytes_ptr`)*.
+
+**Three Arm E lookup cells lost ground, all at N = 1M on long keys.** Expanse's
+median 100%-hit lookup on `prefixed` went from 237.2 ns to 263.9 ns (264.2 in
+run 2), its 50/50 lookup on `prefixed` from 193.9 to 208.2 ns (209.0), and its
+100%-hit lookup on `beyond` from 329.9 to 341.2 ns (339.6), while HOT's
+`prefixed` medians moved by under 0.6%; the two `prefixed` ratios fell from
+0.933 to 0.840 and from 1.146 to 1.066. Every other Arm E cell's Expanse median
+fell in both runs, except the `prefixed` 50/50 cell at N = 10,000, which moved
+in opposite directions (54.2 and 66.5 ns against 61.1 and 59.1). Insert gained
+most: at N = 1M it went from 155.0 to 112.5 ns on `counter` and from 224.9 to
+171.8 ns on `short` (run 1 medians, superseded figure first). The cause of
+either direction is unmeasured.
+
+**Its index is a hash-trie entry and one bucket allocation per key.** Since
+[#1760](https://github.com/orieg/expanse/issues/1760) a collision bucket is a
+single block: a 16-byte header (the entry count and the entry array's address),
+one 24-byte entry per key (key pointer, key length, value word), then the key
+bytes (`crates/expanse/src/bytesmap.rs`, `Bucket` and `Entry`). With 10⁶ keys
+and a 64-bit hash a bucket almost surely holds one key (expected colliding
+pairs n²/2⁶⁵ ≈ 3 × 10⁻⁸), and the census counts about 1,097,400 allocations for
+10⁶ keys where it counted about 3,097,400: two fewer per key, the three
+allocations of the earlier layout (a boxed bucket, its entry vector and a boxed
+copy of the key) become one. At N = 1M the index costs 80.9–88.2 B/key on
+12–15-byte keys and 192.8 B/key on `prefixed` across the two runs, and
+`mem_used` 69.6–71.9 and 177.6. None of this was pre-registered (§10.7 declined
+to predict Arm E); it is reported as `not pre-registered`, and it is still the
+largest per-entry footprint in either HOT suite.
+
+> **Correction: the Arm E census before #1760 is superseded.** At `c1b604ad` the
+> N = 1M index read 97.7–103.2 B/key on 12–15-byte keys and 193.7–193.8 on
+> `prefixed`, and `mem_used` 77.6–79.9 and 185.6; the move is 97.76 → 80.91 on
+> `short`, 97.74 → 80.96 on `counter`, 103.19 → 88.19 on `skewed` and
+> 193.80 → 192.81 on `prefixed` (run 1, superseded figure first). How each move
+> splits across allocator size classes, and why `prefixed` moved by 1.0 B/key
+> where the short shapes moved by 15–17, is unmeasured.
+>
+> **Correction: the `b868fb2e` Arm E latency figures are superseded.** At N = 1M
+> they read: insert 0.515 [0.514, 0.517] (`counter`), 0.639 [0.633, 0.660]
+> (`short`), 0.656 [0.652, 0.662] (`skewed`) and 0.742 [0.741, 0.743]
+> (`prefixed`); superseded 100% hit 0.933 [0.928, 0.948] (`prefixed`),
+> 0.937 [0.933, 0.940] (`short`), 0.989 [0.986, 0.993] (`skewed`) and
+> 1.020 [1.017, 1.024] (`counter`); superseded 50/50 1.117–1.215. Two 100%-hit cells
+> at N = 1M (`short`, `skewed`) and two insert cells at N = 100,000 (`short`,
+> `skewed`) changed winner from HOT to Expanse in both runs, and the `prefixed`
+> insert at N = 100,000 moved from HOT to `BOUNDARY_RESULT`.
 
 **Arm E's census is the one memory figure in this section that differs between
-runs.** All 60 of its cells differ between the two `c1b604ad` memory runs, by at
-most 2.08% in any cell (at small N) and by at most 0.06 B/key at N = 1M
-(`prefixed` 193.80 against 193.74). Every `ExpanseStrMap` and HOT cell is
-identical in both, as in the two `b868fb2e` runs, whose Arm E cells differed by
-at most 2.90%. Its
-figures are therefore given as the range the two runs span; the cause of the
-difference is unmeasured. Against the `7fe02c0b` artifact its N = 1M index moved
-96.61 → 97.74 B/key on `short` and 96.61 → 97.77 on `counter` (run 1), and its
-allocations for 10⁶ keys fell from about 3,105,900 to about 3,097,300; the
-superseded range, 96.6–102.1 and 192.7 B/key, is registered in
-`.github/superseded-figures.json`.
+runs.** All 60 of its index cells differ between the two `5e62cfbb` runs, by at
+most 3.23% in any cell (`counter`, N = 1,000) and by at most 0.08 B/key at
+N = 1M (`beyond` 336.74 against 336.83). Every `ExpanseStrMap` and HOT cell is
+identical in both. Its figures are therefore given as the range the two runs
+span; the cause of the difference is unmeasured (§13.5 of `METHODOLOGY.md`
+records that the census is seeded per instance). The `c1b604ad` runs differed
+by at most 2.08%, the `b868fb2e` runs by at most 2.90%. Against the `7fe02c0b`
+artifact the `c1b604ad` index had moved 96.61 → 97.74 B/key on `short`, and the
+superseded range from that artifact, 96.6–102.1 and 192.7 B/key, is registered
+in `.github/superseded-figures.json`.
 
 **`UNPREDICTED LOSS`: `counter` 100%-hit lookup on Arm C below a million keys.**
 §10.7 registered `counter` lookup as a high-confidence Expanse win. It is one at
-N = 1M (1.067 [1.063, 1.071]; run 2 1.061 [1.048, 1.075]) and a HOT win at
-N = 10,000 (0.855 [0.845, 0.866]; run 2 0.848 [0.837, 0.861]) and N = 100,000
-(0.864 [0.836, 0.875]; run 2 0.880 [0.862, 0.889]). The prediction was stated
+N = 1M (1.120 [1.115, 1.127]; run 2 1.134 [1.128, 1.141]) and a HOT win at
+N = 10,000 (0.850 [0.844, 0.856]; run 2 0.862 [0.853, 0.873]) and N = 100,000
+(0.933 [0.912, 0.953]; run 2 0.932 [0.907, 0.951]). The prediction was stated
 without a population and was wrong below a million keys. On Arm D the same cell
-is an Expanse win at N = 100,000 and 1M in both runs and spans parity at
-N = 10,000 (1.003 [0.989, 1.019]; run 2 1.055 [0.963, 1.186]). **Correction:**
-the `7fe02c0b` artifact had that Arm D cell as an Expanse win,
-1.057 [1.045, 1.094]; the cause of the move is unmeasured.
+is an Expanse win at every population in both runs, at N = 10,000
+1.042 [1.027, 1.065] and 1.024 [1.013, 1.040]. **Correction:** at `b868fb2e`
+the Arm C cells read 1.067 [1.063, 1.071], 0.855 [0.845, 0.866] and
+0.864 [0.836, 0.875], and the Arm D cell at N = 10,000 spanned parity,
+1.003 [0.989, 1.019] (run 2 1.055 [0.963, 1.186]), all superseded; the
+`7fe02c0b` artifact had that Arm D cell as an Expanse win,
+1.057 [1.045, 1.094]. The causes of the moves are unmeasured.
 
 ### 6.2 Where the pre-registration was refuted in Expanse's favour
 
@@ -714,14 +783,14 @@ N = 1M, HOT ÷ Expanse:
 
 | Cell | Registered (§10.7) | Run 1 | Run 2 | Label |
 |---|---|---:|---:|---|
-| `skewed` 100% hit, Arm C | HOT wins (low) | 1.222 [1.218, 1.228] | 1.234 [1.221, 1.260] | **`REFUTED`** |
-| `skewed` 100% hit, Arm D | HOT wins (low) | 1.798 [1.793, 1.803] | 1.795 [1.790, 1.801] | **`REFUTED`** |
-| `skewed` 50/50, Arm C | HOT wins (low) | 1.381 [1.375, 1.386] | 1.376 [1.370, 1.382] | **`REFUTED`** |
-| `skewed` 50/50, Arm D | HOT wins (low) | 2.000 [1.993, 2.006] | 1.993 [1.987, 1.999] | **`REFUTED`** |
-| `prefixed` 100% hit, Arm D | HOT wins (medium-high) | 1.112 [1.110, 1.115] | 1.113 [1.110, 1.115] | **`REFUTED`** |
-| `prefixed` 50/50, Arm D | HOT wins (medium-high) | 1.266 [1.262, 1.269] | 1.265 [1.260, 1.269] | **`REFUTED`** |
-| `prefixed` insert, Arm C | HOT wins (medium) | 1.336 [1.334, 1.339] | 1.336 [1.334, 1.338] | **`REFUTED`** |
-| `prefixed` insert, Arm D | HOT wins (medium) | 1.431 [1.428, 1.433] | 1.431 [1.429, 1.434] | **`REFUTED`** |
+| `skewed` 100% hit, Arm C | HOT wins (low) | 1.227 [1.219, 1.233] | 1.224 [1.217, 1.231] | **`REFUTED`** |
+| `skewed` 100% hit, Arm D | HOT wins (low) | 1.813 [1.803, 1.822] | 1.810 [1.801, 1.818] | **`REFUTED`** |
+| `skewed` 50/50, Arm C | HOT wins (low) | 1.370 [1.364, 1.377] | 1.367 [1.358, 1.374] | **`REFUTED`** |
+| `skewed` 50/50, Arm D | HOT wins (low) | 1.989 [1.981, 1.998] | 1.990 [1.973, 2.002] | **`REFUTED`** |
+| `prefixed` 100% hit, Arm D | HOT wins (medium-high) | 1.116 [1.111, 1.120] | 1.123 [1.119, 1.126] | **`REFUTED`** |
+| `prefixed` 50/50, Arm D | HOT wins (medium-high) | 1.307 [1.303, 1.312] | 1.302 [1.297, 1.307] | **`REFUTED`** |
+| `prefixed` insert, Arm C | HOT wins (medium) | 1.451 [1.447, 1.454] | 1.445 [1.441, 1.448] | **`REFUTED`** |
+| `prefixed` insert, Arm D | HOT wins (medium) | 1.547 [1.543, 1.550] | 1.540 [1.534, 1.544] | **`REFUTED`** |
 
 *(workloads: `hot_str_ptr`, `hot_str_map`)*
 
@@ -730,9 +799,12 @@ expects it; the mechanism reading does not support it". The mechanism reading
 was right and the registration was wrong, in every population and on both
 `ExpanseStrMap` arms. `prefixed` insertion is refuted at every population on
 both arms. On `prefixed` point lookup, the loss that holds on Arm C at N = 1M
-reverses on Arm D at N = 100,000 and 1M, and spans parity there at N = 10,000
-in both runs; that HOT's per-entry heap pair is what reverses it is a
-hypothesis, not a measurement. **Correction:** this paragraph previously
+reverses on Arm D at N = 100,000 and 1M; at N = 10,000 Arm D's 50/50 cell is
+Expanse's in both runs and its 100%-hit cell spans parity in both, 1.013
+[0.977, 1.076] and 0.993 [0.965, 1.071]. That HOT's per-entry heap pair is what
+reverses it is a hypothesis, not a measurement. Every winner in the table is the
+same as at `b868fb2e`, whose figures it supersedes (registered in
+`.github/superseded-figures.json`). **Correction:** this paragraph previously
 likened the reversal to the integer arms' uniform-random loss reversing on the
 map arm (§2); since §2 was re-measured at `ae9e716e` the integer map's
 uniform-random hit cell is a HOT win, so the likeness is withdrawn.
@@ -740,23 +812,23 @@ uniform-random hit cell is a HOT win, so the likeness is withdrawn.
 ### 6.3 Confirmed wins, and the rest
 
 `counter` at N = 1M is Expanse's on both `ExpanseStrMap` arms: 100% hit
-1.067 [1.063, 1.071] (C) and 1.565 [1.560, 1.571] (D); insert
-1.406 [1.403, 1.409] (C) and 1.661 [1.655, 1.667] (D) — **`CONFIRMED`**, with
-the small-N caveats of §6.1 (run 2 1.061 [1.048, 1.075], 1.573 [1.566, 1.579],
-1.403 [1.399, 1.407] and 1.661 [1.655, 1.667]). `short` 100% hit on Arm C is
-1.243 [1.239, 1.246] (run 2 1.232 [1.228, 1.236]), **`CONFIRMED`**, and an
+1.120 [1.115, 1.127] (C) and 1.656 [1.642, 1.667] (D); insert
+1.610 [1.603, 1.615] (C) and 1.898 [1.883, 1.909] (D) — **`CONFIRMED`**, with
+the small-N caveats of §6.1 (run 2 1.134 [1.128, 1.141], 1.656 [1.645, 1.666],
+1.608 [1.602, 1.613] and 1.887 [1.873, 1.897]). `short` 100% hit on Arm C is
+1.251 [1.246, 1.257] (run 2 1.239 [1.233, 1.246]), **`CONFIRMED`**, and an
 Expanse win at N = 10,000 and 100,000 in both runs too. Arm D's memory is
 `PASS_categorical_by_design` for Expanse on every representable shape from
 N = 20,000 (at N = 1M, HOT ownership 59.4–172.2 B/key against Expanse
 20.5–56.5), as §10.7 registered. HOT's ownership is the smaller at N = 1,000
 on `short`, `counter` and `skewed`, at N = 2,000 on `short` and `skewed`, and
 at N = 5,000 and 10,000 on `short` *(workload: `hot_str_map`; memory census at
-`c1b604ad`)*. **Correction:** before design B the census put the threshold at
+`5e62cfbb`, identical to `c1b604ad`)*. **Correction:** before design B the census put the threshold at
 N = 5,000 and the 1M Expanse range at 20.5–64.0; both are superseded. The cells §10.7 declined
 to predict — 50/50 lookups on `short` and `skewed`, insertion on `short` and
 `skewed`, and all of Arm E — are `not pre-registered`; at N = 1M the
-`ExpanseStrMap` ones are Expanse's (1.33–2.15 across both runs), the Arm E ones
-split as described above.
+`ExpanseStrMap` ones are Expanse's (1.37–2.10 across both runs; 1.33–2.15 at
+`b868fb2e`, superseded), the Arm E ones split as described above.
 
 ![String keys, latency at N = 1M](results/chart_string_latency.svg)
 
@@ -774,7 +846,7 @@ split as described above.
 | 200,000 | 35.5 / 20.8 | 36.5 / 57.5 | 42.3 / 45.7 | 148.5 / 59.3 | — / 59.5 |
 | 1,000,000 | 35.4 / 20.5 | 36.2 / 54.6 | 42.0 / 42.9 | 148.2 / 56.5 | — / 56.5 |
 
-Arm C ownership, B/key, at `c1b604ad`, identical in both runs *(workload: `hot_str_ptr`)*;
+Arm C ownership, B/key, at `5e62cfbb`, identical in both runs and to the two `c1b604ad` runs *(workload: `hot_str_ptr`)*;
 the 2k, 5k, 20k, 50k and 500k rows are in `results/baseline_string_memory.json`.
 **HOT is flat again**: 35.4–37.0 B/key on `short` and `counter` and 41.8–42.7
 on `skewed` from 10k to 1M, the string analogue of the integer arms'
@@ -820,11 +892,14 @@ build that reports success**, the same class as the integer arms' §3.1. Every
 withheld (45 latency cells, 36 memory cells), never a HOT number over a smaller
 population. The Expanse side is unrestricted: `ExpanseStrMap` holds all 10⁶
 272-byte keys at 56.49 B/key, identically in both runs, and `ExpanseBytesMap`
-at 353.42–353.45 B/key *(workload: `hot_string_memory`, memory census at
-`c1b604ad`; before design B these read 48.19 and 353.36–353.42, superseded)*; their 100%-hit
-lookups at N = 1M take 334.77 ns and 329.95 ns respectively, and 333.87 ns and
-329.59 ns in run 2 *(workload: `hot_string_latency`)*. The figures previously
-printed here (47.83 and 352.26 B/key; 346.16 and 326.92 ns) are superseded.
+at 336.74–336.83 B/key *(workload: `hot_string_memory`, memory census at
+`5e62cfbb`)*; their 100%-hit lookups at N = 1M take 342.48 ns (Arm C) and
+341.25 ns respectively, and 342.61 ns and 339.59 ns in run 2
+*(workload: `hot_string_latency`)*. **Correction:** at `c1b604ad` the
+`ExpanseBytesMap` figure read 353.42–353.45 B/key (before design B the two
+maps read 48.19 and 353.36–353.42), and at `b868fb2e` the lookups read 334.77 ns and 329.95 ns
+(333.87 and 329.59 in run 2); all are superseded. The figures printed before
+those (47.83 and 352.26 B/key; 346.16 and 326.92 ns) are superseded as well.
 
 ### 6.6 Scorecard
 
@@ -832,40 +907,50 @@ printed here (47.83 and 352.26 B/key; 346.16 and 326.92 ns) are superseded.
 
 | | Count, each run |
 |---|---:|
-| HOT wins (CI excludes parity) | 96 — of which 72 are scan cells |
-| Expanse wins (CI excludes parity) | 77 — none is a scan cell |
-| `BOUNDARY_RESULT` | 7 |
+| HOT wins (CI excludes parity) | 90 — of which 72 are scan cells |
+| Expanse wins (CI excludes parity) | 88 in run 1, 87 in run 2 — none is a scan cell |
+| `BOUNDARY_RESULT` | 2 in run 1, 3 in run 2 |
 | HOT column withheld (`beyond`, §10.4) | 45 |
 
-The counts are identical in the two runs but not cell for cell. Six of the seven
-`BOUNDARY_RESULT` cells are the same in both — Arm C `prefixed` 50/50 at
-N = 100,000; Arm D `counter` 100% hit, `prefixed` 100% hit and `prefixed` 50/50
-at N = 10,000; Arm E `prefixed` 50/50 at N = 10,000 and 100,000 — and the
-seventh is Arm E `short` 100% hit at N = 10,000 in run 1 and Arm E `skewed`
-100% hit at N = 10,000 in run 2, each a HOT win in the other run.
+Two `BOUNDARY_RESULT` cells are the same in both runs — Arm D `prefixed` 100%
+hit at N = 10,000 and Arm E `prefixed` insert at N = 100,000. The runs disagree
+on two cells, both Arm E `prefixed` lookups at N = 10,000: the 100%-hit cell is
+a HOT win in run 1, 0.933 [0.853, 0.993], and spans parity in run 2,
+0.962 [0.857, 1.021]; the 50/50 cell is an Expanse win in run 1,
+1.158 [1.119, 1.223], and a HOT win in run 2, 0.910 [0.838, 0.960]. **The second
+disagrees in direction, so its winner is not established**
+(`docs/BENCHMARKING.md` rule 18), and this section claims none for either cell.
 
-> **Correction: the scorecard is re-counted.** It previously read 98 HOT wins,
-> which with 77 and 7 summed to 182 of 180 cells; the `7fe02c0b` artifact holds
-> 98 / 77 / 5. Against that artifact three cells changed class in both runs —
-> Arm C `prefixed` 100% hit at N = 100,000 (`BOUNDARY_RESULT` → Expanse), Arm D
-> `prefixed` 100% hit at N = 10,000 (HOT → `BOUNDARY_RESULT`) and Arm D `counter`
-> 100% hit at N = 10,000 (Expanse → `BOUNDARY_RESULT`) — and none at N = 1M or on
-> any scan cell. The causes are unmeasured.
+> **Correction: the `b868fb2e` scorecard is superseded.** It read 96 HOT wins,
+> 77 Expanse wins and 7 `BOUNDARY_RESULT` in each run. Against it, eleven cells
+> changed class in both new runs, none of them a scan cell and none an
+> `ExpanseStrMap` cell at N = 1M. From HOT to Expanse: Arm E 100% hit on `short`
+> and `skewed` at N = 1M and at N = 10,000 (where `b868fb2e` had each as a HOT
+> win in one run and `BOUNDARY_RESULT` in the other), and Arm E insert on
+> `short` and `skewed` at N = 100,000. From HOT to `BOUNDARY_RESULT`: Arm E
+> `prefixed` insert at N = 100,000. From `BOUNDARY_RESULT` to Expanse: Arm C
+> `prefixed` 50/50 at N = 100,000, Arm D `counter` 100% hit and `prefixed` 50/50
+> at N = 10,000, and Arm E `prefixed` 50/50 at N = 100,000. The causes are
+> unmeasured. The `7fe02c0b` artifact held 98 / 77 / 5, against which
+> `b868fb2e` had moved three 100%-hit cells at N = 10,000 and 100,000, and an
+> earlier form of this table read 98 HOT wins, which with 77 and 7 summed to
+> 182 of 180 cells.
 
 Against §10.7:
 
 | Registered | Outcome |
 |---|---|
 | HOT wins ordered scan, every k, every shape (high) | **CONFIRMED**, 72 of 72 in both runs — still, after [#722](https://github.com/orieg/expanse/issues/722) moved every cell 1.38×–11.21× in Expanse's favour |
-| HOT wins `prefixed` point lookup (medium-high) | **CONFIRMED** on Arm C at N = 10k and 1M; **REFUTED** on Arm C's 100%-hit cell at 100k; **REFUTED** on Arm D at 100k and 1M, `BOUNDARY_RESULT` at 10k |
+| HOT wins `prefixed` point lookup (medium-high) | **CONFIRMED** on Arm C at N = 10k and 1M; **REFUTED** on Arm C at 100k, both cells; **REFUTED** on Arm D at 100k and 1M and on its 50/50 cell at 10k; `BOUNDARY_RESULT` on Arm D's 100%-hit cell at 10k |
 | HOT wins `prefixed` insert (medium) | **REFUTED** on both arms, at every population |
 | HOT wins the `index` memory column on long and skewed keys (high, categorical) | **CONFIRMED**, `PASS_categorical_by_design` in HOT's favour, on every shape |
 | HOT wins `skewed` point lookup (low) | **REFUTED** on both arms, at every population |
-| Expanse wins `counter` lookup and insert (high) | **CONFIRMED** at N = 1M; **UNPREDICTED LOSS** on Arm C's 100%-hit lookup at 10k and 100k; `BOUNDARY_RESULT` on Arm D's at 10k |
+| Expanse wins `counter` lookup and insert (high) | **CONFIRMED** at N = 1M, and on Arm D at every population; **UNPREDICTED LOSS** on Arm C's 100%-hit lookup at 10k and 100k |
 | Expanse wins `short` 100%-hit lookup, Arm C (medium) | **CONFIRMED**, at every population |
 | Expanse wins `ownership` memory on `counter` and `short` (low-medium) | **CONFIRMED** on `counter`; **REFUTED** on `short` |
 | Expanse wins Arm D memory (high, categorical) | **CONFIRMED**, `PASS_categorical_by_design`, from N = 5,000 |
 | `λ_chunk` cascade near N ≈ 1.23 × 10⁵ (hypothesis) | consistent, not confirmed — §6.4 |
+
 ## 7. The concurrent arm: HOT-ROWEX against the multi-writer engine
 
 Delivers [#692](https://github.com/orieg/expanse/issues/692): HOT's **ROWEX**

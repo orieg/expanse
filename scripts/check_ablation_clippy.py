@@ -283,8 +283,8 @@ def self_test() -> int:
     ]:
         if tuple(sorted(must)) not in {tuple(sorted(c)) for c in configs}:
             fails.append(f"live plan is missing {must}")
-    if "ablation-blob-writer-arenas" not in retired:
-        fails.append("live plan does not treat ablation-blob-writer-arenas as retired")
+    if "ablation-unlocked-plain-acct" not in retired:
+        fails.append("live plan does not treat ablation-unlocked-plain-acct as retired")
     if ("ablation-blob-serial-writers", "ablation-blob-shared-arena") not in exclusive:
         fails.append("live plan lost the blob serial/shared-arena exclusion")
 

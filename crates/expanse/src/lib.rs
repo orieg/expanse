@@ -36,33 +36,6 @@ extern crate alloc as core_alloc;
 #[cfg(not(any(target_pointer_width = "64", target_pointer_width = "32")))]
 compile_error!("expanse supports 64-bit and 32-bit targets");
 
-#[cfg(feature = "ablation-striped-freelist")]
-compile_error!(
-    "ablation-striped-freelist is deprecated; per-stripe freelists are now the production default. \
-     To measure unstriped freelists, use ablation-unstriped-freelist."
-);
-
-#[cfg(feature = "ablation-sharded-alloc")]
-compile_error!(
-    "ablation-sharded-alloc is retired; sharded allocator accounting counters are now the \
-     production default. To measure the shared counters they replaced, use \
-     ablation-unsharded-alloc."
-);
-
-#[cfg(feature = "lock-padded")]
-compile_error!(
-    "lock-padded is retired; the writer mutex, writer gate, tree population counter and version \
-     word are on their own cache lines by default. To measure the packed layout, use \
-     ablation-unpadded-lock."
-);
-
-#[cfg(feature = "ablation-striped-epoch")]
-compile_error!(
-    "ablation-striped-epoch is retired; striped epoch bins are the production default. It was \
-     previously a no-op alias, which compared the default with itself. To measure multi-writer \
-     scaling on the default build, use the writer_scaling suite."
-);
-
 #[cfg(feature = "ablation-unlocked-plain-acct")]
 compile_error!(
     "ablation-unlocked-plain-acct is retired (Refs #1679): a plain tree's accounting updates are \
@@ -75,12 +48,6 @@ compile_error!(
     "packed-suffix has been promoted to the default (Refs #1586, concurrency METHODOLOGY §47): \
      string suffix leaves are NodeAlloc blocks in every build. Use ablation-unpacked-suffix to \
      restore one global allocation per suffix."
-);
-
-#[cfg(feature = "ablation-blob-writer-arenas")]
-compile_error!(
-    "ablation-blob-writer-arenas has been promoted to the default architecture (Refs #929); \
-     use ablation-blob-shared-arena to restore the shared-arena path."
 );
 
 #[cfg(all(

@@ -2107,9 +2107,9 @@ causality (§8.20.3).
 
 **Ablating the default.** `ablation-unsharded-alloc` never allocates the shards,
 restoring the shared atomics; `ablation-unpadded-lock` makes `Line<X>` a
-transparent alias again. Neither is a no-op, and the retired names
-(`ablation-sharded-alloc`, `lock-padded`) are `compile_error!`s naming their
-replacements (§2.7).
+transparent alias again. Neither is a no-op (§2.7). The names the promotion
+retired, `ablation-sharded-alloc` and `lock-padded`, are no longer declared
+features, so a build requesting either fails as an unknown feature.
 
 #### 11.10.10 The plain-tree cost of the promotion: attributed, and removed on wasm (Refs #998)
 

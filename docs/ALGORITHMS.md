@@ -90,7 +90,7 @@ Expanse uses an adaptive least-compressed-form ladder with hysteresis bands to a
 
    The trade is spare capacity: up to three unused slots per subexpanse while it holds 16 entries or fewer, and up to seven in the coarsened 24/32 tail, so at most 56 bytes per subexpanse for 8-byte `Edge32` children and 28 for 4-byte values. Dense and sequential key shapes fill their subarrays and pay nothing measurable; sparse shapes, whose subexpanses hold one to three entries, pay the most (see the density table in [DATABASE.md](DATABASE.md)).
 
-**What reaches the flat insert walk.** The root-leaf handling behind step 1 and the cache in step 3 are the two ways an insert never runs `mutate_map::map_insert_with_path_flat` (map) or `mutate::insert_with_path_flat` (set) at all, which is what a per-arm cost prediction has to count rather than counting keys. A `MapCore` whose root is still a leaf — up to `ROOT_LEAF_CAP` keys — inserts into the leaf array directly; the key that crosses that capacity promotes the root and every later insert descends. Above it, the insert-path cache (`InsertPathMap`, step 3) completes an insert inside the cached terminal whenever the new key shares the previous key's upper 56 bits, so a workload whose keys arrive in prefix order reaches the walk far less often than one whose keys scatter. Two caller classes never take the cache: the pathless entry points (`insert_pathless`, `ins_slot_pathless`, `remove_pathless`), which `ExpanseStrMap`'s per-chunk sub-maps use and which pass a fresh empty path whose sentinel prefix matches no key, and any deferred (shared) tree, which dispatches through `by_mode!` to the OCC walk instead. `ExpanseBytesMap` holds an `ExpanseMap` and so does use the cache, though its keys are 64-bit hashes and rarely share a prefix.
+**What reaches the flat insert walk.** The root-leaf handling behind step 1 and the cache in step 3 are the two ways an insert never runs `mutate_map::map_insert_with_path_flat` (map) or `mutate::insert_with_path_flat` (set) at all, which is what a per-arm cost prediction has to count rather than counting keys. A `MapCore` whose root is still a leaf — up to `ROOT_LEAF_CAP` keys — inserts into the leaf array directly; the key that crosses that capacity promotes the root and every later insert descends. Above it, the insert-path cache (`InsertPathMap`, step 3) completes an insert inside the cached terminal whenever the new key shares the previous key's upper 56 bits, so a workload whose keys arrive in prefix order reaches the walk far less often than one whose keys scatter. Two caller classes never take the cache: the pathless entry points (`insert_pathless_dispatch`, `ins_slot_pathless_dispatch`, `remove_pathless_dispatch`), which `ExpanseStrMap`'s per-chunk sub-maps use and which pass a fresh empty path whose sentinel prefix matches no key, and any deferred (shared) tree, which dispatches through `by_mode!` to the OCC walk instead. `ExpanseBytesMap` holds an `ExpanseMap` and so does use the cache, though its keys are 64-bit hashes and rarely share a prefix.
 
 ### 3.3 Ordered Iteration (`iter` / `range`, forward & reverse)
 
@@ -439,7 +439,7 @@ intermediate nodes and then takes one divergence step:
   (`crates/expanse/src/get.rs`), whose dispatch loop performs no stores.
 - $C_{\text{diverge}}$ is the terminal-chunk slot insertion, a suffix split, or — on a
   **non-terminal miss** — a second, full descent of the same sub-map by
-  `MapCore::insert_pathless`, which enters `map_insert_with_path_flat`
+  `MapCore::insert_pathless_dispatch`, which enters `map_insert_with_path_flat`
   (`crates/expanse/src/mutate_map.rs`) from the root.
 
 **The non-terminal miss pays two descents of one sub-map.** This is the mechanism behind
@@ -488,20 +488,20 @@ descent is cheap there.
   The full pre-registration, per-arm predictions and falsifier are recorded on #813.
 
 The non-terminal path therefore stays `node.map.get(chunk)` followed by
-`insert_pathless` on a miss, and the 1.106× on `judysl_insert_expanse_dl/random` is a
+`insert_pathless_dispatch` on a miss, and the 1.106× on `judysl_insert_expanse_dl/random` is a
 known, understood cost rather than an open defect. Reopening it is an engine-level
 question — making the flat insert walk's hit path cost what the read walk costs, which
 would also benefit every insert of a present key — and belongs to its own issue with its
 own benchmark arm.
 
 ### 7.2 Terminal Slot Insertion (Increment B)
-On the terminal chunk ($< 8$ bytes remaining), `ins_slot` must unconditionally return a writable slot, making `ins_slot_pathless` mandatory.
-Pre-existing implementations invoked `if !node.map.contains_key(chunk) { self.pop += 1; }` prior to `ins_slot_pathless`, executing two consecutive trie descents for every terminal entry.
+On the terminal chunk ($< 8$ bytes remaining), `ins_slot` must unconditionally return a writable slot, making `ins_slot_pathless_dispatch` mandatory.
+Pre-existing implementations invoked `if !node.map.contains_key(chunk) { self.pop += 1; }` prior to `ins_slot_pathless_dispatch`, executing two consecutive trie descents for every terminal entry.
 
 Increment B eliminates the redundant read descent by capturing `node.map.len()` before insertion:
 ```rust
 let len_before = node.map.len();
-let slot = node.map.ins_slot_pathless(alloc, chunk);
+let slot = node.map.ins_slot_pathless_dispatch::<false, false>(alloc, chunk);
 if node.map.len() > len_before {
     self.pop += 1;
 }

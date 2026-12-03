@@ -1122,28 +1122,6 @@ impl Default for WriterGate {
     }
 }
 
-/// Marker trait for trie engines that support multi-writer Optimistic Lock Coupling.
-///
-/// # Safety
-///
-/// Implementors must uphold the multi-writer OLC protocol invariants specified in
-/// `docs/ARCHITECTURE.md` §4.2:
-///
-/// 1. **Per-Node Write Locking (S5)**: Any shared mutation to a branch node or its child
-///    slots must occur under an acquired `NodeLock` (via `version_try_lock`).
-/// 2. **Acyclic Lock Acquisition (S6)**: Locks along root-to-leaf paths must be acquired
-///    strictly top-down. A writer must never request an ancestor lock while holding a
-///    descendant lock.
-/// 3. **Release-Acquire Visibility (S8)**: New child nodes and leaf payloads must be
-///    published using release-acquire ordering via `version_unlock`.
-/// 4. **Obsolete Node Retirement (S3)**: Any node replaced by reorganization must be marked
-///    [`OBSOLETE`] before its incoming slot in the parent is rewritten.
-/// 5. **Bottom-Up Population Convergence (S7)**: Ancestor `pop0` counts must be updated
-///    via isolated bottom-up locks conforming to Rule (a) and Rule (b).
-#[cfg(feature = "std")]
-#[allow(dead_code)]
-pub(crate) unsafe trait OlcEngine: Send {}
-
 /// Reader: loads a node's seqlock version word, returning `None` if
 /// torn (odd). Node versions are `u32` (half-words; see Phase 7 node
 /// layouts).
