@@ -59,7 +59,7 @@ Every cell, with its interval and per-run verdict, is in [`results/era_0_18_82eb
 
 ## Not in this record
 
-These figures come from the same evaluation, but their records were not found with the timed runs on the reference host. They were produced on the build host, and stay unsourced pending re-measurement ([#1682](https://github.com/orieg/expanse/issues/1682)):
+These figures come from the same evaluation, but their records were not found with the timed runs on the reference host. They were produced on the build host and stay unsourced; no re-measurement is planned since [#1682](https://github.com/orieg/expanse/issues/1682) closed as a characterised limitation:
 
 - the `mtr --suite=oqgraph` outcome, 26/26 tests in each arm (written by `scripts/install_and_mtr.sh` to `mtr-<arm>.log`);
 - the 1,428 SQL result comparisons, 716 in `check-small` and 712 in `check-bench`, with 0 mismatches (written by `scripts/oqdrv.py check` to `check-small.json` and `check-bench.json`);
