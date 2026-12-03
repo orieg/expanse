@@ -2022,8 +2022,7 @@ jobs:
     name: Compat / PHP-Judy Extension (Linux)
     needs: [detect-changes, fast-lane]
     if: needs.detect-changes.outputs.rust-src == 'true' || github.event_name != 'pull_request' || needs.detect-changes.outputs.ci-workflow-all == 'true' || contains(needs.detect-changes.outputs.changed-jobs, '|php-judy-compat|')
-    # Stays on 24.04: GCC 15 rejects php-judy's `Pvoid_t *` value pointers against Judy.h's macros, pending the §4.1 decision (#1622, docs/CI.md §12.5).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2590,6 +2589,15 @@ jobs:
       # J1C/JLC through the classic macros, which exit via JUDYERROR when a
       # zero count leaves the error record unwritten (COMPAT.md D7). Run
       # preloaded, relinked against libexpanse, and built on its Judy.h.
+      # The value-returning macros must accept a `Word_t *` and a `Pvoid_t *`
+      # value pointer, as the stock header does, with the incompatible-pointer
+      # error made explicit whatever the compiler's default (COMPAT.md D11).
+      - name: Value pointer smoke (COMPAT.md D11)
+        run: |
+          cc -std=c11 -Werror=incompatible-pointer-types -c crates/expanse-capi/smoke/value_pointer_smoke.c -o value_stock.o
+          cc -std=c11 -Werror=incompatible-pointer-types -Iinclude -c crates/expanse-capi/smoke/value_pointer_smoke.c -o value_own.o
+          cc -std=c11 -Werror=incompatible-pointer-types -DJUDY_STRICT_MACROS -Iinclude -c crates/expanse-capi/smoke/value_pointer_smoke.c -o value_own_strict.o
+
       - name: Count errno smoke (COMPAT.md D7)
         run: |
           cargo build --release -p expanse-capi
