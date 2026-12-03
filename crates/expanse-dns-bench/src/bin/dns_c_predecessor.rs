@@ -33,7 +33,7 @@
 //! | `miss_gen_method` | `miss_new_sld`: the continuation of the population's generator stream. `miss_under_sld`: a generator-rule label in front of a uniformly drawn present two-label name, rejected on membership |
 //! | `value_dereference` | `black_box` of value + returned key length + the key's last byte |
 //! | `measured_region` | Probe passes only; generation, encoding, builds, validation and drops are outside the window; one discarded warm-up pass per arm |
-//! | `arm_symmetry` | Identical names, values, build order and probe order; `u64` payload on every arm. The arms differ in how the key reaches the sink, which is what the row measures: the Expanse arms rebuild it into a 512-byte stack buffer, `btreemap` returns a borrowed key, and `knot_qp` returns the value alone, the key being read from the harness's table of names through it; `knot_qp` is reached through one C call per lookup with no cross-language inlining; with the `bind` feature, `bind_qp` returns the index alone through two calls per lookup and its key is read the same way, and on the `no_predecessor` probes it folds a leaf where the other arms fold nothing; `expanse_dns` takes the wire name, converts it inside the window and returns the value alone, its key read the same way; every timed pass reads its probes from one contiguous buffer (`Block`, amendment A6), as the BIND arms read their names from one shared block |
+//! | `arm_symmetry` | Identical names, values, build order and probe order; `u64` payload on every arm. The arms differ in how the key reaches the sink, which is what the row measures: the Expanse arms rebuild it into a 512-byte stack buffer, `btreemap` returns a borrowed key, and `knot_qp` returns the value alone, the key being read from the harness's table of names through it; `knot_qp` is reached through one C call per lookup with no cross-language inlining; with the `bind` feature, `bind_qp` returns the index alone through two calls per lookup and its key is read the same way, and on the `no_predecessor` probes it folds a leaf where the other arms fold nothing; `expanse_dns` takes the wire name, converts it inside the window and returns the value alone, its key read the same way; `expanse_dns_name` (amendment A10) takes the same wire name and has the map write the predecessor's wire name into a 255-octet stack buffer, reading no table, and folds the value, the returned length and the name's last label octet; every timed pass reads its probes from one contiguous buffer (`Block`, amendment A6), as the BIND arms read their names from one shared block |
 //! | `statistics` | One round per process, arm order rotated by the round; `run_all.py` runs 12 processes and publishes the geometric mean of the per-round ratio of each arm to `knot_qp` with a BCa 95% interval on the per-round log ratios |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: clean timed region, every arm's answer checked against `BTreeMap`'s before timing. |
 
@@ -47,6 +47,8 @@ use expanse_dns_bench::{Block, KnotTrie, TWINS, build_knot};
 #[cfg(feature = "bind")]
 use expanse_dns_bench::{build_dns, wire_from_key_nul};
 use expanse_trie::ExpanseOrderedBytesMap;
+#[cfg(feature = "bind")]
+use expanse_trie::dns::WIRE_NAME_MAX;
 use expanse_trie::strmap::ExpanseStrMap;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -218,6 +220,14 @@ fn main() {
                         want.map(|(_, v)| *v),
                         "{class}: expanse_dns disagrees with btreemap"
                     );
+                    let mut owner = [0u8; WIRE_NAME_MAX];
+                    assert_eq!(
+                        dnsmap
+                            .predecessor_name(kw, &mut owner)
+                            .map(|(len, v)| (owner[..len].to_vec(), v)),
+                        want.map(|(key, v)| (wire_from_key_nul(key), *v)),
+                        "{class}: expanse_dns_name disagrees with btreemap"
+                    );
                 }
                 #[cfg(feature = "bind")]
                 let bnames = BindNames::from_keys_nul(&probes);
@@ -279,6 +289,23 @@ fn main() {
                             Some(v) => fold(v, &w.keys_nul[v as usize]),
                             None => 0,
                         })
+                    }),
+                });
+                #[cfg(feature = "bind")]
+                arms.push(Arm {
+                    name: "expanse_dns_name",
+                    pass: Box::new({
+                        // The closure owns its buffer, as a caller would.
+                        let (map, blk) = (&dnsmap, &blk_probes_wire);
+                        let mut owner = [0u8; WIRE_NAME_MAX];
+                        move |r| {
+                            pass_pred(blk, r, |k| match map.predecessor_name(k, &mut owner) {
+                                Some((len, v)) => v
+                                    .wrapping_add(len as u64)
+                                    .wrapping_add(u64::from(owner[len.saturating_sub(2)])),
+                                None => 0,
+                            })
+                        }
                     }),
                 });
                 #[cfg(feature = "bind")]

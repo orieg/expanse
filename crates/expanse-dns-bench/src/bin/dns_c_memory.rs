@@ -16,6 +16,10 @@
 //! requested of the context. The context must hold nothing once the trie
 //! and the records are freed, or the run fails.
 //!
+//! Amendment A9 adds `expanse_dns`: `ExpanseDnsMap` built from the wire
+//! names, counted as the other Rust arms are, with its `mem_used()` beside
+//! `expanse_direct`'s so the two can be compared within one run.
+//!
 //! Nothing is timed. The counts are exact and identical on every run.
 //!
 //! # Workload shape
@@ -31,16 +35,18 @@
 //! | `miss_gen_method` | n/a (no lookup) |
 //! | `value_dereference` | n/a; every key is read back once after the census, outside it |
 //! | `measured_region` | Nothing is timed. The byte window opens on an empty structure and closes when the last insert returns; names, keys and the build order exist before it opens and are not counted |
-//! | `arm_symmetry` | Identical names, values and build order; `u64` payload on every arm. Each arm is charged the keys it stores: `BTreeMap` and `qp-trie` own one `Vec<u8>` per key, cloned at its exact length; `knot_qp` copies each key itself; the Expanse arms store key bytes in their nodes. Requested bytes on every arm: `Layout::size` for the Rust arms, the `len` Knot passes its allocator for `knot_qp`; the 16-byte size header the counting context puts in front of each Knot block is not counted; with the `bind` feature, `bind_qp` is charged `isc_mem_inuse` of its own context, which holds the trie and the per-leaf name records it needs in place of key bytes |
+//! | `arm_symmetry` | Identical names, values and build order; `u64` payload on every arm. Each arm is charged the keys it stores: `BTreeMap` and `qp-trie` own one `Vec<u8>` per key, cloned at its exact length; `knot_qp` copies each key itself; the Expanse arms store key bytes in their nodes, `expanse_dns` after encoding each wire name itself. Requested bytes on every arm: `Layout::size` for the Rust arms, the `len` Knot passes its allocator for `knot_qp`; the 16-byte size header the counting context puts in front of each Knot block is not counted; with the `bind` feature, `bind_qp` is charged `isc_mem_inuse` of its own context, which holds the trie and the per-leaf name records it needs in place of key bytes |
 //! | `statistics` | Exact byte and allocation counts, one per cell, no interval |
 //! | `verdict` | **PASS** `[verified: CODE READ]`: requested bytes of the build alone, per arm, in both orders; the Knot counters are checked to return to zero. |
 
 #[cfg(feature = "bind")]
-use expanse_dns_bench::bind::{BindTrie, fill_bind, population_wires};
+use expanse_dns_bench::bind::{BindTrie, fill_bind};
 use expanse_dns_bench::dns_common::{ORDERS, QpTrie, World, cli, emit_with_twins, nul_free};
-use expanse_dns_bench::{KnotTrie, TWINS, counted_allocs, counted_bytes, fill_knot};
-use expanse_trie::ExpanseOrderedBytesMap;
+use expanse_dns_bench::{
+    KnotTrie, TWINS, counted_allocs, counted_bytes, fill_knot, wire_from_key_nul,
+};
 use expanse_trie::strmap::{ExpanseStrMap, NulFreeStr};
+use expanse_trie::{ExpanseDnsMap, ExpanseOrderedBytesMap};
 use serde_json::{Value, json};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::BTreeMap;
@@ -107,14 +113,21 @@ fn row(n: usize, order: &str, arm: &str, bytes: usize, allocs: usize) -> Value {
     })
 }
 
+/// The row with the map's own byte count beside the allocator's.
+fn with_mem_used(mut r: Value, mem_used: usize) -> Value {
+    r.as_object_mut()
+        .expect("row object")
+        .insert("mem_used".into(), json!(mem_used));
+    r
+}
+
 fn main() {
     let cli = cli();
     let mut rows = Vec::new();
     for &n in &cli.pops {
         let w = World::new(n);
         let stored: usize = w.keys_nul.iter().map(Vec::len).sum();
-        #[cfg(feature = "bind")]
-        let wires = population_wires(&w);
+        let wires: Vec<Vec<u8>> = w.keys_nul.iter().map(|k| wire_from_key_nul(k)).collect();
         for order in ORDERS {
             let build = w.build_order(order);
             let first = rows.len();
@@ -139,7 +152,25 @@ fn main() {
                 m
             });
             assert!((0..n).all(|i| m.get(nul_free(&w.keys_direct[i])) == Some(i as u64)));
-            rows.push(row(n, order, "expanse_direct", bytes, allocs));
+            rows.push(with_mem_used(
+                row(n, order, "expanse_direct", bytes, allocs),
+                m.mem_used(),
+            ));
+            drop(m);
+
+            let (m, bytes, allocs) = census(|| {
+                let mut m = ExpanseDnsMap::new();
+                for &i in &build {
+                    m.insert(&wires[i], i as u64).expect("a wire name");
+                }
+                m
+            });
+            assert_eq!(m.len() as usize, n, "expanse_dns population");
+            assert!((0..n).all(|i| m.get(&wires[i]) == Some(i as u64)));
+            rows.push(with_mem_used(
+                row(n, order, "expanse_dns", bytes, allocs),
+                m.mem_used(),
+            ));
             drop(m);
 
             let (m, bytes, allocs) = census(|| {

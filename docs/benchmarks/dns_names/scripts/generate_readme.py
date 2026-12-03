@@ -48,6 +48,17 @@ D_FILES = {wid: stem.replace("c_", "c_dns_", 1) for wid, stem in C_FILES.items()
 E_FILES = {wid: stem.replace("c_dns_", "c_dns_a6_", 1) for wid, stem in D_FILES.items()}
 #: Amendment A7: A6's harness, the map's key assembled in whole words.
 F_FILES = {wid: stem.replace("c_dns_", "c_dns_a7_", 1) for wid, stem in D_FILES.items()}
+#: Amendment A9: the map on a trie of its own; its dispatch runs the census too.
+G_FILES = {wid: stem.replace("c_dns_", "c_dns_a9_", 1) for wid, stem in D_FILES.items()}
+G_MEM = "c_dns_a9_memory"
+#: Amendment A10: a predecessor lookup that returns the name, and a leaf search by word.
+H_FILES = {wid: stem.replace("c_dns_", "c_dns_a10_", 1) for wid, stem in D_FILES.items()}
+H_MEM = "c_dns_a10_memory"
+NAME = run_all.DNS_NAME
+#: A10's L1: the dev-box Callgrind replica of `dnsmap_predecessor`, base and change.
+L1_FILE = "callgrind_a10_leaf_search.json"
+#: A9's J2, as pre-registered: `mem_used(expanse_direct) - mem_used(expanse_dns)`, in bytes.
+J2_DIFF = {1_000: 21_904, 10_000: 221_296, 100_000: 2_169_984, 1_000_000: 21_804_384}
 DNS = run_all.DNS
 KNOT = run_all.KNOT
 BIND = run_all.BIND
@@ -239,6 +250,25 @@ def check_bytes_at(a: str, b: str, pops: tuple):
                     continue
                 yield (n, order), x["requested_bytes"] < y["requested_bytes"]
     return check
+
+
+def check_j2(rows, _derived):
+    for n, want in J2_DIFF.items():
+        for order in ORDERS:
+            x, y = rows.get((n, order, "expanse_direct")), rows.get((n, order, DNS))
+            if x is None or y is None:
+                continue
+            yield (n, order), x["mem_used"] - y["mem_used"] == want
+
+
+def check_j3(rows, _derived):
+    for n in EVAL_N:
+        for order in ORDERS:
+            for twin in (KNOT, BIND):
+                x, y = rows.get((n, order, DNS)), rows.get((n, order, twin))
+                if x is None or y is None:
+                    continue
+                yield (n, order, twin), x["requested_bytes"] < y["requested_bytes"]
 
 
 def scaling(arts, arm: str, readers: int) -> list[dict | None]:
@@ -514,17 +544,216 @@ def b_section(B: dict, PRE: str) -> list[str]:
     return out
 
 
-def d_section(D: dict, V: dict, amend: str = "A5") -> list[str]:
-    """Amendment A5's section, A6's or A7's: `ExpanseDnsMap` against both name-server tries."""
+def dns_memory_table(g_mem) -> list[str]:
+    """A9's census: the DNS name map beside the string-map form and both tries."""
+    m = g_mem[0] or g_mem[1]
+    if m is None:
+        return []
+    mr = memory_rows(m)
+    same = (g_mem[0] is not None and g_mem[1] is not None
+            and g_mem[0]["memory"] == g_mem[1]["memory"])
+    arms = (DNS, "expanse_direct", KNOT, BIND)
+    out = ["### Live heap after the build", "",
+           f"Workload `dns_c_memory` {measured_tag(g_mem)}. Bytes per name, exact counts with "
+           f"no interval: requested bytes of everything the build left live for each arm, and "
+           f"`mem_used()` for the two Expanse arms. `{BIND}`'s figure includes the name records "
+           f"the arm must keep because the trie stores no key. "
+           + ("The two dispatches' counts are identical." if same else
+              "One dispatch is committed." if None in g_mem else
+              "THE TWO DISPATCHES' COUNTS DIFFER; the table shows dispatch 1."), "",
+           "| n | order | " + " | ".join(f"`{a}` requested" for a in arms)
+           + f" | `{DNS}` `mem_used()` | `expanse_direct` `mem_used()` |",
+           "|" + "---|" * (len(arms) + 4)]
+    pops = sorted({k[0] for k in mr})
+    for n in pops:
+        for order in ORDERS:
+            cells = [f"{mr[(n, order, a)]['requested_bytes'] / n:.2f}" for a in arms]
+            out.append(f"| {n_fmt(n)} | {order} | " + " | ".join(cells)
+                       + f" | {mr[(n, order, DNS)]['mem_used'] / n:.2f}"
+                       + f" | {mr[(n, order, 'expanse_direct')]['mem_used'] / n:.2f} |")
+    out.append("")
+    for n in pops:
+        if n in EVAL_N:
+            continue
+        for order in ORDERS:
+            for twin in (KNOT, BIND):
+                x, y = mr[(n, order, DNS)]["requested_bytes"], mr[(n, order, twin)]["requested_bytes"]
+                out.append(f"- `dns_c_memory` `{DNS}` against `{twin}`, n = {n_fmt(n)}, {order} "
+                           f"(no prediction): {'fewer' if x < y else 'more'} requested bytes, "
+                           f"{x / n:.2f} against {y / n:.2f} B/name")
+    out.append("")
+    return out
+
+
+def a8_section(results: Path) -> list[str]:
+    """Amendment A8's record: a narrower suffix-leaf header, measured and rejected."""
+    path = results / "a8_suffix_header.json"
+    if not path.is_file():
+        return []
+    d = json.loads(path.read_text(encoding="utf-8"))
+    h2, h3, h4 = d["h2"], d["h3"], d["h4"]
+    ops = h4["ops"]
+    out = ["## A 12-byte suffix-leaf header for the string map (A8): rejected", "",
+           "A8 narrowed the string map's suffix-leaf header from 16 bytes to 12 "
+           f"(`{d['head']}` against `{d['base']}`) and required H1, H2 and H4 to hold for the "
+           "change to be kept (METHODOLOGY.md A8.4). H4 does not hold, and the change is "
+           "reverted; the string map's layout is the one every other section measured, except "
+           "A9's `expanse_direct` and `expanse_ordered` rows, which were taken with the narrow "
+           "header.", "",
+           f"- H1 (exact suffix bytes at n = 24 and 2,000): {d['h1']['verdict']}, in the "
+           "crate's bounds test at that commit.",
+           f"- H2 (exact `mem_used()` drop): {h2['verdict']}, {h2['exact']} of {h2['cells']} "
+           f"cells exact, one `dns_memory` run at each commit ({h2['runs'][0]}, "
+           f"{h2['runs'][1]}).",
+           f"- H3 (requested bytes lower in sixteen cells): {h3['verdict']}, lower in "
+           f"{h3['lower']} of {h3['cells']}.",
+           f"- H4 (no `strmap_*` arm above +0.1% instructions): {h4['verdict']} "
+           f"({h4['run']}). In a {h4['replica']}:"]
+    for arm, c in h4["arms"].items():
+        out.append(f"  - `{arm}`: {c['base']:,} against {c['head']:,} instructions over "
+                   f"{ops:,} operations, {(c['head'] - c['base']) / ops:+.2f} per operation "
+                   f"({100 * (c['head'] - c['base']) / c['base']:+.2f}%).")
+    out += [f"- Attribution of the lookup arms: {h4['attribution']}. One instruction on a "
+            "lookup of about 350 is already past the bound, so no form of the narrow field "
+            "was found that meets it.", ""]
+    return out
+
+
+def walk_line(results: Path) -> str:
+    """The predecessor steps' move to the slot walk: its counts, from the committed replica."""
+    path = results / "callgrind_a10_slot_walk.json"
+    if not path.is_file():
+        return ""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    ops = d["ops"]
+    arms = "; ".join(
+        f"`{arm}` {c['base']:,} to {c['head']:,} instructions, {c['base'] / ops:.1f} to "
+        f"{c['head'] / ops:.1f} per lookup ({100 * (c['head'] - c['base']) / c['base']:+.2f}%)"
+        for arm, c in d["arms"].items())
+    return ("After A10 was registered, the trie's predecessor steps were moved from the "
+            "engine's general predecessor walk to the one that returns the value slot "
+            f"(`{d['head']}` against `{d['base']}`), with no engine change: {arms}. Exact "
+            f"counts from the same kind of replica ({d['toolchain']}), "
+            "`results/callgrind_a10_slot_walk.json`; no other arm of the bench differs. It "
+            "carries no prediction of its own, and the runs of this section are of the map "
+            "with it.")
+
+
+def decode_line(results: Path) -> str:
+    """The key-to-name conversion's steps: each one's count, kept or not."""
+    path = results / "callgrind_a10_decode.json"
+    if not path.is_file():
+        return ""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    ops, steps = d["ops"], d["steps"]
+    first = steps[0]
+    parts = [f"`{first['commit']}` ({first['what']}): {first['instructions']:,} instructions "
+             f"over {ops:,} lookups, {first['instructions'] / ops:.1f} per lookup"]
+    prev = first
+    for st in steps[1:]:
+        delta = 100 * (st["instructions"] - prev["instructions"]) / prev["instructions"]
+        parts.append(f"`{st['commit']}` ({st['what']}): {st['instructions']:,}, {delta:+.2f}% "
+                     f"on the step before, {'kept' if st['kept'] else 'not kept'}")
+        prev = st if st["kept"] else prev
+    return (f"The conversion of the key back to a name, on `{d['arm']}`, step by step: "
+            + "; ".join(parts) + ". Exact counts from the same kind of replica, "
+            "`results/callgrind_a10_decode.json`; no other arm differs between the steps.")
+
+
+def remeasured_line(results: Path, V: dict) -> str:
+    """The correction beside A10's figures: which pair of runs they replace, and why."""
+    path = results / "a10_remeasured.json"
+    if not path.is_file():
+        return ""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    moved = [f"{k} was {v} and is {V.get(k)}" for k, v in d["replaced_verdicts"].items()
+             if V.get(k) != v]
+    verdicts = ("The verdicts read on the earlier pair are the same on this one."
+                if not moved else "Verdicts that differ from the earlier pair: "
+                + "; ".join(moved) + ".")
+    return ("Correction: the figures of this section replace a pair of runs at "
+            f"`{d['replaced_commit']}` ({', '.join(d['replaced_runs'])}), whose artifacts are "
+            "in the repository's history at that commit. Lookups on the measured paths "
+            "changed after it: " + "; ".join(d["changes_since"]) + ". " + verdicts)
+
+
+def l1_line(results: Path) -> tuple[str, str]:
+    """A10's L1 verdict and its sentence, from the committed Callgrind replica."""
+    path = results / L1_FILE
+    if not path.is_file():
+        return "not measured", "L1 (`dnsmap_predecessor/names` retires fewer instructions): not measured."
+    d = json.loads(path.read_text(encoding="utf-8"))
+    arm = d["arms"]["dnsmap_predecessor/names"]
+    base, head, ops = arm["base"], arm["head"], d["ops"]
+    verdict = "PASS" if head < base else "REFUTED"
+    kept = ("" if verdict == "PASS" else
+            " By A10.5 the search change is reverted: this is a recorded negative, and the "
+            "runs of this section are of the map without it.")
+    return verdict, (
+        f"L1 (`dnsmap_predecessor/names` retires fewer instructions at `{d['head']}` than at "
+        f"`{d['base']}`): {verdict}, {base:,} against {head:,} instructions over {ops:,} "
+        f"lookups, {base / ops:.1f} against {head / ops:.1f} per lookup "
+        f"({100 * (head - base) / base:+.2f}%). Exact counts from a Callgrind replica of the "
+        f"`instructions` bench ({d['toolchain']}), `results/{L1_FILE}`; the pull request's "
+        "own Callgrind job compares against `main`, where the map is another structure." + kept)
+
+
+def d_section(D: dict, V: dict, amend: str = "A5", g_mem=None, later: bool = False,
+              l1: str = "", walk: str = "", decode: str = "") -> list[str]:
+    """Amendment A5's section, A6's, A7's, A9's or A10's: `ExpanseDnsMap` against both name-server tries."""
     a6 = amend != "A5"
-    files = {"A5": D_FILES, "A6": E_FILES, "A7": F_FILES}[amend]
+    files = {"A5": D_FILES, "A6": E_FILES, "A7": F_FILES, "A9": G_FILES, "A10": H_FILES}[amend]
     d_get, d_pred, d_enc = (D[w] for w in files)
     over = lambda twin: f"{DNS}_over_{twin}"  # noqa: E731
     ids = {"A5": ("D1", "D2", "D3", "D4", "D5"), "A6": ("E1", "E2", "E3", "E4"),
-           "A7": ("F1", "F2", "F3", "F4", "F5")}[amend]
+           "A7": ("F1", "F2", "F3", "F4", "F5"), "A9": ("J4",), "A10": ("L4",)}[amend]
     speed = [V.get(p) for p in ids]
     met = all(v == "PASS" for v in speed)
-    if amend == "A7":
+    if amend == "A10":
+        out = ["## A predecessor lookup that returns the name (A10)", "",
+               f"`{NAME}` is `ExpanseDnsMap::predecessor_name`: the lookup of `{DNS}` with the "
+               "wire name of what it found written into the caller's 255-octet buffer, rebuilt "
+               "from the node chunks and the leaf block the lookup read. It reads no table; "
+               f"`{DNS}`, `{KNOT}` and `{BIND}` return a value through which the harness reads "
+               "the name from its table of names. A10.1 also registered a leaf-block search "
+               "that compares each name's first eight bytes as one word; L1 below is its "
+               "result. These are separate runs.", "",
+               l1,
+               walk,
+               decode,
+               f"L2 (`{NAME}` faster than `{DNS}` at n = 1,000,000): {V.get('L2')}. "
+               f"L3 (`{NAME}` faster than `{KNOT}` and than `{BIND}` at n = 1,000,000): "
+               f"{V.get('L3')}. L4 (A9's J4 again): {V.get('L4')}.",
+               f"`{NAME}` over `expanse_direct` carries no prediction and is listed below "
+               "the predecessor table; a ratio above 1.0 there is a loss.",
+               f"What L3 compares: `{NAME}`'s time includes rebuilding the name, and "
+               f"`{KNOT}`'s and `{BIND}`'s include one read of the harness's table of names, "
+               "one heap vector per name. How either server hands an owner name to its own "
+               "caller is not what is timed.", ""]
+    elif amend == "A9":
+        smaller = V.get("J2") == "PASS" and V.get("J3") == "PASS"
+        out = ["## The DNS name map on a trie of its own (A9)", "",
+               f"`{DNS}` no longer wraps the string map. It holds a trie of the same word-map "
+               "nodes in which the names sharing a full eight-byte chunk are one leaf block of "
+               "their remainders, while there are at most 15 of them and none is longer than "
+               "255 bytes; a larger group is a child node (`crates/expanse/src/dns_trie.rs`, "
+               "METHODOLOGY.md A9.1). The harness is A7's with the census run beside it. These "
+               "are separate runs; A5's, A6's and A7's sections above are the records of the "
+               "map as a string-map wrapper.", "",
+               "\"Fewer bytes per name than both name-server tries\" (METHODOLOGY.md A9.6, "
+               "J2 and J3, at n ∈ {100,000, 1,000,000} only): "
+               + ("met." if smaller else f"not met (J2 {V.get('J2')}, J3 {V.get('J3')})."),
+               "\"Faster than both on the three lookups\" (J4, the cells of A7's F1 to F5): "
+               + ("met." if met else f"not met (J4 {V.get('J4')})."),
+               f"J5 (`{DNS}` faster than `expanse_direct` on exact lookup at n = 1,000,000): "
+               f"{V.get('J5')}. J1, the census pins, is a unit test of the crate "
+               "(`dns_trie::tests::census_matches_the_bounds_script`).",
+               "The bytes per name are those of this suite's synthetic zone, in which a "
+               "registration and the few names below it share a chunk and a leaf block holds "
+               "about 2.4 names (A9.2's census). A zone of another shape was not measured. "
+               "The leaf block's cap of 15 names and the 8-byte chunk were chosen from that "
+               "census; no other value of either was measured.", ""]
+    elif amend == "A7":
         out = ["## The DNS name map, its key assembled in whole words (A7)", "",
                f"`{DNS}` at commit `cf59edc2`: a name with nothing to escape is converted in one "
                "pass, each label moved to its place by a byte shuffle and merged into "
@@ -572,7 +801,9 @@ def d_section(D: dict, V: dict, amend: str = "A5") -> list[str]:
            "both tries hold fewer bytes per name (KM1, BM1).", ""]
     first = next(a for arts in D.values() for a in arts if a is not None)
     now = first["provenance"]["commit"]
-    if amend != "A7":
+    if amend in ("A9", "A10"):
+        pass
+    elif amend != "A7":
         out += [f"These figures were measured at `{now}`, before `KnotTrie::get_leq` gained its "
                 f"check of the pointer Knot returns (`6a24d99e`), and were not measured again: "
                 f"this section is the record of an earlier state of the map. Its `{KNOT}` "
@@ -585,7 +816,17 @@ def d_section(D: dict, V: dict, amend: str = "A5") -> list[str]:
                 "`b683eda3` (https://github.com/orieg/expanse/actions/runs/46294553005, "
                 "https://github.com/orieg/expanse/actions/runs/46296417285), whose artifacts "
                 "remain in the branch history.", ""]
-    out += provenance(D, {"A5": "c_dns_*", "A6": "c_dns_a6_*", "A7": "c_dns_a7_*"}[amend]) + [""]
+    if later and amend == "A7":
+        out += ["From amendment A9 the map is built differently (the section below): the "
+                "figures in this section describe the string-map wrapper and are not figures "
+                "of the map as it is now.", ""]
+    if later and amend == "A9":
+        out += ["Amendment A10 (the section below) measures the same map again with a "
+                "predecessor lookup that returns the name beside this one.", ""]
+    out += provenance(D, {"A5": "c_dns_*", "A6": "c_dns_a6_*", "A7": "c_dns_a7_*",
+                          "A9": "c_dns_a9_*", "A10": "c_dns_a10_*"}[amend]) + [""]
+    if amend in ("A9", "A10"):
+        out += dns_memory_table(g_mem)
 
     def unpredicted(arts, wid, names_for):
         lines = []
@@ -612,13 +853,19 @@ def d_section(D: dict, V: dict, amend: str = "A5") -> list[str]:
     out += ["### Predecessor of an absent name", "",
             f"`{DNS}`, `{KNOT}` and `{BIND}` each return the value alone, and the key is read "
             "from the harness's table through it; `expanse_direct` rebuilds the key bytes.", ""]
+    named = amend == "A10"
     out += timing_table(d_pred, "dns_c_predecessor",
-                        (DNS, "expanse_direct", "btreemap", KNOT, BIND),
-                        (over(BIND), over(KNOT), over("expanse_direct"),
-                         over("btreemap"))) + [""]
+                        ((NAME,) if named else ()) + (DNS, "expanse_direct", "btreemap", KNOT, BIND),
+                        ((f"{NAME}_over_{DNS}", f"{NAME}_over_expanse_direct",
+                          f"{NAME}_over_{KNOT}", f"{NAME}_over_{BIND}") if named else ())
+                        + (over(BIND), over(KNOT), over("expanse_direct"),
+                           over("btreemap"))) + [""]
     out += unpredicted(d_pred, "dns_c_predecessor", lambda key: (
-        over("expanse_direct"), over("btreemap")) + (
-        () if key[0] == 1_000_000 else (over(BIND), over(KNOT)))) + [""]
+        ((f"{NAME}_over_expanse_direct",) if named else ())
+        + (over("expanse_direct"), over("btreemap")) + (
+            () if key[0] == 1_000_000 else (
+                ((f"{NAME}_over_{DNS}", f"{NAME}_over_{KNOT}", f"{NAME}_over_{BIND}")
+                 if named else ()) + (over(BIND), over(KNOT)))))) + [""]
 
     out += ["### Closest encloser", "",
             f"One operation is a whole probe. `{DNS}` and `bind_qp_lookup` make one call; the "
@@ -922,6 +1169,63 @@ def render(results: Path = RESULTS) -> str:
                 n += tn
             V[pid] = add(text, v, n)
 
+    G = {wid: load(stem, results) for wid, stem in G_FILES.items()}
+    g_get, g_pred, g_enc = (G[w] for w in G_FILES)
+    g_mem = load(G_MEM, results)
+    g_any = any(a is not None for arts in G.values() for a in arts)
+    if g_any:
+        V["J2"] = add(f"A9 J2 `dns_c_memory`: `mem_used()` of `{DNS}` below `expanse_direct`'s "
+                      "by the derived bytes, n = 1,000 to 1,000,000 (exact)",
+                      exact_prediction(g_mem, check_j2))
+        V["J3"] = add(f"A9 J3 `dns_c_memory`: `{DNS}` fewer requested bytes than `{KNOT}` and "
+                      f"than `{BIND}`", exact_prediction(g_mem, check_j3))
+        v, n = [], []
+        for arts, wid, twins, pops in ((g_get, "dns_c_get", (BIND, KNOT), BIG),
+                                       (g_enc, "dns_c_closest_encloser",
+                                        ("bind_qp_lookup", KNOT), EVAL_N),
+                                       (g_pred, "dns_c_predecessor", (BIND, KNOT), BIG)):
+            for twin in twins:
+                tv, tn = timing_prediction(arts, f"{DNS}_over_{twin}", "below", pops, wid)
+                v += tv
+                n += tn
+        V["J4"] = add(f"A9 J4: `{DNS}` faster than both tries in the cells of A7's F1 to F5",
+                      v, n)
+        tv, tn = timing_prediction(g_get, f"{DNS}_over_expanse_direct", "below", BIG,
+                                   "dns_c_get")
+        V["J5"] = add(f"A9 J5 `dns_c_get`: `{DNS}` faster than `expanse_direct` at "
+                      "n = 1,000,000", tv, tn)
+
+    H = {wid: load(stem, results) for wid, stem in H_FILES.items()}
+    h_get, h_pred, h_enc = (H[w] for w in H_FILES)
+    h_mem = load(H_MEM, results)
+    h_any = any(a is not None for arts in H.values() for a in arts)
+    l1_verdict, l1_text = l1_line(results)
+    if h_any:
+        rows.append("| A10 L1 `instructions`: `dnsmap_predecessor/names` retires fewer "
+                    f"instructions than before the leaf search change (exact) | 1 | {l1_verdict} | |")
+        tv, tn = timing_prediction(h_pred, f"{NAME}_over_{DNS}", "below", BIG,
+                                   "dns_c_predecessor")
+        V["L2"] = add(f"A10 L2 `dns_c_predecessor`: `{NAME}` faster than `{DNS}` at "
+                      "n = 1,000,000", tv, tn)
+        v, n = [], []
+        for twin in (KNOT, BIND):
+            tv, tn = timing_prediction(h_pred, f"{NAME}_over_{twin}", "below", BIG,
+                                       "dns_c_predecessor")
+            v += tv
+            n += tn
+        V["L3"] = add(f"A10 L3 `dns_c_predecessor`: `{NAME}` faster than `{KNOT}` and than "
+                      f"`{BIND}` at n = 1,000,000", v, n)
+        v, n = [], []
+        for arts, wid, twins, pops in ((h_get, "dns_c_get", (BIND, KNOT), BIG),
+                                       (h_enc, "dns_c_closest_encloser",
+                                        ("bind_qp_lookup", KNOT), EVAL_N),
+                                       (h_pred, "dns_c_predecessor", (BIND, KNOT), BIG)):
+            for twin in twins:
+                tv, tn = timing_prediction(arts, f"{DNS}_over_{twin}", "below", pops, wid)
+                v += tv
+                n += tn
+        V["L4"] = add(f"A10 L4: A9's J4 again for `{DNS}`", v, n)
+
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
             "§4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, "
@@ -936,7 +1240,11 @@ def render(results: Path = RESULTS) -> str:
             + ("; the A6 rows are amendment A6's, the same arms with every probe set read "
                "from one buffer" if e_any else "")
             + ("; the A7 rows are amendment A7's, the same harness with the map's key "
-               "assembled in whole words" if f_any else "") + ". A timing cell is PASS only when its interval lies on "
+               "assembled in whole words" if f_any else "")
+            + ("; the A9 rows are amendment A9's, for the map on a trie of its own, with "
+               "its census" if g_any else "")
+            + ("; the A10 rows are amendment A10's, for the predecessor lookup that "
+               "returns the name" if h_any else "") + ". A timing cell is PASS only when its interval lies on "
             "the predicted side of the threshold in both dispatches. No result here has had "
             "independent review.", "",
             "| Prediction | Cells | Verdict | Breakdown |", "|---|---|---|---|"] + rows + [""]
@@ -1114,7 +1422,14 @@ def render(results: Path = RESULTS) -> str:
     if e_any:
         out += d_section(E, V, "A6")
     if f_any:
-        out += d_section(F, V, "A7")
+        out += d_section(F, V, "A7", later=g_any)
+    out += a8_section(results)
+    if g_any:
+        out += d_section(G, V, "A9", g_mem=g_mem, later=h_any)
+    if h_any:
+        out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text, walk=walk_line(results),
+                         decode=" ".join(x for x in (decode_line(results),
+                                                     remeasured_line(results, V)) if x))
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
@@ -1122,7 +1437,7 @@ def render(results: Path = RESULTS) -> str:
             "git submodule update --init --depth 1 third_party/knot",
             "docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host",
             "docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND",
-            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A7; A5 and A6 before it)",
+            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A10; A5 to A9 before it)",
             "python3 docs/benchmarks/dns_names/scripts/generate_readme.py", "```", "",
             "On a pull request, `/benchmark dns_names` runs the same runner on the bare-metal "
             "host and `/benchmark dns_names_c` and `/benchmark dns_names_c_bind` the C-arm modes. The harnesses are "

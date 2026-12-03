@@ -1,0 +1,38 @@
+{
+  "benchmark": "instructions (iai-callgrind 0.16.1), crates/expanse/benches/instructions.rs",
+  "instrument": "Callgrind instruction counts, exact; a replica of the instruction-counts job in a container, CARGO_PROFILE_BENCH_DEBUG=1 on every build; 317 arms counted on each build, and no arm but the one below differs",
+  "toolchain": "rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04 (glibc 2.39), x86_64",
+  "ops": 50000,
+  "arm": "dnsmap_predecessor_name/names",
+  "steps": [
+    {
+      "commit": "ef2a991a",
+      "what": "the key converted octet by octet from the name's end, then moved to the front",
+      "instructions": 64759696
+    },
+    {
+      "commit": "31c3a7fc",
+      "what": "the key read a word at a time from its end, the name written front to back",
+      "instructions": 63313166,
+      "kept": true
+    },
+    {
+      "commit": "68033a10",
+      "what": "a label of at most sixteen octets copied as one word",
+      "instructions": 63374393,
+      "kept": false
+    },
+    {
+      "commit": "f001508a",
+      "what": "the labels the answer shares with the name asked for copied from that name and folded, octet by octet, and only the answer's own labels converted",
+      "instructions": 63428541,
+      "kept": false
+    },
+    {
+      "commit": "c0d075d7",
+      "what": "the same with the shared labels compared and folded a word at a time",
+      "instructions": 64083386,
+      "kept": false
+    }
+  ]
+}

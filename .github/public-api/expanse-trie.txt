@@ -624,7 +624,6 @@ impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::dns::WireNameErro
 impl core::panic::unwind_safe::UnwindSafe for expanse_trie::dns::WireNameError
 pub struct expanse_trie::dns::ExpanseDnsMap
 impl expanse_trie::dns::ExpanseDnsMap
-pub fn expanse_trie::dns::ExpanseDnsMap::as_inner(&self) -> &expanse_trie::strmap::ExpanseStrMap
 pub fn expanse_trie::dns::ExpanseDnsMap::closest_encloser(&self, &[u8]) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::dns::ExpanseDnsMap::get(&self, &[u8]) -> core::option::Option<u64>
 pub fn expanse_trie::dns::ExpanseDnsMap::insert(&mut self, &[u8], u64) -> core::result::Result<core::option::Option<u64>, expanse_trie::dns::WireNameError>
@@ -633,6 +632,7 @@ pub fn expanse_trie::dns::ExpanseDnsMap::len(&self) -> u64
 pub fn expanse_trie::dns::ExpanseDnsMap::mem_used(&self) -> usize
 pub fn expanse_trie::dns::ExpanseDnsMap::new() -> Self
 pub fn expanse_trie::dns::ExpanseDnsMap::predecessor(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::predecessor_name(&self, &[u8], &mut [u8; 255]) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::dns::ExpanseDnsMap::remove(&mut self, &[u8]) -> core::option::Option<u64>
 impl core::default::Default for expanse_trie::dns::ExpanseDnsMap
 pub fn expanse_trie::dns::ExpanseDnsMap::default() -> expanse_trie::dns::ExpanseDnsMap
@@ -4024,7 +4024,6 @@ impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::blobmap32::Expans
 impl core::panic::unwind_safe::UnwindSafe for expanse_trie::blobmap32::ExpanseBlobMap32
 pub struct expanse_trie::ExpanseDnsMap
 impl expanse_trie::dns::ExpanseDnsMap
-pub fn expanse_trie::dns::ExpanseDnsMap::as_inner(&self) -> &expanse_trie::strmap::ExpanseStrMap
 pub fn expanse_trie::dns::ExpanseDnsMap::closest_encloser(&self, &[u8]) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::dns::ExpanseDnsMap::get(&self, &[u8]) -> core::option::Option<u64>
 pub fn expanse_trie::dns::ExpanseDnsMap::insert(&mut self, &[u8], u64) -> core::result::Result<core::option::Option<u64>, expanse_trie::dns::WireNameError>
@@ -4033,6 +4032,7 @@ pub fn expanse_trie::dns::ExpanseDnsMap::len(&self) -> u64
 pub fn expanse_trie::dns::ExpanseDnsMap::mem_used(&self) -> usize
 pub fn expanse_trie::dns::ExpanseDnsMap::new() -> Self
 pub fn expanse_trie::dns::ExpanseDnsMap::predecessor(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::predecessor_name(&self, &[u8], &mut [u8; 255]) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::dns::ExpanseDnsMap::remove(&mut self, &[u8]) -> core::option::Option<u64>
 impl core::default::Default for expanse_trie::dns::ExpanseDnsMap
 pub fn expanse_trie::dns::ExpanseDnsMap::default() -> expanse_trie::dns::ExpanseDnsMap

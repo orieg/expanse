@@ -1,0 +1,20 @@
+{
+  "amendment": "A8",
+  "base": "1705d53b",
+  "head": "a1988d20",
+  "h1": {"verdict": "PASS", "source": "crates/expanse/tests/test_dns_name_bounds.rs at a1988d20"},
+  "h2": {"verdict": "PASS", "cells": 16, "exact": 16,
+         "runs": ["https://github.com/orieg/expanse/actions/runs/46927479754",
+                  "https://github.com/orieg/expanse/actions/runs/46927526279"]},
+  "h3": {"verdict": "REFUTED", "cells": 16, "lower": 12},
+  "h4": {"verdict": "REFUTED",
+         "run": "https://github.com/orieg/expanse/actions/runs/46918966601",
+         "ops": 50000,
+         "arms": {
+           "strmap_raw_get/clean": {"base": 17358156, "head": 17407912},
+           "strmap_get_short/short": {"base": 20782775, "head": 20832170},
+           "sync_strmap_insert_short/short": {"base": 101159756, "head": 102300736}
+         },
+         "replica": "Callgrind replica of the instructions bench, rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04, x86_64",
+         "attribution": "per line, `ExpanseStrMap::get` gains 2 instructions per lookup: the 32-bit load of the suffix length, which the 64-bit length field folded into its compare, and one on a line the annotation does not identify"}
+}

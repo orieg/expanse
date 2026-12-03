@@ -1,0 +1,13 @@
+{
+  "benchmark": "instructions (iai-callgrind 0.16.1), crates/expanse/benches/instructions.rs",
+  "instrument": "Callgrind instruction counts, exact; a replica of the instruction-counts job in a container, CARGO_PROFILE_BENCH_DEBUG=1 on both builds",
+  "toolchain": "rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04 (glibc 2.39), x86_64",
+  "base": "4d954f26",
+  "head": "e47836ae",
+  "ops": 50000,
+  "arms": {
+    "dnsmap_predecessor/names": {"base": 60260044, "head": 61278521},
+    "dnsmap_get/names": {"base": 29720251, "head": 29720251},
+    "dnsmap_closest_encloser/names": {"base": 47605390, "head": 47605390}
+  }
+}

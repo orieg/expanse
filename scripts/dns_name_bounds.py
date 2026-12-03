@@ -89,6 +89,10 @@ CHUNK_BYTES = 8  # strmap.rs `CHUNK_BYTES`
 ROOT_LEAF_CAP = 31  # types.rs `ROOT_LEAF_CAP`
 RAW_ALIGN = 16  # types.rs `RAW_ALIGN`
 SUFFIX_HEADER = 16  # strmap.rs `StrSuffix { value: u64, len: usize }`
+# A candidate layout (#1800 memory): `{ value: u64, len: u32 }` with the bytes
+# starting at offset 12, in the padding `len` leaves. Suffixes of 1..=4 bytes
+# then fit the 16-byte block a 0-byte suffix already takes.
+SUFFIX_HEADER_NARROW = 12
 SHELL_ACCOUNTED = 48  # strmap.rs `SHELL_ACCOUNTED`: `size_of::<StrNode>()` rounded to RAW_ALIGN
 ROOT_LEAF_SLOT = 16  # one u64 key word and one u64 value word per cap_class slot
 
@@ -227,11 +231,14 @@ def accounted(nbytes: int) -> int:
     return (nbytes + RAW_ALIGN - 1) // RAW_ALIGN * RAW_ALIGN
 
 
-def suffix_leaf_bytes(suffix_len: int) -> int:
-    """Accounted bytes of one suffix leaf holding `suffix_len` key bytes."""
+def suffix_leaf_bytes(suffix_len: int, header: int = SUFFIX_HEADER) -> int:
+    """Accounted bytes of one suffix leaf holding `suffix_len` key bytes after
+    a `header`-byte header."""
     if suffix_len < 0:
         raise ValueError("suffix length must be non-negative")
-    return accounted(SUFFIX_HEADER + suffix_len)
+    if header not in (SUFFIX_HEADER, SUFFIX_HEADER_NARROW):
+        raise ValueError(f"unknown suffix header size {header}")
+    return accounted(header + suffix_len)
 
 
 def root_leaf_bytes(pop: int) -> int:
@@ -241,8 +248,9 @@ def root_leaf_bytes(pop: int) -> int:
     return ROOT_LEAF_SLOT * cap_class(pop)
 
 
-def strmap_census(keys: list[bytes]) -> dict:
-    """Exact census of the `ExpanseStrMap` holding `keys` (duplicates ignored).
+def strmap_census(keys: list[bytes], suffix_header: int = SUFFIX_HEADER) -> dict:
+    """Exact census of the `ExpanseStrMap` holding `keys` (duplicates ignored),
+    its suffix leaves laid out with a `suffix_header`-byte header.
 
     `levels` is the number of string-map nodes a hit on a key visits. Each
     visit is one sub-map lookup; a suffix hit adds one byte comparison.
@@ -278,7 +286,7 @@ def strmap_census(keys: list[bytes]) -> dict:
             pop += 1
             if j - i == 1:
                 suffixes += 1
-                suffix_bytes += suffix_leaf_bytes(len(k) - off - CHUNK_BYTES)
+                suffix_bytes += suffix_leaf_bytes(len(k) - off - CHUNK_BYTES, suffix_header)
                 level_sum += level
                 max_levels = max(max_levels, level)
             else:
@@ -312,6 +320,107 @@ def mem_used_lower_bound(census: dict) -> int:
     the sub-maps in root-leaf state. Exact when `census["over_submaps"] == 0`;
     otherwise the sub-maps above `ROOT_LEAF_CAP` are counted as zero bytes."""
     return census["shell_bytes"] + census["suffix_bytes"] + census["leaf_submap_bytes"]
+
+
+# ---------------------------------------------------------------------------
+# 2b. The DNS name map's own trie (METHODOLOGY.md A9)
+# ---------------------------------------------------------------------------
+
+DNS_LEAF_CAP = 15  # dns.rs `LEAF_CAP`: names one leaf block holds
+DNS_LEAF_HEADER = 4  # dns.rs leaf block: count (u8), reserved (u8), total remainder bytes (u16)
+DNS_LEAF_MAX_REMAINDER = 255  # a remainder's length is one octet of the block
+DNS_NODE_BYTES = 32  # `size_of::<MapCore>()`: a child node is one bare sub-map core
+
+
+def dns_leaf_bytes(count: int, remainder_bytes: int) -> int:
+    """Accounted bytes of one leaf block of the DNS name map: the header, one
+    length octet per name, the remainders, padding to 8, then one value word
+    per name."""
+    if not 1 <= count <= DNS_LEAF_CAP:
+        raise ValueError(f"a leaf holds 1..={DNS_LEAF_CAP} names, got {count}")
+    if not 0 <= remainder_bytes <= count * DNS_LEAF_MAX_REMAINDER:
+        raise ValueError(f"{remainder_bytes} remainder bytes do not fit {count} names")
+    head = (DNS_LEAF_HEADER + count + remainder_bytes + 7) // 8 * 8
+    return accounted(head + 8 * count)
+
+
+def dns_trie_census(keys: list[bytes]) -> dict:
+    """Exact census of the `ExpanseDnsMap` holding `keys` after inserts only.
+
+    A node is a sub-map from the key's next 8-byte chunk to a word. A key with
+    fewer than 8 bytes left is a terminal entry holding the value, as in the
+    string map. The keys sharing a full chunk are one leaf block holding their
+    remainders while there are at most `DNS_LEAF_CAP` of them and none is
+    longer than `DNS_LEAF_MAX_REMAINDER`; otherwise they are a child node. The
+    root node is part of the map value and takes no heap block of its own.
+
+    `levels` is the number of nodes a hit visits; a leaf hit adds one scan of
+    the block.
+    """
+    ks = sorted(set(keys))
+    if not ks:
+        raise ValueError("census needs at least one key")
+    if any(0 in k for k in ks):
+        raise ValueError("DNS map keys are NUL-free")
+    nodes = leaves = leaf_names = leaf_bytes = terminals = 0
+    leaf_submap_bytes = over_submaps = over_entries = level_sum = max_levels = 0
+    stack = [(0, len(ks), 0, 1)]
+    while stack:
+        lo, hi, off, level = stack.pop()
+        nodes += 1
+        pop = 0
+        i = lo
+        while i < hi:
+            k = ks[i]
+            if len(k) - off < CHUNK_BYTES:
+                terminals += 1
+                pop += 1
+                level_sum += level
+                max_levels = max(max_levels, level)
+                i += 1
+                continue
+            chunk = k[off:off + CHUNK_BYTES]
+            j = i + 1
+            while j < hi and ks[j][off:off + CHUNK_BYTES] == chunk and len(ks[j]) - off >= CHUNK_BYTES:
+                j += 1
+            pop += 1
+            rem = [len(x) - off - CHUNK_BYTES for x in ks[i:j]]
+            if j - i <= DNS_LEAF_CAP and max(rem) <= DNS_LEAF_MAX_REMAINDER:
+                leaves += 1
+                leaf_names += j - i
+                leaf_bytes += dns_leaf_bytes(j - i, sum(rem))
+                level_sum += level * (j - i)
+                max_levels = max(max_levels, level)
+            else:
+                stack.append((i, j, off + CHUNK_BYTES, level + 1))
+            i = j
+        if pop <= ROOT_LEAF_CAP:
+            leaf_submap_bytes += root_leaf_bytes(pop)
+        else:
+            over_submaps += 1
+            over_entries += pop
+    n = len(ks)
+    return {
+        "keys": n,
+        "nodes": nodes,
+        "leaves": leaves,
+        "leaf_names": leaf_names,
+        "terminals": terminals,
+        "node_bytes": (nodes - 1) * DNS_NODE_BYTES,
+        "leaf_bytes": leaf_bytes,
+        "leaf_submap_bytes": leaf_submap_bytes,
+        "over_submaps": over_submaps,
+        "over_entries": over_entries,
+        "mean_levels": level_sum / n,
+        "max_levels": max_levels,
+    }
+
+
+def dns_mem_used_lower_bound(census: dict) -> int:
+    """A lower bound on `ExpanseDnsMap::mem_used()`: child nodes, leaf blocks
+    and the sub-maps in root-leaf state. Exact when `over_submaps == 0`;
+    otherwise the sub-maps above `ROOT_LEAF_CAP` count as zero bytes."""
+    return census["node_bytes"] + census["leaf_bytes"] + census["leaf_submap_bytes"]
 
 
 # ---------------------------------------------------------------------------
@@ -479,6 +588,15 @@ def test_bounds() -> None:
     assert [cap_class(p) for p in (0, 1, 2, 3, 4, 5, 16, 17, 24, 25, 31, 32, 33)] == \
         [0, 1, 2, 4, 4, 8, 16, 24, 24, 32, 32, 32, 36]
     assert [suffix_leaf_bytes(s) for s in (0, 1, 16, 17)] == [16, 32, 32, 48]
+    assert [suffix_leaf_bytes(s, SUFFIX_HEADER_NARROW) for s in (0, 1, 4, 5, 20, 21)] == \
+        [16, 16, 16, 32, 32, 48]
+    for bad_header in (0, 8, 24):
+        try:
+            suffix_leaf_bytes(1, bad_header)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"suffix_leaf_bytes accepted header {bad_header}")
     assert (root_leaf_bytes(1), root_leaf_bytes(31)) == (16, 512)
 
     # --- census, by hand ---
@@ -518,7 +636,57 @@ def test_bounds() -> None:
         got = _pin_tuple(strmap_census([ENCODERS[enc](nm) for nm in gen_names(n)]))
         assert got == want, f"pin ({n}, {enc}): {got} != {want}"
     assert PINS, "the census pins must not be empty"
+    assert NARROW_SUFFIX_BYTES.keys() == PINS.keys()
+    for (n, enc), want in NARROW_SUFFIX_BYTES.items():
+        keys = [ENCODERS[enc](nm) for nm in gen_names(n)]
+        wide, narrow = strmap_census(keys), strmap_census(keys, SUFFIX_HEADER_NARROW)
+        assert narrow["suffix_bytes"] == want, f"narrow pin ({n}, {enc}): {narrow['suffix_bytes']} != {want}"
+        # Nothing but the suffix bytes depends on the header.
+        assert {k: v for k, v in narrow.items() if k != "suffix_bytes"} == \
+            {k: v for k, v in wide.items() if k != "suffix_bytes"}
+        assert want < PINS[(n, enc)][3]
     assert PINS[(24, "direct")][5] == 0, "the n = 24 cell must be exact (no sub-map above ROOT_LEAF_CAP)"
+
+    # --- the DNS name map's own trie ---
+    # count, remainder bytes -> accounted block bytes
+    assert [dns_leaf_bytes(c, r) for c, r in ((1, 0), (1, 3), (1, 4), (2, 2), (4, 33), (15, 0))] == \
+        [16, 16, 32, 32, 80, 144]
+    for bad in ((0, 0), (DNS_LEAF_CAP + 1, 0), (1, 256), (1, -1)):
+        try:
+            dns_leaf_bytes(*bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"dns_leaf_bytes accepted {bad}")
+    # One 7-byte key: a terminal of the root, which is not a heap block.
+    c = dns_trie_census([b"abcdefg"])
+    assert _dns_pin(c) == (1, 0, 0, 1, 0, 16, 0, 0, 1) and dns_mem_used_lower_bound(c) == 16
+    # One 8-byte key: a leaf holding one empty remainder.
+    c = dns_trie_census([b"abcdefgh"])
+    assert _dns_pin(c) == (1, 1, 1, 0, 16, 16, 0, 0, 1)
+    # A name and three names below it share a chunk: one leaf of four, no child node.
+    c = dns_trie_census([b"com\x01abcdefgh\x01" + h for h in (b"", b"www\x01", b"mail\x01", b"ns1\x01")])
+    assert _dns_pin(c) == (1, 1, 4, 0, 80, 16, 0, 0, 1) and c["mean_levels"] == 1.0
+    # One more name than a leaf holds under one chunk: a child node, its
+    # entries terminal ("x00\x01" to "x15\x01" are 4 bytes each).
+    c = dns_trie_census([b"com\x01abcd" + b"x%02d\x01" % i for i in range(DNS_LEAF_CAP + 1)])
+    assert _dns_pin(c) == (2, 0, 0, 16, 0, 16 + 16 * 16, 0, 0, 2) and c["node_bytes"] == 32
+    # A remainder longer than one length octet records: a child node, and
+    # below it one node per chunk until 255 bytes or fewer are left (292, 284,
+    # 276, 268 and 260 are not; 252 is).
+    c = dns_trie_census([b"com\x01abcd" + b"y" * 300, b"com\x01abcdz\x01"])
+    assert (c["nodes"], c["leaves"], c["terminals"], c["max_levels"]) == (7, 1, 1, 7)
+    for bad_keys in ([], [b"a\x00b"]):
+        try:
+            dns_trie_census(bad_keys)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("dns_trie_census accepted an invalid key set")
+    for n, want in DNS_PINS.items():
+        got = _dns_pin(dns_trie_census([key_direct(nm) for nm in gen_names(n)]))
+        assert got == want, f"dns pin {n}: {got} != {want}"
+    assert DNS_PINS[24][6] == 0, "the n = 24 cell must be exact"
 
     # --- BTreeMap node sizes and bounds ---
     assert (BTREE_LEAF_NODE, BTREE_INTERNAL_NODE) == (368, 464)
@@ -537,6 +705,30 @@ def test_bounds() -> None:
     assert radix_path_nodes([b"ab\x01", b"ac\x01", b"b\x01"]) == (3 + 3 + 2) / 3
     # A name and its child: the parent is a prefix of the child, which sits one node deeper.
     assert radix_path_nodes([b"com\x01ab\x01", b"com\x01ab\x01www\x01", b"net\x01"]) == (2 + 3 + 2) / 3
+
+# The same census with `SUFFIX_HEADER_NARROW`: only `suffix_bytes` moves. The
+# prediction the narrow suffix header is held to, before it is built.
+NARROW_SUFFIX_BYTES: dict[tuple[int, str], int] = {
+    (24, "direct"): 208,
+    (24, "ordered_bytes_stored"): 144,
+    (2000, "direct"): 14448,
+    (2000, "ordered_bytes_stored"): 19648,
+}
+
+
+# Census of `gen_names(n)` under `key_direct` in the DNS name map's own trie:
+# (nodes, leaves, leaf_names, terminals, leaf_bytes, leaf_submap_bytes,
+#  over_submaps, over_entries, max_levels). Asserted against the engine by
+# `crates/expanse/src/dns.rs` (`census_matches_the_bounds_script`).
+DNS_PINS: dict[int, tuple[int, ...]] = {
+    24: (1, 13, 21, 3, 464, 256, 0, 0, 1),  # lower bound 720, exact
+    2000: (1, 832, 1970, 30, 44608, 0, 1, 862, 1),
+}
+
+
+def _dns_pin(c: dict) -> tuple[int, ...]:
+    return (c["nodes"], c["leaves"], c["leaf_names"], c["terminals"], c["leaf_bytes"],
+            c["leaf_submap_bytes"], c["over_submaps"], c["over_entries"], c["max_levels"])
 
 
 def report(pops=(1_000, 10_000, 100_000, 1_000_000)) -> None:

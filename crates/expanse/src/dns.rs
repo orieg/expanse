@@ -9,24 +9,35 @@
 //!
 //! A name arrives as an absolute, uncompressed wire name: each label behind
 //! its length octet, leftmost label first, closed by the root label. It is
-//! stored in an [`ExpanseStrMap`] under one key, written in a single pass
-//! ([`encode_wire_name`]):
+//! stored under one key, written in a single pass ([`encode_wire_name`]):
 //!
 //! - labels in reverse order, so that a name's ancestors are prefixes of it;
 //! - ASCII letters folded to lower case;
 //! - each label followed by the separator `0x01`;
 //! - a label octet in `0x00..=0x02` written as the pair `0x02, octet + 2`.
 //!
-//! The key holds no `0x00`, which the string map requires, and `0x01` occurs
-//! in it only as a separator. Byte order of the keys is the canonical name
+//! The key holds no `0x00`, so it is also a valid
+//! [`ExpanseStrMap`](crate::strmap::ExpanseStrMap) key, and `0x01` occurs in
+//! it only as a separator. Byte order of the keys is the canonical name
 //! order of RFC 4034 §6.1: labels compared from the rightmost, as lower-case
 //! octet strings, a name before the names below it. The root name is the
 //! empty key.
 //!
 //! The lookups take the wire name and encode it into a buffer on the stack,
 //! so a caller holds nothing but the name it received.
+//!
+//! # Structure
+//!
+//! The keys are held in a trie of the map's own, eight key bytes a level,
+//! built from the word-map nodes the string map is built from. The names
+//! that share a full 8-byte chunk are kept together in one block, as their
+//! remainders in order, while there are few of them; a larger group is a
+//! node one level down. A zone's names cluster under their parent, so most
+//! lookups read the root node and one block.
+//! `docs/benchmarks/dns_names/METHODOLOGY.md` A9 has the layout and what it
+//! was measured against.
 
-use crate::strmap::{ExpanseStrMap, NulFreeStr};
+use crate::dns_trie::{DnsTrie, KEY_OUT};
 use core::mem::MaybeUninit;
 
 /// Longest wire name: 255 octets, the root label included (RFC 1035 §2.3.4).
@@ -558,13 +569,16 @@ impl KeyBuf {
     /// by a byte shuffle and merged into the key's sixteen-byte words, each
     /// of which is loaded and stored whole.
     ///
-    /// Two things about how the key is read back decide this form. The map
+    /// Two readings of how the key is read back decided this form. The map
     /// loads the key eight bytes at a time while these stores are still in
     /// the store buffer, and a load is served from there only when one store
-    /// covers all of it; a word stored whole covers both of its halves. And
-    /// what this function costs a lookup in a large map is less its own time
-    /// than the instructions it puts between one lookup's cache misses and
-    /// the next lookup's.
+    /// covers all of it; a word stored whole covers both of its halves
+    /// (blocked store forwards were counted in a scratch probe on the
+    /// reference host, unpublished: `docs/benchmarks/dns_names/METHODOLOGY.md`
+    /// A7). The second is a
+    /// hypothesis no counter isolates: that what this function costs a
+    /// lookup in a large map is less its own time than the instructions it
+    /// puts between one lookup's cache misses and the next lookup's.
     ///
     /// # Safety
     ///
@@ -826,14 +840,6 @@ impl KeyBuf {
         // `MaybeUninit<u8>` has `u8`'s layout.
         unsafe { core::slice::from_raw_parts(self.key.as_ptr().cast::<u8>(), w.len) }
     }
-
-    #[inline(always)]
-    fn key(&self, w: Written) -> &NulFreeStr {
-        // SAFETY: `encode` writes no 0x00: a label octet below 0x03 becomes
-        // the pair (0x02, octet + 2), every other octet is copied or folded
-        // to lower case, and the separator is 0x01.
-        unsafe { NulFreeStr::new_unchecked(self.bytes(w)) }
-    }
 }
 
 /// Writes the stored key of the wire name `wire` into `out` and returns its
@@ -847,6 +853,114 @@ pub fn encode_wire_name(wire: &[u8], out: &mut [u8; DNS_KEY_MAX]) -> Result<usiz
     let w = buf.encode(wire)?;
     out[..w.len].copy_from_slice(buf.bytes(w));
     Ok(w.len)
+}
+
+/// Writes the wire name whose stored key is `key` into `out` and returns its
+/// length: the inverse of [`encode_wire_name`], up to the case it folds.
+///
+/// `key` is a key the map stores, so its labels fit a wire name. Only
+/// `out[..length]` means anything afterwards.
+///
+/// The key holds the rightmost label first and the name the leftmost, so
+/// the key is read from its end, a word at a time: a separator is the one
+/// octet equal to `SEP`, and each one found closes the label before it.
+/// With nothing escaped a label has the same octets in both forms, and the
+/// name is written front to back with no second pass.
+fn decode_key(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
+    const ONES: u64 = u64::from_le_bytes([0x01; 8]);
+    const LOW7: u64 = u64::from_le_bytes([0x7F; 8]);
+    const TOP: u64 = u64::from_le_bytes([0x80; 8]);
+    let len = key.len();
+    debug_assert!(len == 0 || key[len - 1] == SEP);
+    // `hi` is the separator that closes the label being looked for; `pos`
+    // is where the next label goes in the name.
+    let (mut hi, mut pos) = (len.wrapping_sub(1), 0);
+    // The word holding the key's last octet.
+    let mut base = len.saturating_sub(1) & !7;
+    loop {
+        let word = if base + 8 <= len {
+            u64::from_le_bytes(*key[base..].first_chunk::<8>().expect("eight octets"))
+        } else {
+            // The key's last, partial word, zero-filled: zero is neither a
+            // separator nor the escape.
+            let mut w = [0u8; 8];
+            w[..len - base].copy_from_slice(&key[base..]);
+            u64::from_le_bytes(w)
+        };
+        let esc = word ^ (ESC as u64 * ONES);
+        if esc.wrapping_sub(ONES) & !esc & TOP != 0 {
+            return decode_key_escaped(key, out);
+        }
+        // Bit 7 of each lane that equals `SEP`, exactly.
+        let x = word ^ ONES;
+        let mut seps = !(((x & LOW7) + LOW7) | x | LOW7);
+        while seps != 0 {
+            let lane = 7 - (seps.leading_zeros() as usize >> 3);
+            seps &= !(0x80u64 << (8 * lane));
+            let at = base + lane;
+            if at != hi {
+                let label = &key[at + 1..hi];
+                out[pos] = label.len() as u8;
+                out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
+                pos += 1 + label.len();
+                hi = at;
+            }
+        }
+        if base == 0 {
+            break;
+        }
+        base -= 8;
+    }
+    if len != 0 {
+        let label = &key[..hi];
+        out[pos] = label.len() as u8;
+        out[pos + 1..pos + 1 + label.len()].copy_from_slice(label);
+        pos += 1 + label.len();
+    }
+    out[pos] = 0;
+    pos + 1
+}
+
+/// [`decode_key`] for a key that holds an escaped octet: label by label,
+/// octet by octet, from the name's end, then moved to the front.
+#[cold]
+#[inline(never)]
+fn decode_key_escaped(key: &[u8], out: &mut [u8; WIRE_NAME_MAX]) -> usize {
+    // The key holds the rightmost label first, so the name is written from
+    // its end and moved to the front once its length is known.
+    let mut pos = WIRE_NAME_MAX - 1;
+    out[pos] = 0;
+    let mut a = 0;
+    while a < key.len() {
+        let (mut b, mut pairs) = (a, 0);
+        while key[b] != SEP {
+            let step = 1 + usize::from(key[b] == ESC);
+            pairs += step - 1;
+            b += step;
+        }
+        let len = b - a - pairs;
+        pos -= len;
+        if pairs == 0 {
+            out[pos..pos + len].copy_from_slice(&key[a..b]);
+        } else {
+            let (mut from, mut to) = (a, pos);
+            while from < b {
+                if key[from] == ESC {
+                    out[to] = key[from + 1] - 2;
+                    from += 2;
+                } else {
+                    out[to] = key[from];
+                    from += 1;
+                }
+                to += 1;
+            }
+        }
+        pos -= 1;
+        out[pos] = len as u8;
+        a = b + 1;
+    }
+    out.copy_within(pos.., 0);
+    WIRE_NAME_MAX - pos
 }
 
 /// A map from domain names, given in wire form, to `u64` values.
@@ -870,7 +984,7 @@ pub fn encode_wire_name(wire: &[u8], out: &mut [u8; DNS_KEY_MAX]) -> Result<usiz
 /// ```
 #[derive(Default)]
 pub struct ExpanseDnsMap {
-    inner: ExpanseStrMap,
+    inner: DnsTrie,
 }
 
 impl ExpanseDnsMap {
@@ -878,7 +992,7 @@ impl ExpanseDnsMap {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: ExpanseStrMap::new(),
+            inner: DnsTrie::new(),
         }
     }
 
@@ -894,17 +1008,10 @@ impl ExpanseDnsMap {
         self.inner.len() == 0
     }
 
-    /// Heap bytes the map's nodes hold.
+    /// Heap bytes the map's nodes and blocks hold.
     #[must_use]
     pub fn mem_used(&self) -> usize {
         self.inner.mem_used()
-    }
-
-    /// The string map the names are stored in, under the key of the
-    /// [module docs](self).
-    #[must_use]
-    pub fn as_inner(&self) -> &ExpanseStrMap {
-        &self.inner
     }
 
     /// Stores `value` under `name` and returns the value it replaces.
@@ -916,7 +1023,7 @@ impl ExpanseDnsMap {
     pub fn insert(&mut self, name: &[u8], value: u64) -> Result<Option<u64>, WireNameError> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name)?;
-        Ok(self.inner.insert(buf.key(w), value))
+        Ok(self.inner.insert(buf.bytes(w), value))
     }
 
     /// Removes `name` and returns its value. A byte string that is not a
@@ -924,7 +1031,7 @@ impl ExpanseDnsMap {
     pub fn remove(&mut self, name: &[u8]) -> Option<u64> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        self.inner.remove(buf.key(w))
+        self.inner.remove(buf.bytes(w))
     }
 
     /// The value stored under `name`. A byte string that is not a wire name
@@ -934,25 +1041,24 @@ impl ExpanseDnsMap {
     pub fn get(&self, name: &[u8]) -> Option<u64> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        self.inner.get(buf.key(w))
+        self.inner.get(buf.bytes(w))
     }
 
     /// The closest stored ancestor of `name`, the name itself included, as
     /// `(offset, value)`: `&name[offset..]` is the ancestor's wire name and
     /// `value` what is stored under it. An offset of 0 is an exact match.
     ///
-    /// One descent of the map, whatever the number of labels
-    /// ([`ExpanseStrMap::get_longest_prefix`]).
+    /// One descent of the map records the node reached at each chunk of the
+    /// key; the candidates, longest first, are then looked up in those nodes.
+    /// No label is searched for from the root again.
     #[must_use]
     #[inline]
     pub fn closest_encloser(&self, name: &[u8]) -> Option<(usize, u64)> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        let Some((len, value)) = self.inner.get_longest_prefix(buf.key(w), SEP) else {
+        let Some((len, value)) = self.inner.longest_prefix(buf.bytes(w), SEP) else {
             // The root is an ancestor of every name, and its key is empty.
-            // SAFETY: the empty string holds no NUL.
-            let root = unsafe { NulFreeStr::new_unchecked(&[]) };
-            return self.inner.get(root).map(|v| (name.len() - 1, v));
+            return self.inner.get(&[]).map(|v| (name.len() - 1, v));
         };
         if len == w.len {
             return Some((0, value));
@@ -980,7 +1086,45 @@ impl ExpanseDnsMap {
     pub fn predecessor(&self, name: &[u8]) -> Option<u64> {
         let mut buf = KeyBuf::new();
         let w = buf.encode(name).ok()?;
-        self.inner.prev_at_or_before_value(buf.key(w))
+        self.inner.at_or_before(buf.bytes(w))
+    }
+
+    /// [`predecessor`](Self::predecessor) with the name it found: writes the
+    /// wire name of the greatest stored name at or before `name` to the
+    /// front of `out` and returns its length and its value.
+    ///
+    /// The name is in the canonical form the map stores, ASCII letters in
+    /// lower case (RFC 4034 §6.2), whatever case it was inserted in. It is
+    /// rebuilt from what the lookup reads, so a caller answering a denial of
+    /// existence keeps no table from values back to names.
+    ///
+    /// ```
+    /// use expanse_trie::dns::{ExpanseDnsMap, WIRE_NAME_MAX};
+    ///
+    /// let mut zone = ExpanseDnsMap::new();
+    /// zone.insert(b"\x07Example\x03com\0", 1).unwrap();
+    /// let mut owner = [0u8; WIRE_NAME_MAX];
+    /// let (len, value) = zone
+    ///     .predecessor_name(b"\x04mail\x07example\x03com\0", &mut owner)
+    ///     .unwrap();
+    /// assert_eq!((&owner[..len], value), (&b"\x07example\x03com\0"[..], 1));
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn predecessor_name(
+        &self,
+        name: &[u8],
+        out: &mut [u8; WIRE_NAME_MAX],
+    ) -> Option<(usize, u64)> {
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        let mut key = [const { MaybeUninit::<u8>::uninit() }; KEY_OUT];
+        let (len, value) = self.inner.key_at_or_before(buf.bytes(w), &mut key)?;
+        // SAFETY: `key_at_or_before` wrote `key[..len]`, every byte of the
+        // stored key it returns the length of; `MaybeUninit<u8>` has `u8`'s
+        // layout.
+        let key = unsafe { core::slice::from_raw_parts(key.as_ptr().cast::<u8>(), len) };
+        Some((decode_key(key, out), value))
     }
 }
 
@@ -1067,6 +1211,81 @@ mod tests {
         }
         let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
         wire(&refs)
+    }
+
+    /// `decode_key` is the inverse of the encoder on names of every length,
+    /// with and without octets the key escapes: both of its paths, labels
+    /// that end at every offset in a word, and names up to the longest.
+    #[test]
+    fn decode_key_inverts_the_encoder() {
+        let mut rng = XorShift(0xDEC0_DE5E_ED01 | 1);
+        let (mut plain, mut escaped, mut long) = (0, 0, 0);
+        for round in 0u32..(if cfg!(miri) { 200 } else { 20_000 }) {
+            // Every fourth name draws from an alphabet with escaped octets.
+            let alphabet: &[u8] = if round.is_multiple_of(4) {
+                &[0, 1, 2, 3, b'a', 0xFF]
+            } else {
+                b"abcxyz0189-_\x03\x7f\xfe"
+            };
+            let mut labels: Vec<Vec<u8>> = Vec::new();
+            let mut room = WIRE_NAME_MAX - 1;
+            for _ in 0..rng.next() % 9 {
+                let len =
+                    1 + (rng.next() % if rng.next().is_multiple_of(5) { 63 } else { 12 }) as usize;
+                if len + 1 > room {
+                    break;
+                }
+                room -= len + 1;
+                labels.push(
+                    (0..len)
+                        .map(|_| alphabet[(rng.next() % alphabet.len() as u64) as usize])
+                        .collect(),
+                );
+            }
+            let refs: Vec<&[u8]> = labels.iter().map(Vec::as_slice).collect();
+            let name = wire(&refs);
+            let mut key = [0u8; DNS_KEY_MAX];
+            let klen = encode_wire_name(&name, &mut key).unwrap();
+            let mut out = [0xEEu8; WIRE_NAME_MAX];
+            let len = decode_key(&key[..klen], &mut out);
+            assert_eq!(&out[..len], &name[..], "{name:?}");
+            if key[..klen].contains(&ESC) {
+                escaped += 1;
+            } else {
+                plain += 1;
+                long += usize::from(klen > 64);
+            }
+        }
+        assert!(
+            plain > 0 && escaped > 0 && long > 0,
+            "{plain} {escaped} {long}"
+        );
+    }
+
+    /// The longest name, ending in one-octet labels, and a one-label name:
+    /// the name buffer filled to its last octet and a key that ends inside
+    /// its first word. The keys are exact-size heap copies, so that a read
+    /// past one is a read past an allocation for the sanitizer lanes.
+    #[test]
+    fn decode_key_fills_the_name_buffer_exactly() {
+        let long = [b'x'; LABEL_MAX];
+        let mut labels: Vec<&[u8]> = vec![&long, &long, &long];
+        labels.extend(core::iter::repeat_n(&b"y"[..], 31));
+        let name = wire(&labels);
+        assert_eq!(name.len(), WIRE_NAME_MAX);
+        let mut key = [0u8; DNS_KEY_MAX];
+        let klen = encode_wire_name(&name, &mut key).unwrap();
+        let exact = key[..klen].to_vec().into_boxed_slice();
+        let mut out = [0xEEu8; WIRE_NAME_MAX];
+        assert_eq!(decode_key(&exact, &mut out), WIRE_NAME_MAX);
+        assert_eq!(out, name[..]);
+
+        // A short name: its only label ends the key.
+        let name = wire(&[b"abc"]);
+        let klen = encode_wire_name(&name, &mut key).unwrap();
+        let exact = key[..klen].to_vec().into_boxed_slice();
+        let len = decode_key(&exact, &mut out);
+        assert_eq!(&out[..len], &name[..]);
     }
 
     #[test]
@@ -1271,7 +1490,7 @@ mod tests {
             );
         }
 
-        let mut ancestors = 0;
+        let (mut ancestors, mut named) = (0, 0);
         for _ in 0..(if cfg!(miri) { 300 } else { 20_000 }) {
             let probe = gen_name(&mut rng);
             let key = model_key(&probe);
@@ -1281,6 +1500,18 @@ mod tests {
                 model.range(..=key.clone()).next_back().map(|(_, v)| *v),
                 "{probe:?}"
             );
+            // The same answer with its name: the model's key, leftmost
+            // label first, as a wire name.
+            let mut owner = [0u8; WIRE_NAME_MAX];
+            let got = zone
+                .predecessor_name(&probe, &mut owner)
+                .map(|(len, v)| (owner[..len].to_vec(), v));
+            let want = model.range(..=key.clone()).next_back().map(|(k, v)| {
+                let labels: Vec<&[u8]> = k.iter().rev().map(Vec::as_slice).collect();
+                (wire(&labels), *v)
+            });
+            assert_eq!(got, want, "{probe:?}");
+            named += usize::from(matches!(&want, Some((w, _)) if w.len() > 9));
             // The closest encloser: the longest run of rightmost labels stored.
             let want = (0..=key.len()).rev().find_map(|kept| {
                 model.get(&key[..kept]).map(|v| {
@@ -1296,6 +1527,7 @@ mod tests {
             ancestors += usize::from(matches!(want, Some((o, _)) if o > 0));
         }
         assert!(ancestors > 0, "no probe had a proper ancestor");
+        assert!(named > 0, "no predecessor's key went past its first chunk");
 
         for w in &names {
             let key = model_key(w);
