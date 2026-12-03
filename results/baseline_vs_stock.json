@@ -4,8 +4,8 @@
   "suite": "vs_stock",
   "provenance": {
     "host_description": "12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic)",
-    "commit": "1705d53b9f157711fc5fc8a35ca117a9e340a4a2",
-    "run_id": "https://github.com/orieg/expanse/actions/runs/46843956761",
+    "commit": "36ec7833a3ba5cbe9c8678c3cf81a6f68328f800",
+    "run_id": "https://github.com/orieg/expanse/actions/runs/47019053538",
     "generated_by": "scripts/perf_report.py --emit-json",
     "source": "iai-callgrind stdout, parsed by perf_report.parse_full",
     "stock_libjudy": "Ubuntu 24.04 libjudydebian1 1.0.5-5.1build1 sha256:0f38d7d1c1aba6ff544bfacf5b8f0cd516b6aa58daade04c8e1eb7c25092b61d"
@@ -23,11 +23,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 172406890,
+        "Estimated Cycles": 172416470,
         "Instructions": 138348090,
-        "L1 Hits": 169007715,
-        "LL Hits": 679415,
-        "RAM Hits": 60,
+        "L1 Hits": 169005305,
+        "LL Hits": 681827,
+        "RAM Hits": 58,
         "Total read+write": 169687190
       }
     },
@@ -37,11 +37,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 171697666,
+        "Estimated Cycles": 171674852,
         "Instructions": 138378090,
-        "L1 Hits": 169222506,
-        "LL Hits": 494626,
-        "RAM Hits": 58,
+        "L1 Hits": 169228202,
+        "LL Hits": 488931,
+        "RAM Hits": 57,
         "Total read+write": 169717190
       }
     },
@@ -65,11 +65,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 337994108,
+        "Estimated Cycles": 337991924,
         "Instructions": 251063461,
-        "L1 Hits": 329514858,
-        "LL Hits": 627643,
-        "RAM Hits": 152601,
+        "L1 Hits": 329515299,
+        "LL Hits": 627216,
+        "RAM Hits": 152587,
         "Total read+write": 330295102
       }
     },
@@ -79,11 +79,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 29310205,
+        "Estimated Cycles": 29309873,
         "Instructions": 21999186,
-        "L1 Hits": 29189155,
-        "LL Hits": 16846,
-        "RAM Hits": 1052,
+        "L1 Hits": 29189163,
+        "LL Hits": 16848,
+        "RAM Hits": 1042,
         "Total read+write": 29207053
       }
     },
@@ -93,10 +93,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 337424556,
+        "Estimated Cycles": 337428208,
         "Instructions": 251468666,
-        "L1 Hits": 328904471,
-        "LL Hits": 635348,
+        "L1 Hits": 328903558,
+        "LL Hits": 636261,
         "RAM Hits": 152667,
         "Total read+write": 329692486
       }
@@ -107,11 +107,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 29126025,
+        "Estimated Cycles": 29125869,
         "Instructions": 21931664,
-        "L1 Hits": 29002190,
-        "LL Hits": 16892,
-        "RAM Hits": 1125,
+        "L1 Hits": 29002199,
+        "LL Hits": 16887,
+        "RAM Hits": 1121,
         "Total read+write": 29020207
       }
     },
@@ -135,10 +135,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 27416083,
+        "Estimated Cycles": 27416087,
         "Instructions": 20708138,
-        "L1 Hits": 27326058,
-        "LL Hits": 15793,
+        "L1 Hits": 27326057,
+        "LL Hits": 15794,
         "RAM Hits": 316,
         "Total read+write": 27342167
       }
@@ -149,11 +149,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 142088115,
+        "Estimated Cycles": 141994699,
         "Instructions": 116523757,
-        "L1 Hits": 136967550,
-        "LL Hits": 1023070,
-        "RAM Hits": 149,
+        "L1 Hits": 136990934,
+        "LL Hits": 999682,
+        "RAM Hits": 153,
         "Total read+write": 137990769
       }
     },
@@ -163,11 +163,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 140626689,
+        "Estimated Cycles": 140679213,
         "Instructions": 116430079,
-        "L1 Hits": 136934994,
-        "LL Hits": 737268,
-        "RAM Hits": 153,
+        "L1 Hits": 136921848,
+        "LL Hits": 750416,
+        "RAM Hits": 151,
         "Total read+write": 137672415
       }
     },
@@ -177,11 +177,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 337865686,
+        "Estimated Cycles": 337865652,
         "Instructions": 270228689,
-        "L1 Hits": 336289641,
+        "L1 Hits": 336289642,
         "LL Hits": 314054,
-        "RAM Hits": 165,
+        "RAM Hits": 164,
         "Total read+write": 336603860
       }
     },
@@ -191,11 +191,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 149142,
+        "Estimated Cycles": 148972,
         "Instructions": 115259,
-        "L1 Hits": 144767,
+        "L1 Hits": 144772,
         "LL Hits": 644,
-        "RAM Hits": 33,
+        "RAM Hits": 28,
         "Total read+write": 145444
       }
     },
@@ -205,11 +205,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 147681,
+        "Estimated Cycles": 147745,
         "Instructions": 114321,
-        "L1 Hits": 143351,
-        "LL Hits": 656,
-        "RAM Hits": 30,
+        "L1 Hits": 143350,
+        "LL Hits": 655,
+        "RAM Hits": 32,
         "Total read+write": 144037
       }
     },
@@ -219,10 +219,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 216338,
+        "Estimated Cycles": 216334,
         "Instructions": 163092,
-        "L1 Hits": 212093,
-        "LL Hits": 562,
+        "L1 Hits": 212094,
+        "LL Hits": 561,
         "RAM Hits": 41,
         "Total read+write": 212696
       }
@@ -233,11 +233,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 14728528,
+        "Estimated Cycles": 14728134,
         "Instructions": 11698211,
-        "L1 Hits": 14331433,
-        "LL Hits": 79125,
-        "RAM Hits": 42,
+        "L1 Hits": 14331524,
+        "LL Hits": 79035,
+        "RAM Hits": 41,
         "Total read+write": 14410600
       }
     },
@@ -247,10 +247,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 15118700,
+        "Estimated Cycles": 15119324,
         "Instructions": 11968221,
-        "L1 Hits": 14721410,
-        "LL Hits": 79157,
+        "L1 Hits": 14721254,
+        "LL Hits": 79313,
         "RAM Hits": 43,
         "Total read+write": 14800610
       }
@@ -275,11 +275,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 645777,
+        "Estimated Cycles": 645625,
         "Instructions": 462662,
-        "L1 Hits": 588362,
-        "LL Hits": 11098,
-        "RAM Hits": 55,
+        "L1 Hits": 588370,
+        "LL Hits": 11094,
+        "RAM Hits": 51,
         "Total read+write": 599515
       }
     },
@@ -289,10 +289,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 650584,
+        "Estimated Cycles": 650644,
         "Instructions": 466204,
-        "L1 Hits": 593149,
-        "LL Hits": 11095,
+        "L1 Hits": 593134,
+        "LL Hits": 11110,
         "RAM Hits": 56,
         "Total read+write": 604300
       }
@@ -303,10 +303,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 1520067,
+        "Estimated Cycles": 1520063,
         "Instructions": 1034851,
-        "L1 Hits": 1420892,
-        "LL Hits": 19681,
+        "L1 Hits": 1420893,
+        "LL Hits": 19680,
         "RAM Hits": 22,
         "Total read+write": 1440595
       }
@@ -317,11 +317,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 144658,
+        "Estimated Cycles": 144624,
         "Instructions": 111227,
-        "L1 Hits": 140393,
+        "L1 Hits": 140394,
         "LL Hits": 643,
-        "RAM Hits": 30,
+        "RAM Hits": 29,
         "Total read+write": 141066
       }
     },
@@ -331,11 +331,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 142684,
+        "Estimated Cycles": 142612,
         "Instructions": 110163,
-        "L1 Hits": 138249,
-        "LL Hits": 656,
-        "RAM Hits": 33,
+        "L1 Hits": 138252,
+        "LL Hits": 655,
+        "RAM Hits": 31,
         "Total read+write": 138938
       }
     },
@@ -345,10 +345,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 215741,
+        "Estimated Cycles": 215737,
         "Instructions": 161210,
-        "L1 Hits": 211601,
-        "LL Hits": 562,
+        "L1 Hits": 211602,
+        "LL Hits": 561,
         "RAM Hits": 38,
         "Total read+write": 212201
       }
@@ -359,11 +359,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 12433986,
+        "Estimated Cycles": 12434118,
         "Instructions": 9950174,
-        "L1 Hits": 12036331,
-        "LL Hits": 79167,
-        "RAM Hits": 52,
+        "L1 Hits": 12036313,
+        "LL Hits": 79183,
+        "RAM Hits": 54,
         "Total read+write": 12115550
       }
     },
@@ -373,11 +373,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 13264555,
+        "Estimated Cycles": 13263853,
         "Instructions": 10493376,
-        "L1 Hits": 12865640,
-        "LL Hits": 79405,
-        "RAM Hits": 54,
+        "L1 Hits": 12865793,
+        "LL Hits": 79255,
+        "RAM Hits": 51,
         "Total read+write": 12945099
       }
     },
@@ -401,11 +401,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 150477,
+        "Estimated Cycles": 150341,
         "Instructions": 116604,
-        "L1 Hits": 146102,
+        "L1 Hits": 146106,
         "LL Hits": 644,
-        "RAM Hits": 33,
+        "RAM Hits": 29,
         "Total read+write": 146779
       }
     },
@@ -415,11 +415,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 150423,
+        "Estimated Cycles": 150487,
         "Instructions": 116604,
-        "L1 Hits": 146093,
-        "LL Hits": 656,
-        "RAM Hits": 30,
+        "L1 Hits": 146092,
+        "LL Hits": 655,
+        "RAM Hits": 32,
         "Total read+write": 146779
       }
     },
@@ -429,10 +429,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 155605,
+        "Estimated Cycles": 155601,
         "Instructions": 118182,
-        "L1 Hits": 151885,
-        "LL Hits": 562,
+        "L1 Hits": 151886,
+        "LL Hits": 561,
         "RAM Hits": 26,
         "Total read+write": 152473
       }
@@ -443,10 +443,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 14175564,
+        "Estimated Cycles": 14175560,
         "Instructions": 11488502,
-        "L1 Hits": 14132649,
-        "LL Hits": 8261,
+        "L1 Hits": 14132650,
+        "LL Hits": 8260,
         "RAM Hits": 46,
         "Total read+write": 14140956
       }
@@ -457,11 +457,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 14535604,
+        "Estimated Cycles": 14535638,
         "Instructions": 11758518,
-        "L1 Hits": 14492679,
+        "L1 Hits": 14492678,
         "LL Hits": 8249,
-        "RAM Hits": 48,
+        "RAM Hits": 49,
         "Total read+write": 14500976
       }
     },
@@ -485,11 +485,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 146459,
+        "Estimated Cycles": 146425,
         "Instructions": 113035,
-        "L1 Hits": 142194,
+        "L1 Hits": 142195,
         "LL Hits": 643,
-        "RAM Hits": 30,
+        "RAM Hits": 29,
         "Total read+write": 142867
       }
     },
@@ -499,10 +499,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 145824,
+        "Estimated Cycles": 145820,
         "Instructions": 113378,
-        "L1 Hits": 141459,
-        "LL Hits": 656,
+        "L1 Hits": 141460,
+        "LL Hits": 655,
         "RAM Hits": 31,
         "Total read+write": 142146
       }
@@ -513,10 +513,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 155042,
+        "Estimated Cycles": 155038,
         "Instructions": 116300,
-        "L1 Hits": 151392,
-        "LL Hits": 562,
+        "L1 Hits": 151393,
+        "LL Hits": 561,
         "RAM Hits": 24,
         "Total read+write": 151978
       }
@@ -527,11 +527,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 11940749,
+        "Estimated Cycles": 11940813,
         "Instructions": 9800394,
-        "L1 Hits": 11897499,
-        "LL Hits": 8265,
-        "RAM Hits": 55,
+        "L1 Hits": 11897498,
+        "LL Hits": 8264,
+        "RAM Hits": 57,
         "Total read+write": 11905819
       }
     },
@@ -541,11 +541,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 12680392,
+        "Estimated Cycles": 12680268,
         "Instructions": 10283617,
-        "L1 Hits": 12637087,
-        "LL Hits": 8255,
-        "RAM Hits": 58,
+        "L1 Hits": 12637088,
+        "LL Hits": 8258,
+        "RAM Hits": 54,
         "Total read+write": 12645400
       }
     },
@@ -569,11 +569,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 9418569,
+        "Estimated Cycles": 9418331,
         "Instructions": 6871450,
-        "L1 Hits": 9339319,
-        "LL Hits": 4153,
-        "RAM Hits": 1671,
+        "L1 Hits": 9339356,
+        "LL Hits": 4119,
+        "RAM Hits": 1668,
         "Total read+write": 9345143
       }
     },
@@ -583,11 +583,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 20374610,
+        "Estimated Cycles": 20372192,
         "Instructions": 14268974,
-        "L1 Hits": 19446425,
-        "LL Hits": 88631,
-        "RAM Hits": 13858,
+        "L1 Hits": 19447052,
+        "LL Hits": 88001,
+        "RAM Hits": 13861,
         "Total read+write": 19548914
       }
     },
@@ -597,11 +597,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 9286401,
+        "Estimated Cycles": 9286283,
         "Instructions": 6792525,
-        "L1 Hits": 9207271,
-        "LL Hits": 4129,
-        "RAM Hits": 1671,
+        "L1 Hits": 9207263,
+        "LL Hits": 4142,
+        "RAM Hits": 1666,
         "Total read+write": 9213071
       }
     },
@@ -611,11 +611,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 20171191,
+        "Estimated Cycles": 20171161,
         "Instructions": 14168063,
-        "L1 Hits": 19241536,
-        "LL Hits": 88841,
-        "RAM Hits": 13870,
+        "L1 Hits": 19241506,
+        "LL Hits": 88876,
+        "RAM Hits": 13865,
         "Total read+write": 19344247
       }
     },
@@ -653,11 +653,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5336401,
+        "Estimated Cycles": 5336515,
         "Instructions": 3881552,
-        "L1 Hits": 4989826,
-        "LL Hits": 69014,
-        "RAM Hits": 43,
+        "L1 Hits": 4989775,
+        "LL Hits": 69068,
+        "RAM Hits": 40,
         "Total read+write": 5058883
       }
     },
@@ -667,11 +667,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5336421,
+        "Estimated Cycles": 5336781,
         "Instructions": 3881555,
-        "L1 Hits": 4989796,
-        "LL Hits": 69052,
-        "RAM Hits": 39,
+        "L1 Hits": 4989721,
+        "LL Hits": 69125,
+        "RAM Hits": 41,
         "Total read+write": 5058887
       }
     },
@@ -681,11 +681,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5188236,
+        "Estimated Cycles": 5188270,
         "Instructions": 3967959,
-        "L1 Hits": 4899736,
+        "L1 Hits": 4899735,
         "LL Hits": 57511,
-        "RAM Hits": 27,
+        "RAM Hits": 28,
         "Total read+write": 4957274
       }
     },
@@ -695,11 +695,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 11138142,
+        "Estimated Cycles": 11138040,
         "Instructions": 8354383,
-        "L1 Hits": 11105077,
+        "L1 Hits": 11105080,
         "LL Hits": 4177,
-        "RAM Hits": 348,
+        "RAM Hits": 345,
         "Total read+write": 11109602
       }
     },
@@ -709,11 +709,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 18631700,
+        "Estimated Cycles": 18631356,
         "Instructions": 13917678,
-        "L1 Hits": 18086810,
-        "LL Hits": 106339,
-        "RAM Hits": 377,
+        "L1 Hits": 18086866,
+        "LL Hits": 106287,
+        "RAM Hits": 373,
         "Total read+write": 18193526
       }
     },
@@ -723,11 +723,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 11328615,
+        "Estimated Cycles": 11328649,
         "Instructions": 8529586,
-        "L1 Hits": 11295305,
+        "L1 Hits": 11295304,
         "LL Hits": 4170,
-        "RAM Hits": 356,
+        "RAM Hits": 357,
         "Total read+write": 11299831
       }
     },
@@ -737,11 +737,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 18712529,
+        "Estimated Cycles": 18711585,
         "Instructions": 14016026,
-        "L1 Hits": 18163339,
-        "LL Hits": 106716,
-        "RAM Hits": 446,
+        "L1 Hits": 18163545,
+        "LL Hits": 106514,
+        "RAM Hits": 442,
         "Total read+write": 18270501
       }
     },
@@ -751,10 +751,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 20159683,
+        "Estimated Cycles": 20159675,
         "Instructions": 15210064,
-        "L1 Hits": 20044938,
-        "LL Hits": 17069,
+        "L1 Hits": 20044940,
+        "LL Hits": 17067,
         "RAM Hits": 840,
         "Total read+write": 20062847
       }
@@ -779,11 +779,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 26515888,
+        "Estimated Cycles": 26515228,
         "Instructions": 19696414,
-        "L1 Hits": 25875763,
-        "LL Hits": 111813,
-        "RAM Hits": 2316,
+        "L1 Hits": 25875868,
+        "LL Hits": 111716,
+        "RAM Hits": 2308,
         "Total read+write": 25989892
       }
     },
@@ -793,11 +793,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 28042011,
+        "Estimated Cycles": 28041771,
         "Instructions": 20736195,
-        "L1 Hits": 27401521,
-        "LL Hits": 111809,
-        "RAM Hits": 2327,
+        "L1 Hits": 27401566,
+        "LL Hits": 111766,
+        "RAM Hits": 2325,
         "Total read+write": 27515657
       }
     },
@@ -807,11 +807,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 58269654,
+        "Estimated Cycles": 58269612,
         "Instructions": 43753795,
-        "L1 Hits": 57645764,
-        "LL Hits": 123315,
-        "RAM Hits": 209,
+        "L1 Hits": 57645767,
+        "LL Hits": 123313,
+        "RAM Hits": 208,
         "Total read+write": 57769288
       }
     },
@@ -821,11 +821,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 17753369,
+        "Estimated Cycles": 17753399,
         "Instructions": 12984599,
-        "L1 Hits": 16995609,
-        "LL Hits": 151468,
-        "RAM Hits": 12,
+        "L1 Hits": 16995594,
+        "LL Hits": 151484,
+        "RAM Hits": 11,
         "Total read+write": 17147089
       }
     },
@@ -835,11 +835,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 17334138,
+        "Estimated Cycles": 17333788,
         "Instructions": 12684603,
-        "L1 Hits": 16575408,
-        "LL Hits": 151676,
-        "RAM Hits": 10,
+        "L1 Hits": 16575503,
+        "LL Hits": 151580,
+        "RAM Hits": 11,
         "Total read+write": 16727094
       }
     },
@@ -849,11 +849,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 30141818,
+        "Estimated Cycles": 30141784,
         "Instructions": 23302212,
-        "L1 Hits": 29420328,
+        "L1 Hits": 29420329,
         "LL Hits": 144123,
-        "RAM Hits": 25,
+        "RAM Hits": 24,
         "Total read+write": 29564476
       }
     },
@@ -863,11 +863,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 34749830,
+        "Estimated Cycles": 34754804,
         "Instructions": 24724991,
-        "L1 Hits": 33515775,
-        "LL Hits": 128182,
-        "RAM Hits": 16947,
+        "L1 Hits": 33514509,
+        "LL Hits": 129451,
+        "RAM Hits": 16944,
         "Total read+write": 33660904
       }
     },
@@ -877,11 +877,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 35521510,
+        "Estimated Cycles": 35539730,
         "Instructions": 25204099,
-        "L1 Hits": 34259755,
-        "LL Hits": 133414,
-        "RAM Hits": 16991,
+        "L1 Hits": 34255155,
+        "LL Hits": 138020,
+        "RAM Hits": 16985,
         "Total read+write": 34410160
       }
     },
@@ -891,10 +891,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 36698476,
+        "Estimated Cycles": 36698480,
         "Instructions": 26635601,
-        "L1 Hits": 35808471,
-        "LL Hits": 120132,
+        "L1 Hits": 35808470,
+        "LL Hits": 120133,
         "RAM Hits": 8267,
         "Total read+write": 35936870
       }
@@ -905,11 +905,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 52654945,
+        "Estimated Cycles": 52652895,
         "Instructions": 37766645,
-        "L1 Hits": 49873960,
-        "LL Hits": 545389,
-        "RAM Hits": 1544,
+        "L1 Hits": 49874345,
+        "LL Hits": 545021,
+        "RAM Hits": 1527,
         "Total read+write": 50420893
       }
     },
@@ -919,11 +919,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 53168012,
+        "Estimated Cycles": 53167948,
         "Instructions": 38160483,
-        "L1 Hits": 50216592,
-        "LL Hits": 579735,
-        "RAM Hits": 1507,
+        "L1 Hits": 50216548,
+        "LL Hits": 579787,
+        "RAM Hits": 1499,
         "Total read+write": 50797834
       }
     },
@@ -933,10 +933,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 94106444,
+        "Estimated Cycles": 94106440,
         "Instructions": 72893802,
-        "L1 Hits": 92506614,
-        "LL Hits": 312105,
+        "L1 Hits": 92506615,
+        "LL Hits": 312104,
         "RAM Hits": 1123,
         "Total read+write": 92819842
       }
@@ -947,11 +947,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 41872017,
+        "Estimated Cycles": 41872697,
         "Instructions": 29372903,
-        "L1 Hits": 37488632,
-        "LL Hits": 365257,
-        "RAM Hits": 73060,
+        "L1 Hits": 37488567,
+        "LL Hits": 365308,
+        "RAM Hits": 73074,
         "Total read+write": 37926949
       }
     },
@@ -961,11 +961,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 42017367,
+        "Estimated Cycles": 42015465,
         "Instructions": 29380991,
-        "L1 Hits": 37429847,
-        "LL Hits": 438312,
-        "RAM Hits": 68456,
+        "L1 Hits": 37429955,
+        "LL Hits": 438253,
+        "RAM Hits": 68407,
         "Total read+write": 37936615
       }
     },
@@ -975,11 +975,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 55604170,
+        "Estimated Cycles": 55603472,
         "Instructions": 42993914,
-        "L1 Hits": 53068580,
-        "LL Hits": 366908,
-        "RAM Hits": 20030,
+        "L1 Hits": 53068582,
+        "LL Hits": 366929,
+        "RAM Hits": 20007,
         "Total read+write": 53455518
       }
     },
@@ -989,11 +989,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 50752436,
+        "Estimated Cycles": 50747510,
         "Instructions": 35311204,
-        "L1 Hits": 47557021,
-        "LL Hits": 205650,
-        "RAM Hits": 61919,
+        "L1 Hits": 47558170,
+        "LL Hits": 204512,
+        "RAM Hits": 61908,
         "Total read+write": 47824590
       }
     },
@@ -1003,11 +1003,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 54183613,
+        "Estimated Cycles": 54198975,
         "Instructions": 37791042,
-        "L1 Hits": 50971858,
-        "LL Hits": 209352,
-        "RAM Hits": 61857,
+        "L1 Hits": 50968025,
+        "LL Hits": 213184,
+        "RAM Hits": 61858,
         "Total read+write": 51243067
       }
     },
@@ -1017,11 +1017,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 57644501,
+        "Estimated Cycles": 57644539,
         "Instructions": 42980603,
-        "L1 Hits": 55825791,
-        "LL Hits": 92142,
-        "RAM Hits": 38800,
+        "L1 Hits": 55825789,
+        "LL Hits": 92143,
+        "RAM Hits": 38801,
         "Total read+write": 55956733
       }
     },
@@ -1031,11 +1031,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 170945493,
+        "Estimated Cycles": 170992619,
         "Instructions": 136799773,
-        "L1 Hits": 167225143,
-        "LL Hits": 743685,
-        "RAM Hits": 55,
+        "L1 Hits": 167213384,
+        "LL Hits": 755441,
+        "RAM Hits": 58,
         "Total read+write": 167968883
       }
     },
@@ -1045,11 +1045,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 169369445,
+        "Estimated Cycles": 169366639,
         "Instructions": 136889773,
-        "L1 Hits": 167769155,
-        "LL Hits": 319673,
-        "RAM Hits": 55,
+        "L1 Hits": 167769894,
+        "LL Hits": 318929,
+        "RAM Hits": 60,
         "Total read+write": 168088883
       }
     },
@@ -1059,11 +1059,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 311884780,
+        "Estimated Cycles": 311884814,
         "Instructions": 244493012,
-        "L1 Hits": 309309335,
+        "L1 Hits": 309309334,
         "LL Hits": 514851,
-        "RAM Hits": 34,
+        "RAM Hits": 35,
         "Total read+write": 309824220
       }
     },
@@ -1073,11 +1073,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 50546073,
+        "Estimated Cycles": 50546137,
         "Instructions": 36719564,
-        "L1 Hits": 49911243,
-        "LL Hits": 91945,
-        "RAM Hits": 5003,
+        "L1 Hits": 49911257,
+        "LL Hits": 91927,
+        "RAM Hits": 5007,
         "Total read+write": 50008191
       }
     },
@@ -1087,11 +1087,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 52904304,
+        "Estimated Cycles": 52904050,
         "Instructions": 38351318,
-        "L1 Hits": 52265104,
-        "LL Hits": 92252,
-        "RAM Hits": 5084,
+        "L1 Hits": 52265145,
+        "LL Hits": 92214,
+        "RAM Hits": 5081,
         "Total read+write": 52362440
       }
     },
@@ -1101,11 +1101,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 69554067,
+        "Estimated Cycles": 69554101,
         "Instructions": 51654424,
-        "L1 Hits": 69155927,
+        "L1 Hits": 69155926,
         "LL Hits": 79124,
-        "RAM Hits": 72,
+        "RAM Hits": 73,
         "Total read+write": 69235123
       }
     },
@@ -1115,11 +1115,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 134041437,
+        "Estimated Cycles": 133992143,
         "Instructions": 108533705,
-        "L1 Hits": 129006717,
-        "LL Hits": 1005922,
-        "RAM Hits": 146,
+        "L1 Hits": 129019078,
+        "LL Hits": 993556,
+        "RAM Hits": 151,
         "Total read+write": 130012785
       }
     },
@@ -1129,11 +1129,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 131190842,
+        "Estimated Cycles": 131172146,
         "Instructions": 108440154,
-        "L1 Hits": 129321612,
-        "LL Hits": 372796,
-        "RAM Hits": 150,
+        "L1 Hits": 129326301,
+        "LL Hits": 368105,
+        "RAM Hits": 152,
         "Total read+write": 129694558
       }
     },
@@ -1143,10 +1143,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 321588593,
+        "Estimated Cycles": 321588589,
         "Instructions": 252717719,
-        "L1 Hits": 319955288,
-        "LL Hits": 325695,
+        "L1 Hits": 319955289,
+        "LL Hits": 325694,
         "RAM Hits": 138,
         "Total read+write": 320281121
       }
@@ -1157,11 +1157,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 16160498,
+        "Estimated Cycles": 16160604,
         "Instructions": 11868872,
-        "L1 Hits": 15603123,
-        "LL Hits": 91511,
-        "RAM Hits": 2852,
+        "L1 Hits": 15603104,
+        "LL Hits": 91529,
+        "RAM Hits": 2853,
         "Total read+write": 15697486
       }
     },
@@ -1171,11 +1171,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 19112942,
+        "Estimated Cycles": 19112804,
         "Instructions": 13979935,
-        "L1 Hits": 18486792,
-        "LL Hits": 119686,
-        "RAM Hits": 792,
+        "L1 Hits": 18486819,
+        "LL Hits": 119660,
+        "RAM Hits": 791,
         "Total read+write": 18607270
       }
     },
@@ -1185,11 +1185,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 16535094,
+        "Estimated Cycles": 16535062,
         "Instructions": 12187406,
-        "L1 Hits": 15977469,
-        "LL Hits": 91890,
-        "RAM Hits": 2805,
+        "L1 Hits": 15977522,
+        "LL Hits": 91831,
+        "RAM Hits": 2811,
         "Total read+write": 16072164
       }
     },
@@ -1199,11 +1199,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 19480634,
+        "Estimated Cycles": 19480820,
         "Instructions": 14307622,
-        "L1 Hits": 18851994,
-        "LL Hits": 120086,
-        "RAM Hits": 806,
+        "L1 Hits": 18851940,
+        "LL Hits": 120141,
+        "RAM Hits": 805,
         "Total read+write": 18972886
       }
     },
@@ -1213,10 +1213,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 25343831,
+        "Estimated Cycles": 25344095,
         "Instructions": 18967378,
-        "L1 Hits": 24699391,
-        "LL Hits": 126690,
+        "L1 Hits": 24699325,
+        "LL Hits": 126756,
         "RAM Hits": 314,
         "Total read+write": 24826395
       }
@@ -1227,10 +1227,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 31182004,
+        "Estimated Cycles": 31182000,
         "Instructions": 22824675,
-        "L1 Hits": 30282864,
-        "LL Hits": 178582,
+        "L1 Hits": 30282865,
+        "LL Hits": 178581,
         "RAM Hits": 178,
         "Total read+write": 30461624
       }
@@ -1241,11 +1241,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 498850,
+        "Estimated Cycles": 498778,
         "Instructions": 352089,
-        "L1 Hits": 490995,
-        "LL Hits": 885,
-        "RAM Hits": 98,
+        "L1 Hits": 490998,
+        "LL Hits": 884,
+        "RAM Hits": 96,
         "Total read+write": 491978
       }
     },
@@ -1255,11 +1255,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 531278,
+        "Estimated Cycles": 531280,
         "Instructions": 377175,
-        "L1 Hits": 523603,
-        "LL Hits": 870,
-        "RAM Hits": 95,
+        "L1 Hits": 523595,
+        "LL Hits": 879,
+        "RAM Hits": 94,
         "Total read+write": 524568
       }
     },
@@ -1269,11 +1269,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 862359,
+        "Estimated Cycles": 862389,
         "Instructions": 743632,
         "L1 Hits": 857009,
-        "LL Hits": 769,
-        "RAM Hits": 43,
+        "LL Hits": 768,
+        "RAM Hits": 44,
         "Total read+write": 857821
       }
     },
@@ -1283,12 +1283,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 16405153,
-        "Instructions": 12337102,
-        "L1 Hits": 15921758,
-        "LL Hits": 96350,
-        "RAM Hits": 47,
-        "Total read+write": 16018155
+        "Estimated Cycles": 12964607,
+        "Instructions": 9852008,
+        "L1 Hits": 12476622,
+        "LL Hits": 96946,
+        "RAM Hits": 93,
+        "Total read+write": 12573661
       }
     },
     {
@@ -1297,12 +1297,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 16675236,
-        "Instructions": 12606129,
-        "L1 Hits": 16190536,
-        "LL Hits": 96597,
-        "RAM Hits": 49,
-        "Total read+write": 16287182
+        "Estimated Cycles": 12972828,
+        "Instructions": 9859635,
+        "L1 Hits": 12484078,
+        "LL Hits": 97120,
+        "RAM Hits": 90,
+        "Total read+write": 12581288
       }
     },
     {
@@ -1311,11 +1311,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 22197250,
+        "Estimated Cycles": 22197216,
         "Instructions": 17820823,
-        "L1 Hits": 21757420,
+        "L1 Hits": 21757421,
         "LL Hits": 87364,
-        "RAM Hits": 86,
+        "RAM Hits": 85,
         "Total read+write": 21844870
       }
     },
@@ -1325,11 +1325,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 1169939,
+        "Estimated Cycles": 1169827,
         "Instructions": 853655,
-        "L1 Hits": 1089439,
-        "LL Hits": 15708,
-        "RAM Hits": 56,
+        "L1 Hits": 1089452,
+        "LL Hits": 15697,
+        "RAM Hits": 54,
         "Total read+write": 1105203
       }
     },
@@ -1339,11 +1339,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 1174907,
+        "Estimated Cycles": 1174837,
         "Instructions": 857174,
-        "L1 Hits": 1094182,
-        "LL Hits": 15711,
-        "RAM Hits": 62,
+        "L1 Hits": 1094177,
+        "LL Hits": 15719,
+        "RAM Hits": 59,
         "Total read+write": 1109955
       }
     },
@@ -1353,11 +1353,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 3751538,
+        "Estimated Cycles": 3751572,
         "Instructions": 2460801,
-        "L1 Hits": 3512313,
+        "L1 Hits": 3512312,
         "LL Hits": 47705,
-        "RAM Hits": 20,
+        "RAM Hits": 21,
         "Total read+write": 3560038
       }
     },
@@ -1367,10 +1367,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5050034,
+        "Estimated Cycles": 5050394,
         "Instructions": 3601156,
-        "L1 Hits": 4840824,
-        "LL Hits": 41779,
+        "L1 Hits": 4840734,
+        "LL Hits": 41869,
         "RAM Hits": 9,
         "Total read+write": 4882612
       }
@@ -1381,10 +1381,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5367570,
+        "Estimated Cycles": 5368046,
         "Instructions": 3794534,
-        "L1 Hits": 4963640,
-        "LL Hits": 80709,
+        "L1 Hits": 4963521,
+        "LL Hits": 80828,
         "RAM Hits": 11,
         "Total read+write": 5044360
       }
@@ -1395,11 +1395,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 493923158,
+        "Estimated Cycles": 493927134,
         "Instructions": 302270302,
-        "L1 Hits": 368918848,
-        "LL Hits": 3078108,
-        "RAM Hits": 3131822,
+        "L1 Hits": 368917689,
+        "LL Hits": 3079289,
+        "RAM Hits": 3131800,
         "Total read+write": 375128778
       }
     },
@@ -1409,11 +1409,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5954684,
+        "Estimated Cycles": 5954642,
         "Instructions": 4320100,
-        "L1 Hits": 5749074,
-        "LL Hits": 41066,
-        "RAM Hits": 8,
+        "L1 Hits": 5749092,
+        "LL Hits": 41047,
+        "RAM Hits": 9,
         "Total read+write": 5790148
       }
     },
@@ -1423,11 +1423,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 4600798,
+        "Estimated Cycles": 4600732,
         "Instructions": 3361159,
-        "L1 Hits": 4390638,
-        "LL Hits": 41969,
-        "RAM Hits": 9,
+        "L1 Hits": 4390647,
+        "LL Hits": 41961,
+        "RAM Hits": 8,
         "Total read+write": 4432616
       }
     },
@@ -1437,10 +1437,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 4918466,
+        "Estimated Cycles": 4918442,
         "Instructions": 3554537,
-        "L1 Hits": 4513421,
-        "LL Hits": 80932,
+        "L1 Hits": 4513427,
+        "LL Hits": 80926,
         "RAM Hits": 11,
         "Total read+write": 4594364
       }
@@ -1451,11 +1451,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 471404498,
+        "Estimated Cycles": 471378600,
         "Instructions": 290270305,
-        "L1 Hits": 346415658,
-        "LL Hits": 3082350,
-        "RAM Hits": 3130774,
+        "L1 Hits": 346412000,
+        "LL Hits": 3087359,
+        "RAM Hits": 3129423,
         "Total read+write": 352628782
       }
     },
@@ -1465,10 +1465,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5505236,
+        "Estimated Cycles": 5504928,
         "Instructions": 4080103,
-        "L1 Hits": 5298941,
-        "LL Hits": 41203,
+        "L1 Hits": 5299018,
+        "LL Hits": 41126,
         "RAM Hits": 8,
         "Total read+write": 5340152
       }
@@ -1479,11 +1479,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 5445678,
+        "Estimated Cycles": 5445712,
         "Instructions": 4236189,
-        "L1 Hits": 5238193,
+        "L1 Hits": 5238192,
         "LL Hits": 41336,
-        "RAM Hits": 23,
+        "RAM Hits": 24,
         "Total read+write": 5279552
       }
     },
@@ -1493,11 +1493,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 6692558,
+        "Estimated Cycles": 6692592,
         "Instructions": 5093167,
-        "L1 Hits": 6331088,
+        "L1 Hits": 6331087,
         "LL Hits": 72147,
-        "RAM Hits": 21,
+        "RAM Hits": 22,
         "Total read+write": 6403256
       }
     },
@@ -1507,11 +1507,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 624886631,
+        "Estimated Cycles": 624886665,
         "Instructions": 403153232,
-        "L1 Hits": 500500911,
+        "L1 Hits": 500500910,
         "LL Hits": 3044571,
-        "RAM Hits": 3118939,
+        "RAM Hits": 3118940,
         "Total read+write": 506664421
       }
     },
@@ -1521,11 +1521,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 6543086,
+        "Estimated Cycles": 6543120,
         "Instructions": 5070103,
-        "L1 Hits": 6352046,
+        "L1 Hits": 6352045,
         "LL Hits": 38089,
-        "RAM Hits": 17,
+        "RAM Hits": 18,
         "Total read+write": 6390152
       }
     },
@@ -1535,11 +1535,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 14567779,
+        "Estimated Cycles": 14566659,
         "Instructions": 10744468,
-        "L1 Hits": 14329429,
-        "LL Hits": 4634,
-        "RAM Hits": 6148,
+        "L1 Hits": 14329634,
+        "LL Hits": 4439,
+        "RAM Hits": 6138,
         "Total read+write": 14340211
       }
     },
@@ -1549,11 +1549,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 24083677,
+        "Estimated Cycles": 24084491,
         "Instructions": 16668237,
-        "L1 Hits": 22941197,
-        "LL Hits": 112751,
-        "RAM Hits": 16535,
+        "L1 Hits": 22940926,
+        "LL Hits": 113031,
+        "RAM Hits": 16526,
         "Total read+write": 23070483
       }
     },
@@ -1563,11 +1563,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 8105939,
+        "Estimated Cycles": 8105393,
         "Instructions": 5997877,
-        "L1 Hits": 7870499,
-        "LL Hits": 4864,
-        "RAM Hits": 6032,
+        "L1 Hits": 7870568,
+        "LL Hits": 4804,
+        "RAM Hits": 6023,
         "Total read+write": 7881395
       }
     },
@@ -1577,11 +1577,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 15045925,
+        "Estimated Cycles": 15044043,
         "Instructions": 11054365,
-        "L1 Hits": 14804755,
-        "LL Hits": 5247,
-        "RAM Hits": 6141,
+        "L1 Hits": 14805188,
+        "LL Hits": 4819,
+        "RAM Hits": 6136,
         "Total read+write": 14816143
       }
     },
@@ -1591,11 +1591,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 24712089,
+        "Estimated Cycles": 24726745,
         "Instructions": 17106675,
-        "L1 Hits": 23562004,
-        "LL Hits": 114216,
-        "RAM Hits": 16543,
+        "L1 Hits": 23558325,
+        "LL Hits": 117897,
+        "RAM Hits": 16541,
         "Total read+write": 23692763
       }
     },
@@ -1605,11 +1605,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 8322706,
+        "Estimated Cycles": 8318510,
         "Instructions": 6139258,
-        "L1 Hits": 8085301,
-        "LL Hits": 5306,
-        "RAM Hits": 6025,
+        "L1 Hits": 8086305,
+        "LL Hits": 4308,
+        "RAM Hits": 6019,
         "Total read+write": 8096632
       }
     },
@@ -1619,10 +1619,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 16206506,
+        "Estimated Cycles": 16206510,
         "Instructions": 12162281,
-        "L1 Hits": 16026521,
-        "LL Hits": 4938,
+        "L1 Hits": 16026520,
+        "LL Hits": 4939,
         "RAM Hits": 4437,
         "Total read+write": 16035896
       }
@@ -1633,10 +1633,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 25207141,
+        "Estimated Cycles": 25207137,
         "Instructions": 18046665,
-        "L1 Hits": 24187056,
-        "LL Hits": 109958,
+        "L1 Hits": 24187057,
+        "LL Hits": 109957,
         "RAM Hits": 13437,
         "Total read+write": 24310451
       }
@@ -1661,11 +1661,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 515521,
+        "Estimated Cycles": 515343,
         "Instructions": 366246,
-        "L1 Hits": 507561,
-        "LL Hits": 878,
-        "RAM Hits": 102,
+        "L1 Hits": 507568,
+        "LL Hits": 876,
+        "RAM Hits": 97,
         "Total read+write": 508541
       }
     },
@@ -1675,11 +1675,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 543704,
+        "Estimated Cycles": 543762,
         "Instructions": 390792,
-        "L1 Hits": 535844,
-        "LL Hits": 886,
-        "RAM Hits": 98,
+        "L1 Hits": 535837,
+        "LL Hits": 892,
+        "RAM Hits": 99,
         "Total read+write": 536828
       }
     },
@@ -1689,10 +1689,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 1027794,
+        "Estimated Cycles": 1027790,
         "Instructions": 910110,
-        "L1 Hits": 1022324,
-        "LL Hits": 765,
+        "L1 Hits": 1022325,
+        "LL Hits": 764,
         "RAM Hits": 47,
         "Total read+write": 1023136
       }
@@ -1703,12 +1703,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 13225227,
-        "Instructions": 10164081,
-        "L1 Hits": 12736907,
-        "LL Hits": 96992,
-        "RAM Hits": 96,
-        "Total read+write": 12833995
+        "Estimated Cycles": 13285617,
+        "Instructions": 10223891,
+        "L1 Hits": 12796617,
+        "LL Hits": 97086,
+        "RAM Hits": 102,
+        "Total read+write": 12893805
       }
     },
     {
@@ -1717,12 +1717,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 13392849,
-        "Instructions": 10224700,
-        "L1 Hits": 12903809,
-        "LL Hits": 97150,
-        "RAM Hits": 94,
-        "Total read+write": 13001053
+        "Estimated Cycles": 13452847,
+        "Instructions": 10284510,
+        "L1 Hits": 12963587,
+        "LL Hits": 97180,
+        "RAM Hits": 96,
+        "Total read+write": 13060863
       }
     },
     {
@@ -1731,11 +1731,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 21403103,
+        "Estimated Cycles": 21403137,
         "Instructions": 17310000,
-        "L1 Hits": 20963943,
+        "L1 Hits": 20963942,
         "LL Hits": 87188,
-        "RAM Hits": 92,
+        "RAM Hits": 93,
         "Total read+write": 21051223
       }
     },
@@ -1745,10 +1745,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 500661,
+        "Estimated Cycles": 500637,
         "Instructions": 353353,
-        "L1 Hits": 492181,
-        "LL Hits": 891,
+        "L1 Hits": 492187,
+        "LL Hits": 885,
         "RAM Hits": 115,
         "Total read+write": 493187
       }
@@ -1759,11 +1759,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 533088,
+        "Estimated Cycles": 532988,
         "Instructions": 378424,
-        "L1 Hits": 524778,
-        "LL Hits": 871,
-        "RAM Hits": 113,
+        "L1 Hits": 524773,
+        "LL Hits": 880,
+        "RAM Hits": 109,
         "Total read+write": 525762
       }
     },
@@ -1773,10 +1773,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 771107,
+        "Estimated Cycles": 771103,
         "Instructions": 671520,
-        "L1 Hits": 766317,
-        "LL Hits": 769,
+        "L1 Hits": 766318,
+        "LL Hits": 768,
         "RAM Hits": 27,
         "Total read+write": 767113
       }
@@ -1787,12 +1787,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 15800145,
-        "Instructions": 12157419,
-        "L1 Hits": 15736060,
-        "LL Hits": 12467,
-        "RAM Hits": 50,
-        "Total read+write": 15748577
+        "Estimated Cycles": 12567248,
+        "Instructions": 9762346,
+        "L1 Hits": 12501533,
+        "LL Hits": 12478,
+        "RAM Hits": 95,
+        "Total read+write": 12514106
       }
     },
     {
@@ -1801,12 +1801,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 16069289,
-        "Instructions": 12426451,
-        "L1 Hits": 16005094,
-        "LL Hits": 12461,
-        "RAM Hits": 54,
-        "Total read+write": 16017609
+        "Estimated Cycles": 12574806,
+        "Instructions": 9769974,
+        "L1 Hits": 12509171,
+        "LL Hits": 12469,
+        "RAM Hits": 94,
+        "Total read+write": 12521734
       }
     },
     {
@@ -1829,11 +1829,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 517673,
+        "Estimated Cycles": 517517,
         "Instructions": 367880,
-        "L1 Hits": 509063,
-        "LL Hits": 882,
-        "RAM Hits": 120,
+        "L1 Hits": 509072,
+        "LL Hits": 877,
+        "RAM Hits": 116,
         "Total read+write": 510065
       }
     },
@@ -1843,11 +1843,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 545832,
+        "Estimated Cycles": 545924,
         "Instructions": 392407,
-        "L1 Hits": 537337,
-        "LL Hits": 887,
-        "RAM Hits": 116,
+        "L1 Hits": 537329,
+        "LL Hits": 893,
+        "RAM Hits": 118,
         "Total read+write": 538340
       }
     },
@@ -1857,10 +1857,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 936504,
+        "Estimated Cycles": 936500,
         "Instructions": 837998,
-        "L1 Hits": 931634,
-        "LL Hits": 764,
+        "L1 Hits": 931635,
+        "LL Hits": 763,
         "RAM Hits": 30,
         "Total read+write": 932428
       }
@@ -1885,12 +1885,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 12617719,
-        "Instructions": 9984408,
-        "L1 Hits": 12551839,
-        "LL Hits": 12483,
-        "RAM Hits": 99,
-        "Total read+write": 12564421
+        "Estimated Cycles": 12677739,
+        "Instructions": 10044218,
+        "L1 Hits": 12611634,
+        "LL Hits": 12493,
+        "RAM Hits": 104,
+        "Total read+write": 12624231
       }
     },
     {
@@ -1899,11 +1899,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 6799075,
+        "Estimated Cycles": 6799085,
         "Instructions": 5250393,
-        "L1 Hits": 6776340,
-        "LL Hits": 4134,
-        "RAM Hits": 59,
+        "L1 Hits": 6776345,
+        "LL Hits": 4128,
+        "RAM Hits": 60,
         "Total read+write": 6780533
       }
     },
@@ -1913,11 +1913,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 6083280,
+        "Estimated Cycles": 6083306,
         "Instructions": 4589640,
-        "L1 Hits": 6059650,
-        "LL Hits": 4292,
-        "RAM Hits": 62,
+        "L1 Hits": 6059651,
+        "LL Hits": 4290,
+        "RAM Hits": 63,
         "Total read+write": 6064004
       }
     },
@@ -1927,12 +1927,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 12964702,
-        "Instructions": 10135023,
-        "L1 Hits": 12898897,
-        "LL Hits": 12482,
-        "RAM Hits": 97,
-        "Total read+write": 12911476
+        "Estimated Cycles": 13024588,
+        "Instructions": 10194833,
+        "L1 Hits": 12958703,
+        "LL Hits": 12484,
+        "RAM Hits": 99,
+        "Total read+write": 12971286
       }
     },
     {
@@ -1941,11 +1941,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 7009106,
+        "Estimated Cycles": 7009108,
         "Instructions": 5340390,
-        "L1 Hits": 6986336,
-        "LL Hits": 4134,
-        "RAM Hits": 60,
+        "L1 Hits": 6986343,
+        "LL Hits": 4126,
+        "RAM Hits": 61,
         "Total read+write": 6990530
       }
     },
@@ -1997,12 +1997,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 13342677,
-        "Instructions": 7618151,
-        "L1 Hits": 13317242,
-        "LL Hits": 348,
-        "RAM Hits": 677,
-        "Total read+write": 13318267
+        "Estimated Cycles": 13343777,
+        "Instructions": 7617151,
+        "L1 Hits": 13318247,
+        "LL Hits": 339,
+        "RAM Hits": 681,
+        "Total read+write": 13319267
       }
     },
     {
@@ -2011,12 +2011,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 61240891,
-        "Instructions": 35128855,
-        "L1 Hits": 61065571,
-        "LL Hits": 22506,
-        "RAM Hits": 1794,
-        "Total read+write": 61089871
+        "Estimated Cycles": 61241543,
+        "Instructions": 35095855,
+        "L1 Hits": 61049173,
+        "LL Hits": 25902,
+        "RAM Hits": 1796,
+        "Total read+write": 61076871
       }
     },
     {
@@ -2025,12 +2025,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 71942296,
-        "Instructions": 43285499,
-        "L1 Hits": 71584591,
-        "LL Hits": 61104,
-        "RAM Hits": 1491,
-        "Total read+write": 71647186
+        "Estimated Cycles": 71943400,
+        "Instructions": 43203499,
+        "L1 Hits": 71531845,
+        "LL Hits": 71846,
+        "RAM Hits": 1495,
+        "Total read+write": 71605186
       }
     },
     {
@@ -2039,12 +2039,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 83323920,
-        "Instructions": 51855887,
-        "L1 Hits": 82627520,
-        "LL Hits": 128731,
-        "RAM Hits": 1507,
-        "Total read+write": 82757758
+        "Estimated Cycles": 83166038,
+        "Instructions": 51729887,
+        "L1 Hits": 82587013,
+        "LL Hits": 105235,
+        "RAM Hits": 1510,
+        "Total read+write": 82693758
       }
     },
     {
@@ -2053,12 +2053,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 159623944,
-        "Instructions": 100618061,
-        "L1 Hits": 155551104,
-        "LL Hits": 795892,
-        "RAM Hits": 2668,
-        "Total read+write": 156349664
+        "Estimated Cycles": 158504295,
+        "Instructions": 99433738,
+        "L1 Hits": 154069000,
+        "LL Hits": 868131,
+        "RAM Hits": 2704,
+        "Total read+write": 154939835
       }
     },
     {
@@ -2067,12 +2067,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 220914122,
-        "Instructions": 142969995,
-        "L1 Hits": 215347572,
-        "LL Hits": 1093367,
-        "RAM Hits": 2849,
-        "Total read+write": 216443788
+        "Estimated Cycles": 218485583,
+        "Instructions": 140573407,
+        "L1 Hits": 212440063,
+        "LL Hits": 1188874,
+        "RAM Hits": 2890,
+        "Total read+write": 213631827
       }
     },
     {
@@ -2081,12 +2081,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 13568823,
-        "Instructions": 7778961,
-        "L1 Hits": 13542953,
-        "LL Hits": 344,
-        "RAM Hits": 690,
-        "Total read+write": 13543987
+        "Estimated Cycles": 13565743,
+        "Instructions": 7773961,
+        "L1 Hits": 13539958,
+        "LL Hits": 341,
+        "RAM Hits": 688,
+        "Total read+write": 13540987
       }
     },
     {
@@ -2095,12 +2095,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 61384356,
-        "Instructions": 35336832,
-        "L1 Hits": 61251266,
-        "LL Hits": 16769,
-        "RAM Hits": 1407,
-        "Total read+write": 61269442
+        "Estimated Cycles": 61346232,
+        "Instructions": 35293832,
+        "L1 Hits": 61232032,
+        "LL Hits": 13005,
+        "RAM Hits": 1405,
+        "Total read+write": 61246442
       }
     },
     {
@@ -2109,12 +2109,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 72141568,
-        "Instructions": 43609827,
-        "L1 Hits": 71805888,
-        "LL Hits": 54298,
-        "RAM Hits": 1834,
-        "Total read+write": 71862020
+        "Estimated Cycles": 72121146,
+        "Instructions": 43506827,
+        "L1 Hits": 71732251,
+        "LL Hits": 64934,
+        "RAM Hits": 1835,
+        "Total read+write": 71799020
       }
     },
     {
@@ -2123,12 +2123,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 83089543,
-        "Instructions": 52097562,
-        "L1 Hits": 82650683,
-        "LL Hits": 78070,
-        "RAM Hits": 1386,
-        "Total read+write": 82730139
+        "Estimated Cycles": 83012627,
+        "Instructions": 51939562,
+        "L1 Hits": 82549927,
+        "LL Hits": 82824,
+        "RAM Hits": 1388,
+        "Total read+write": 82634139
       }
     },
     {
@@ -2137,12 +2137,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 160470961,
-        "Instructions": 101621175,
-        "L1 Hits": 156310611,
-        "LL Hits": 814262,
-        "RAM Hits": 2544,
-        "Total read+write": 157127417
+        "Estimated Cycles": 159027877,
+        "Instructions": 100203059,
+        "L1 Hits": 154617087,
+        "LL Hits": 864133,
+        "RAM Hits": 2575,
+        "Total read+write": 155483795
       }
     },
     {
@@ -2151,12 +2151,12 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 221038640,
-        "Instructions": 143765872,
-        "L1 Hits": 215434005,
-        "LL Hits": 1101831,
-        "RAM Hits": 2728,
-        "Total read+write": 216538564
+        "Estimated Cycles": 218047352,
+        "Instructions": 140935593,
+        "L1 Hits": 212124957,
+        "LL Hits": 1165201,
+        "RAM Hits": 2754,
+        "Total read+write": 213292912
       }
     },
     {
@@ -2165,11 +2165,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 1155198,
+        "Estimated Cycles": 1155160,
         "Instructions": 816863,
-        "L1 Hits": 1152398,
-        "LL Hits": 70,
-        "RAM Hits": 70,
+        "L1 Hits": 1152400,
+        "LL Hits": 69,
+        "RAM Hits": 69,
         "Total read+write": 1152538
       }
     },
@@ -2179,11 +2179,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 10370910,
+        "Estimated Cycles": 10370876,
         "Instructions": 7723002,
-        "L1 Hits": 10354675,
+        "L1 Hits": 10354676,
         "LL Hits": 2547,
-        "RAM Hits": 100,
+        "RAM Hits": 99,
         "Total read+write": 10357322
       }
     },
@@ -2193,11 +2193,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 20264606,
+        "Estimated Cycles": 20264572,
         "Instructions": 15334317,
-        "L1 Hits": 20235941,
+        "L1 Hits": 20235942,
         "LL Hits": 5054,
-        "RAM Hits": 97,
+        "RAM Hits": 96,
         "Total read+write": 20241092
       }
     },
@@ -2207,11 +2207,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 31067195,
+        "Estimated Cycles": 31067161,
         "Instructions": 23679609,
-        "L1 Hits": 31024485,
+        "L1 Hits": 31024486,
         "LL Hits": 7807,
-        "RAM Hits": 105,
+        "RAM Hits": 104,
         "Total read+write": 31032397
       }
     },
@@ -2221,11 +2221,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 54390676,
+        "Estimated Cycles": 54391702,
         "Instructions": 42180282,
-        "L1 Hits": 54336131,
-        "LL Hits": 8368,
-        "RAM Hits": 363,
+        "L1 Hits": 54335867,
+        "LL Hits": 8633,
+        "RAM Hits": 362,
         "Total read+write": 54344862
       }
     },
@@ -2235,11 +2235,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 111395496,
+        "Estimated Cycles": 111402802,
         "Instructions": 86095447,
-        "L1 Hits": 111282141,
-        "LL Hits": 19815,
-        "RAM Hits": 408,
+        "L1 Hits": 111280307,
+        "LL Hits": 21650,
+        "RAM Hits": 407,
         "Total read+write": 111302364
       }
     },
@@ -2249,11 +2249,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 52574419,
+        "Estimated Cycles": 52573169,
         "Instructions": 38448516,
-        "L1 Hits": 50933269,
-        "LL Hits": 326004,
-        "RAM Hits": 318,
+        "L1 Hits": 50933574,
+        "LL Hits": 325700,
+        "RAM Hits": 317,
         "Total read+write": 51259591
       }
     },
@@ -2263,11 +2263,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 53845986,
+        "Estimated Cycles": 53844274,
         "Instructions": 39514854,
-        "L1 Hits": 52266546,
-        "LL Hits": 313634,
-        "RAM Hits": 322,
+        "L1 Hits": 52266989,
+        "LL Hits": 313189,
+        "RAM Hits": 324,
         "Total read+write": 52580502
       }
     },
@@ -2277,10 +2277,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 76643663,
+        "Estimated Cycles": 76643667,
         "Instructions": 56255852,
-        "L1 Hits": 74561783,
-        "LL Hits": 409096,
+        "L1 Hits": 74561782,
+        "LL Hits": 409097,
         "RAM Hits": 1040,
         "Total read+write": 74971919
       }
@@ -2291,11 +2291,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 36938771,
+        "Estimated Cycles": 36936921,
         "Instructions": 26130392,
-        "L1 Hits": 35244581,
-        "LL Hits": 337802,
-        "RAM Hits": 148,
+        "L1 Hits": 35245036,
+        "LL Hits": 337348,
+        "RAM Hits": 147,
         "Total read+write": 35582531
       }
     },
@@ -2305,10 +2305,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 37190179,
+        "Estimated Cycles": 37189755,
         "Instructions": 26318889,
-        "L1 Hits": 35411304,
-        "LL Hits": 354718,
+        "L1 Hits": 35411410,
+        "LL Hits": 354612,
         "RAM Hits": 151,
         "Total read+write": 35766173
       }
@@ -2319,10 +2319,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 61592113,
+        "Estimated Cycles": 61592189,
         "Instructions": 47135567,
-        "L1 Hits": 60059968,
-        "LL Hits": 305393,
+        "L1 Hits": 60059949,
+        "LL Hits": 305412,
         "RAM Hits": 148,
         "Total read+write": 60365509
       }
@@ -2333,11 +2333,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 12697392,
+        "Estimated Cycles": 12697414,
         "Instructions": 8842712,
-        "L1 Hits": 12062332,
-        "LL Hits": 125689,
-        "RAM Hits": 189,
+        "L1 Hits": 12062334,
+        "LL Hits": 125686,
+        "RAM Hits": 190,
         "Total read+write": 12188210
       }
     },
@@ -2347,11 +2347,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 12710501,
+        "Estimated Cycles": 12710495,
         "Instructions": 8852082,
-        "L1 Hits": 12074276,
-        "LL Hits": 125740,
-        "RAM Hits": 215,
+        "L1 Hits": 12074285,
+        "LL Hits": 125730,
+        "RAM Hits": 216,
         "Total read+write": 12200231
       }
     },
@@ -2375,11 +2375,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 27130993,
+        "Estimated Cycles": 27132643,
         "Instructions": 20102408,
-        "L1 Hits": 25602598,
-        "LL Hits": 305553,
-        "RAM Hits": 18,
+        "L1 Hits": 25602163,
+        "LL Hits": 305991,
+        "RAM Hits": 15,
         "Total read+write": 25908169
       }
     },
@@ -2389,11 +2389,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 19691573,
+        "Estimated Cycles": 19691957,
         "Instructions": 14138478,
-        "L1 Hits": 18190908,
-        "LL Hits": 299993,
-        "RAM Hits": 20,
+        "L1 Hits": 18190797,
+        "LL Hits": 300106,
+        "RAM Hits": 18,
         "Total read+write": 18490921
       }
     },
@@ -2403,11 +2403,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 21351089,
+        "Estimated Cycles": 21349111,
         "Instructions": 15588378,
-        "L1 Hits": 20156384,
-        "LL Hits": 238752,
-        "RAM Hits": 27,
+        "L1 Hits": 20156856,
+        "LL Hits": 238283,
+        "RAM Hits": 24,
         "Total read+write": 20395163
       }
     },
@@ -2417,11 +2417,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 27961470,
+        "Estimated Cycles": 27960994,
         "Instructions": 20674433,
-        "L1 Hits": 26410285,
-        "LL Hits": 310118,
-        "RAM Hits": 17,
+        "L1 Hits": 26410419,
+        "LL Hits": 309982,
+        "RAM Hits": 19,
         "Total read+write": 26720420
       }
     },
@@ -2431,10 +2431,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 20226956,
+        "Estimated Cycles": 20225664,
         "Instructions": 14566919,
-        "L1 Hits": 18781986,
-        "LL Hits": 288861,
+        "L1 Hits": 18782309,
+        "LL Hits": 288538,
         "RAM Hits": 19,
         "Total read+write": 19070866
       }
@@ -2445,11 +2445,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 22173032,
+        "Estimated Cycles": 22172606,
         "Instructions": 16160487,
-        "L1 Hits": 20966332,
-        "LL Hits": 241151,
-        "RAM Hits": 27,
+        "L1 Hits": 20966431,
+        "LL Hits": 241053,
+        "RAM Hits": 26,
         "Total read+write": 21207510
       }
     },
@@ -2501,11 +2501,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 38911900,
+        "Estimated Cycles": 38897382,
         "Instructions": 28344544,
-        "L1 Hits": 38029900,
-        "LL Hits": 105490,
-        "RAM Hits": 10130,
+        "L1 Hits": 38033402,
+        "LL Hits": 102005,
+        "RAM Hits": 10113,
         "Total read+write": 38145520
       }
     },
@@ -2515,11 +2515,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 55527906,
+        "Estimated Cycles": 55504594,
         "Instructions": 39476583,
-        "L1 Hits": 53324651,
-        "LL Hits": 240213,
-        "RAM Hits": 28634,
+        "L1 Hits": 53330389,
+        "LL Hits": 234487,
+        "RAM Hits": 28622,
         "Total read+write": 53593498
       }
     },
@@ -2529,11 +2529,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 34675240,
+        "Estimated Cycles": 34678176,
         "Instructions": 25108672,
-        "L1 Hits": 34042870,
-        "LL Hits": 58749,
-        "RAM Hits": 9675,
+        "L1 Hits": 34042046,
+        "LL Hits": 59585,
+        "RAM Hits": 9663,
         "Total read+write": 34111294
       }
     },
@@ -2543,11 +2543,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 41325300,
+        "Estimated Cycles": 41309134,
         "Instructions": 30043263,
-        "L1 Hits": 40411150,
-        "LL Hits": 111885,
-        "RAM Hits": 10135,
+        "L1 Hits": 40415139,
+        "LL Hits": 107903,
+        "RAM Hits": 10128,
         "Total read+write": 40533170
       }
     },
@@ -2557,11 +2557,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 57418902,
+        "Estimated Cycles": 57431370,
         "Instructions": 40804368,
-        "L1 Hits": 55211367,
-        "LL Hits": 240957,
-        "RAM Hits": 28650,
+        "L1 Hits": 55208205,
+        "LL Hits": 244125,
+        "RAM Hits": 28644,
         "Total read+write": 55480974
       }
     },
@@ -2571,10 +2571,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 36785279,
+        "Estimated Cycles": 36790535,
         "Instructions": 26580150,
-        "L1 Hits": 36140604,
-        "LL Hits": 61371,
+        "L1 Hits": 36139290,
+        "LL Hits": 62685,
         "RAM Hits": 9652,
         "Total read+write": 36211627
       }
@@ -2599,10 +2599,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 56718342,
+        "Estimated Cycles": 56718346,
         "Instructions": 40959052,
-        "L1 Hits": 54856977,
-        "LL Hits": 194424,
+        "L1 Hits": 54856976,
+        "LL Hits": 194425,
         "RAM Hits": 25407,
         "Total read+write": 55076808
       }
@@ -2627,10 +2627,10 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 36796395,
+        "Estimated Cycles": 36792411,
         "Instructions": 25988732,
-        "L1 Hits": 35104880,
-        "LL Hits": 337253,
+        "L1 Hits": 35105876,
+        "LL Hits": 336257,
         "RAM Hits": 150,
         "Total read+write": 35442283
       }
@@ -2641,11 +2641,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 37810080,
+        "Estimated Cycles": 37811052,
         "Instructions": 26754775,
-        "L1 Hits": 36032695,
-        "LL Hits": 354504,
-        "RAM Hits": 139,
+        "L1 Hits": 36032467,
+        "LL Hits": 354730,
+        "RAM Hits": 141,
         "Total read+write": 36387338
       }
     },
@@ -2655,11 +2655,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 61315448,
+        "Estimated Cycles": 61315638,
         "Instructions": 46993192,
-        "L1 Hits": 59784678,
-        "LL Hits": 305132,
-        "RAM Hits": 146,
+        "L1 Hits": 59784638,
+        "LL Hits": 305171,
+        "RAM Hits": 147,
         "Total read+write": 60089956
       }
     },
@@ -2669,11 +2669,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 34463113,
+        "Estimated Cycles": 34462933,
         "Instructions": 25110710,
-        "L1 Hits": 33923583,
-        "LL Hits": 106793,
-        "RAM Hits": 159,
+        "L1 Hits": 33923643,
+        "LL Hits": 106731,
+        "RAM Hits": 161,
         "Total read+write": 34030535
       }
     },
@@ -2683,11 +2683,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 34630255,
+        "Estimated Cycles": 34630089,
         "Instructions": 25285657,
-        "L1 Hits": 34090300,
-        "LL Hits": 106843,
-        "RAM Hits": 164,
+        "L1 Hits": 34090304,
+        "LL Hits": 106844,
+        "RAM Hits": 159,
         "Total read+write": 34197307
       }
     },
@@ -2711,11 +2711,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 34322461,
+        "Estimated Cycles": 34321895,
         "Instructions": 24968796,
-        "L1 Hits": 33783161,
-        "LL Hits": 106789,
-        "RAM Hits": 153,
+        "L1 Hits": 33783295,
+        "LL Hits": 106656,
+        "RAM Hits": 152,
         "Total read+write": 33890103
       }
     },
@@ -2725,11 +2725,11 @@
       "group_id": "vs_stock",
       "unit": "count",
       "metrics": {
-        "Estimated Cycles": 35250874,
+        "Estimated Cycles": 35251028,
         "Instructions": 25721717,
-        "L1 Hits": 34711769,
-        "LL Hits": 106806,
-        "RAM Hits": 145,
+        "L1 Hits": 34711723,
+        "LL Hits": 106853,
+        "RAM Hits": 144,
         "Total read+write": 34818720
       }
     },
