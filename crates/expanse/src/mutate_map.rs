@@ -2667,9 +2667,11 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     crate::mutate::branch_u_note_null::<OCC>(b);
                     crate::mutate::branch_u_check_count::<OCC>(b);
                 }
+                let mut masks = core::mem::MaybeUninit::<[u32; 8]>::uninit();
                 // SAFETY: live BranchU per contract; this walk is its one
                 // writer and the slot is null.
-                let digits = unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b) };
+                let digits =
+                    unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks) };
                 cover.begin_if::<OCC, NESTED>(a);
                 if digits == 0 {
                     // SAFETY: empty node no longer referenced; marked
@@ -2685,8 +2687,9 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                 // SAFETY: edge is a valid live edge.
                 unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
                 if crate::mutate::branch_u_below_floor(digits) {
-                    // SAFETY: rebuild keeps the subtree owned.
-                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level) };
+                    // SAFETY: rebuild keeps the subtree owned; a count at or
+                    // below the floor left the slot masks initialised.
+                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level, masks.assume_init_ref()) };
                 }
                 cover.end_if::<OCC, NESTED>(a);
             } else {
@@ -3357,9 +3360,11 @@ pub(crate) unsafe fn map_remove_occ<const OCC: bool, const NESTED: bool>(
                     crate::mutate::branch_u_note_null::<OCC>(b);
                     crate::mutate::branch_u_check_count::<OCC>(b);
                 }
+                let mut masks = core::mem::MaybeUninit::<[u32; 8]>::uninit();
                 // SAFETY: live BranchU per contract; this walk is its one
                 // writer and the slot is null.
-                let digits = unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b) };
+                let digits =
+                    unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks) };
                 cover.begin_if::<OCC, NESTED>(a);
                 if digits == 0 {
                     // SAFETY: empty node no longer referenced; marked
@@ -3377,8 +3382,9 @@ pub(crate) unsafe fn map_remove_occ<const OCC: bool, const NESTED: bool>(
                 // SAFETY: edge is a valid live edge.
                 unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
                 if crate::mutate::branch_u_below_floor(digits) {
-                    // SAFETY: rebuild keeps the subtree owned.
-                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level) };
+                    // SAFETY: rebuild keeps the subtree owned; a count at or
+                    // below the floor left the slot masks initialised.
+                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level, masks.assume_init_ref()) };
                 }
                 // SAFETY: the frame's live edge; its bracket is open.
                 unsafe { Edge::store_at::<OCC>(edge_ptr, *edge) };

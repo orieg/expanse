@@ -3035,9 +3035,11 @@ pub(crate) unsafe fn remove<const OCC: bool, const NESTED: bool>(
                     branch_u_note_null::<OCC>(b);
                     branch_u_check_count::<OCC>(b);
                 }
+                let mut masks = core::mem::MaybeUninit::<[u32; 8]>::uninit();
                 // SAFETY: live BranchU per contract; this walk is its one
                 // writer and the slot is null.
-                let digits = unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b) };
+                let digits =
+                    unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks) };
                 cover.begin_if::<OCC, NESTED>(a);
                 if digits == 0 {
                     // SAFETY: empty node no longer referenced; marked
@@ -3054,8 +3056,9 @@ pub(crate) unsafe fn remove<const OCC: bool, const NESTED: bool>(
                 unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
                 if crate::mutate::branch_u_below_floor(digits) {
                     // Hysteresis: U → B at `BRANCHU_TO_B_DOWN` = U threshold − 32.
-                    // SAFETY: rebuild keeps the subtree owned.
-                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level) };
+                    // SAFETY: rebuild keeps the subtree owned; a count at or
+                    // below the floor left the slot masks initialised.
+                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level, masks.assume_init_ref()) };
                 }
                 cover.end_if::<OCC, NESTED>(a);
             } else {
@@ -3624,9 +3627,11 @@ pub(crate) unsafe fn remove_occ<const OCC: bool, const NESTED: bool>(
                     branch_u_note_null::<OCC>(b);
                     branch_u_check_count::<OCC>(b);
                 }
+                let mut masks = core::mem::MaybeUninit::<[u32; 8]>::uninit();
                 // SAFETY: live BranchU per contract; this walk is its one
                 // writer and the slot is null.
-                let digits = unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b) };
+                let digits =
+                    unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks) };
                 cover.begin_if::<OCC, NESTED>(a);
                 if digits == 0 {
                     // SAFETY: empty node no longer referenced; marked
@@ -3645,8 +3650,9 @@ pub(crate) unsafe fn remove_occ<const OCC: bool, const NESTED: bool>(
                 unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
                 if crate::mutate::branch_u_below_floor(digits) {
                     // Hysteresis: U → B at `BRANCHU_TO_B_DOWN` = U threshold − 32.
-                    // SAFETY: rebuild keeps the subtree owned.
-                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level) };
+                    // SAFETY: rebuild keeps the subtree owned; a count at or
+                    // below the floor left the slot masks initialised.
+                    unsafe { downgrade_u_to_b::<OCC>(a, edge, level, masks.assume_init_ref()) };
                 }
                 // SAFETY: the frame's live edge; its bracket is open.
                 unsafe { Edge::store_at::<OCC>(edge_ptr, *edge) };
@@ -3824,11 +3830,29 @@ pub(crate) const fn branch_b_below_floor(digits: usize) -> bool {
 }
 
 /// Every non-null slot of a `BranchU`'s edge array, counted out of line so
-/// the removal walks that call it rarely do not carry the loop.
+/// the removal walks that call it rarely do not carry the loop. The count is
+/// taken per 32-slot subexpanse, and each subexpanse's membership mask is
+/// written to `masks`: a removal that then demotes the branch builds the
+/// `BranchB` from them ([`downgrade_u_to_b`]) instead of reading the 256
+/// slots a second time.
 #[cold]
 #[inline(never)]
-pub(crate) fn branch_u_digits_exact(edges: &[Edge; crate::types::BRANCH_FANOUT]) -> usize {
-    edges.iter().filter(|e| !e.is_null()).count()
+pub(crate) fn branch_u_slot_masks(
+    edges: &[Edge; crate::types::BRANCH_FANOUT],
+    masks: &mut core::mem::MaybeUninit<[u32; 8]>,
+) -> usize {
+    let mut out = [0u32; 8];
+    let mut digits = 0usize;
+    for (m, block) in out.iter_mut().zip(edges.as_chunks::<32>().0) {
+        let mut mask = 0u32;
+        for (i, child) in block.iter().enumerate() {
+            mask |= u32::from(!child.is_null()) << i;
+        }
+        *m = mask;
+        digits += mask.count_ones() as usize;
+    }
+    masks.write(out);
+    digits
 }
 
 /// The non-null slots of the `BranchU` at `b` after a removal has nulled one
@@ -3846,6 +3870,11 @@ pub(crate) fn branch_u_digits_exact(edges: &[Edge; crate::types::BRANCH_FANOUT])
 /// it reaches its floor, where a count that stopped one block past the
 /// floor would be repeated every 16 removals.
 ///
+/// Whenever the returned count is at or below the floor, zero included, the
+/// slots were counted and `masks` holds their per-subexpanse membership,
+/// which [`downgrade_u_to_b`] takes. Otherwise `masks` may be left
+/// uninitialised.
+///
 /// The bound is the writer's own word: no reader loads it, so on a shared
 /// tree it is stored outside the branch's version bracket. A reader that
 /// came to depend on it would need that store moved inside the bracket.
@@ -3855,12 +3884,15 @@ pub(crate) fn branch_u_digits_exact(edges: &[Edge; crate::types::BRANCH_FANOUT])
 /// `b` is a live `BranchU` with write provenance, the caller is its one
 /// writer, and the slot this removal emptied is already null.
 #[inline(always)]
-pub(crate) unsafe fn branch_u_digits_after_null<const OCC: bool>(b: *mut BranchU) -> usize {
+pub(crate) unsafe fn branch_u_digits_after_null<const OCC: bool>(
+    b: *mut BranchU,
+    masks: &mut core::mem::MaybeUninit<[u32; 8]>,
+) -> usize {
     // SAFETY: caller contract.
     let lower = (unsafe { BranchU::digits_lower::<OCC>(b) } as usize).saturating_sub(1);
     let digits = if branch_u_below_floor(lower) {
         // SAFETY: caller contract; the slots are inside the live branch.
-        unsafe { branch_u_digits_exact(&(*b).edges) }
+        unsafe { branch_u_slot_masks(&(*b).edges, masks) }
     } else {
         lower
     };
@@ -3989,8 +4021,14 @@ pub(crate) unsafe fn branch_u_check_count<const OCC: bool>(b: *mut BranchU) {
 /// # Safety
 ///
 /// `edge` must reference a live `BranchU` with ≤ `BRANCHB_UP - 1` non-null
-/// children, owned by `a`.
-pub(crate) unsafe fn downgrade_u_to_b<const OCC: bool>(a: &NodeAlloc, edge: &mut Edge, level: u8) {
+/// children, owned by `a`, and `masks[sub]` must be the membership of its
+/// slots `32 * sub ..` (as [`branch_u_digits_after_null`] leaves them).
+pub(crate) unsafe fn downgrade_u_to_b<const OCC: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    level: u8,
+    masks: &[u32; 8],
+) {
     crate::occ_stats::note_branch_replacement();
     let new = a.alloc_node_zeroed_dispatch::<OCC, BranchB>();
     // SAFETY: live BranchU per contract.
@@ -3998,15 +4036,20 @@ pub(crate) unsafe fn downgrade_u_to_b<const OCC: bool>(a: &NodeAlloc, edge: &mut
         let old = &*edge.node_ptr().cast::<BranchU>();
         let nb = new.as_ptr();
         (*nb).level = level;
-        // One read of the node: each 32-slot subexpanse is reduced to its
-        // membership mask, which is the subexpanse's half of a bitmap word
-        // and whose population sizes the subarray, and then only the
-        // non-null slots are copied out.
+        // Each 32-slot subexpanse's membership mask, taken by the count that
+        // decided this demotion, is the subexpanse's half of a bitmap word
+        // and its population sizes the subarray, so only the non-null slots
+        // are read here.
         for (sub, block) in old.edges.as_chunks::<32>().0.iter().enumerate() {
-            let mut mask = 0u32;
-            for (i, child) in block.iter().enumerate() {
-                mask |= u32::from(!child.is_null()) << i;
-            }
+            let mask = masks[sub];
+            debug_assert_eq!(
+                mask,
+                block
+                    .iter()
+                    .enumerate()
+                    .fold(0u32, |m, (i, c)| m | (u32::from(!c.is_null()) << i)),
+                "a BranchU's slot masks differ from its slots"
+            );
             if mask == 0 {
                 continue;
             }
