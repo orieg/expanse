@@ -37,7 +37,7 @@ jobs:
     # listed. A measured full run on a 5 GHz core is the sizing reference for
     # the per-shard budget below.
     if: inputs.only != 'bench'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -54,6 +54,8 @@ jobs:
           components: miri
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          env-vars: ImageOS
 
       # Lib shards select tests by exact name from the module map in
       # scripts/check_miri_shards.py (libtest filters are substring matches:
@@ -152,7 +154,7 @@ jobs:
   test-tsan:
     name: Safety / ThreadSanitizer (TSan) Sync* Tests
     if: inputs.only != 'bench'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,6 +163,8 @@ jobs:
           toolchain: nightly
           components: rust-src
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          env-vars: ImageOS
       - name: Verify ThreadSanitizer canary catches unsuppressed races (negative control)
         run: |
           cargo test -Zbuild-std --target x86_64-unknown-linux-gnu -p expanse-trie --test tsan_canary > canary.log 2>&1 || true
@@ -290,6 +294,8 @@ jobs:
           toolchain: nightly-2026-09-05
           components: miri
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          env-vars: ImageOS
       - name: Every Sync* UB site is in the state the manifest records
         run: python3 scripts/miri_ub_sites.py --check --shard ${{ matrix.shard }}/14
 
@@ -372,7 +378,7 @@ jobs:
             }
 
   bench-report:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -384,6 +390,8 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          env-vars: ImageOS
 
       # Go, Java 22+, and .NET toolchains for the go/java/dotnet bindings benchmark
       # runners in scripts/bench_bindings.py (#304) — without these, bench_bindings.py
@@ -609,7 +617,7 @@ jobs:
   # is already out; this job is what notices (#1372 item 7).
   go-tag-drift:
     if: inputs.only != 'bench'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -619,7 +627,7 @@ jobs:
 
   fuzz-long:
     if: inputs.only != 'bench'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -635,6 +643,8 @@ jobs:
           toolchain: nightly
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          env-vars: ImageOS
 
       - name: Restore fuzz corpus
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -384,7 +384,7 @@ def floating_problems(workflow: dict, where: str) -> list[str]:
             for image in images or []:
                 if not EXACT_IMAGE_RE.match(image):
                     out.append(f"{prefix}`{name}`: runs on `{image}`, not an exact runner image "
-                               f"(ubuntu-24.04, macos-26, windows-2025-vs2026, ...)")
+                               f"(ubuntu-26.04, macos-26, windows-2025-vs2026, ...)")
         for step in job.get("steps") or []:
             uses = step.get("uses", "")
             label = step.get("name") or uses
@@ -1602,8 +1602,8 @@ def self_test() -> int:
             failures.append(f"{label}: not reported (got {got})")
 
     main_file = ".github/requirements/python-bindings.txt"
-    site_check("python.yml with a 3.9 row", "python.yml", '- { os: ubuntu-24.04, python-version: "3.10.22" }',
-               '- { os: ubuntu-24.04, python-version: "3.9.25" }', "tests Python 3.9.25, which the main requirements file")
+    site_check("python.yml with a 3.9 row", "python.yml", '- { os: ubuntu-26.04, python-version: "3.10.22" }',
+               '- { os: ubuntu-26.04, python-version: "3.9.25" }', "tests Python 3.9.25, which the main requirements file")
     if matrix_python_floor({"jobs": {"a": {"strategy": {"matrix": {"include": [
             {"os": "x", "python-version": "3.12.1"}, {"os": "y", "python-version": "3.10.4"}]}}}}}) != (3, 10, 4):
         failures.append("matrix_python_floor does not read the matrix's include rows")
