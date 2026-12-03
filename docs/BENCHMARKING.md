@@ -2908,7 +2908,29 @@ The two columns come from different sessions, so no difference between them is c
 | clustered | [887.6, 890.5] † | [4230.5, 4243.6] † | [1801.1, 1807.2] † | [0.209, 0.210] | [0.493, 0.493] |
 | sparse | [2460.7, 2493.9] † | [4203.1, 4213.2] | [1801.0, 1805.5] † | [0.584, 0.592] | [1.363, 1.385] |
 
-Expanse builds faster than `BTreeSet` on every distribution and faster than `HashSet` on sequential and clustered keys. It is 1.4× (sparse) and 2.0× (random) slower than `HashSet`.
+Expanse builds faster than `BTreeSet` on every distribution and faster than `HashSet` on sequential and clustered keys. It is 1.4× (sparse) and 2.0× (random) slower than `HashSet` at `82eb56af`. The correction below restates the random and sparse ratios against `HashSet` on the current engine.
+
+**Correction: the random and sparse ratios against `HashSet` are superseded ([#1686](https://github.com/orieg/expanse/issues/1686)).** The table above measures `82eb56af`. Two changes on the set insert walk have landed since then: #1710 (`d191688d2`) and #1865 (`efc59aed2`). That makes the `ExpanseSet` columns of the table stale (AGENTS.md §8.7).
+
+**Design.** The measurement below is a paired run of #1865:
+- Builds: base `52d013c17`, main just before #1865, and head `efc59aed2`.
+- Rounds: two runs, each of 6 rounds, with base and head alternated within each round. Each round runs one criterion process per build, filtered to the `expanse` and `hash` arms of `set_insert_build/{random,sparse}/100000`.
+- Statistics: two-sample BCa 95% intervals of the ratio of means, over each run's per-iteration samples pooled across its rounds.
+
+Results are run 1 | run 2 (workload: `core_compare`) *(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0, pinned to CPUs 0-15, `powersave` governor as found, rustc 1.98.1; ad-hoc session driver under the host bench lock, 16:19–16:36 UTC on 2026-12-03; artifacts [`results/baseline_compare_set_build_1686.json`](../results/baseline_compare_set_build_1686.json) and [`results/baseline_compare_set_build_1686_run2.json`](../results/baseline_compare_set_build_1686_run2.json))*:
+
+| dist | base ÷ `HashSet` | head ÷ `HashSet` | `ExpanseSet` head ÷ base | `HashSet` head ÷ base (control) |
+|---|---:|---:|---:|---:|
+| random | 1.838 [1.835, 1.841] \| 1.840 [1.838, 1.842] | 1.832 [1.829, 1.834] \| 1.833 [1.830, 1.835] | 0.994 [0.992, 0.995] \| 0.996 [0.994, 0.997] | 0.997 [0.995, 0.999] \| 1.000 [0.999, 1.001] |
+| sparse | 1.147 [1.145, 1.149] \| 1.148 [1.147, 1.150] | 1.101 [1.098, 1.105] \| 1.099 [1.096, 1.103] | 0.957 [0.954, 0.960] \| 0.957 [0.954, 0.960] | 0.997 [0.995, 0.999] \| 1.000 [0.998, 1.001] |
+
+**Hygiene.** Every interval is `bca`, rounded outward to three decimals. Each run's 48 arm windows carry a worst foreign load of 0.01 core-equivalents, and load1 at harvest was at most 2.16. No bench workflow run was queued or in progress, and no login was made to the host during the runs. The `HashSet` code is identical in both builds. Its head ÷ base interval excludes 1 in run 1 (0.997), which bounds how much the host drifted within that run.
+
+- **Sparse moves in both runs.** #1865 lowers the `ExpanseSet` build time by 4.3% (0.957 in each run), far outside the control's drift. Against `HashSet` the ratio falls from 1.147–1.148 to 1.099–1.101.
+- **Random moves less.** The `ExpanseSet` build time falls by 0.4–0.6%. In run 1 the control moved 0.3% too. The ratio against `HashSet` falls from 1.838–1.840 to 1.832–1.833, and the base and head intervals are disjoint in both runs.
+- **The current figures** are the head column's union: random [1.829, 1.835] and sparse [1.096, 1.105]. They supersede the table's [1.988, 2.003] and [1.363, 1.385], and #1686's [1.932, 1.939] and [1.263, 1.269], which were measured after #1710 at `05d5f2d0a`.
+- **No change is claimed against those older figures** (rule 18). They came from different sessions, ran CI's `performance` governor on the pinned CPUs, and measured fewer engine changes. The base column here already reads below them, and that shift is not attributed. Only the base ÷ head pairing above is a paired claim.
+- **#1686's done-when condition is not met.** Both cells are still slower than `HashSet`: 1.83× on random keys and 1.10× on sparse keys. #1865 is recorded as an attempt with these numbers.
 
 **Full ordered iteration (`map_iter`, `ExpanseMap::iter()` vs `BTreeMap::iter()`):**
 
