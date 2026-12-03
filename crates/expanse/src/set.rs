@@ -1725,7 +1725,13 @@ impl ExpanseSet {
     /// Smallest key `> key` (compat: `Judy1Next`).
     #[must_use]
     pub fn next_after(&self, key: Key) -> Option<u64> {
-        self.next_at_or_after(key.checked_add(1)?)
+        let key = key.checked_add(1)?;
+        // A tree first: it falls through to the walk on the target's path.
+        if let Root::Tree { top, .. } = &self.root {
+            // SAFETY: top is the live root edge of this set's tree.
+            return unsafe { crate::nav::next_key_entry(&raw const *top, key) };
+        }
+        self.next_at_or_after(key)
     }
 
     /// Largest key `<= key` (compat: `Judy1Last`).

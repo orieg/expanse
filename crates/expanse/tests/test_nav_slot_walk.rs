@@ -12,9 +12,14 @@
 //! sorted leaves probed at the largest remainder their key width holds (a
 //! target whose low bytes are all ones, `u64::MAX` among them). Every answer
 //! is checked against a `BTreeMap`, and every slot against `get_slot_ptr`.
+//!
+//! The set flavour of the forward walk (`ExpanseSet::next_after`, behind
+//! `Judy1Next`) is checked against a `BTreeSet` over the same populations,
+//! which also reach the set's own terminal forms: full expanses, set bitmap
+//! leaves and set immediates, which pack more keys than a map's.
 
-use expanse_trie::ExpanseMap;
-use std::collections::BTreeMap;
+use expanse_trie::{ExpanseMap, ExpanseSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 struct Rng(u64);
 
@@ -184,5 +189,67 @@ fn slot_walks_on_an_empty_map_find_nothing() {
         assert!(map.prev_before_slot(p).is_none());
         assert!(map.next_at_or_after_slot(p).is_none());
         assert!(map.next_after_slot(p).is_none());
+    }
+}
+
+#[test]
+fn set_next_walk_matches_a_model() {
+    let mut r = Rng(0x2545_F491_4F6C_DD1D);
+    // Runs of 60 keys in one low byte below a random 7-byte prefix, two of
+    // every three removed afterwards: the removals demote each run's bitmap
+    // leaf to a sorted leaf behind a narrow pointer (one key byte below a
+    // level-7 slot), which insertion alone does not build in a set.
+    let runs: Vec<u64> = (0..if cfg!(miri) { 16 } else { 64 })
+        .flat_map(|g| {
+            let prefix = (g << 56) | (r.next() & 0x00FF_FFFF_FFFF_FF00);
+            (0..60u64).map(move |i| prefix | ((i * 0x9E37_79B1) & 0xFF))
+        })
+        .collect();
+    let mut all = populations();
+    all.push(("demoted_runs", runs));
+    for (tag, keys) in all {
+        let mut set = ExpanseSet::new();
+        let mut m = BTreeMap::new();
+        for &k in &keys {
+            set.insert(k);
+            m.insert(k, 0);
+        }
+        if tag == "demoted_runs" {
+            for (i, &k) in keys.iter().enumerate() {
+                if i % 3 != 0 {
+                    set.remove(k);
+                    m.remove(&k);
+                }
+            }
+        }
+        let model: BTreeSet<u64> = m.keys().copied().collect();
+        let mut ps = probes(&m, &mut r);
+        // Each sampled key with its second byte one lower or higher: in a
+        // leaf whose decoded prefix covers that byte, a target that differs
+        // from the prefix there while sharing the key's low byte.
+        let stride = (model.len() / 4_000).max(1);
+        for &k in model.iter().step_by(stride) {
+            ps.extend([k.wrapping_sub(1 << 8), k.wrapping_add(1 << 8)]);
+        }
+        for p in ps {
+            let want_gt = p
+                .checked_add(1)
+                .and_then(|q| model.range(q..).next().copied());
+            assert_eq!(set.next_after(p), want_gt, "{tag}: set after {p:#x}");
+            let want_ge = model.range(p..).next().copied();
+            assert_eq!(
+                set.next_at_or_after(p),
+                want_ge,
+                "{tag}: set at-or-after {p:#x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn set_next_walk_on_an_empty_set_finds_nothing() {
+    let set = ExpanseSet::new();
+    for p in [0, 1, 42, u64::MAX] {
+        assert!(set.next_after(p).is_none());
     }
 }
