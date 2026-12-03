@@ -2223,10 +2223,12 @@ unsafe fn insert_with_path_occ<const OCC: bool, const NESTED: bool>(
                     }
                     return inserted;
                 }
-                // SAFETY: live BranchB; readers only read it and writers are
-                // serialised, so this writer's read of `pop_counts` races no
-                // store (#1086).
-                if unsafe { branch_b_child_count(b) } + 1 > BRANCHB_UP {
+                // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
+                if unsafe { crate::bits::shared_bitmap::count::<OCC>(&raw const (*b).bitmap) }
+                    as usize
+                    + 1
+                    > BRANCHB_UP
+                {
                     if bl < slot_level {
                         // BranchU has no header level, so it cannot skip:
                         // materialize the level just above the form and retry.
