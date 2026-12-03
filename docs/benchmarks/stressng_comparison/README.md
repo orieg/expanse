@@ -1140,6 +1140,8 @@ Every pre-registered target and bound holds in both runs, on the phase clock and
 
 ### Main result (reference host)
 
+**Correction: stale on the measured path.** N is `5f4892932`. Since then, #1864 (`ae81e5b60`) has changed the removal walks these delete cells run, and so have the removal-walk records below. The N/S delete figures in this section therefore predate the current engine (AGENTS.md §8.7). They stay here as this design's record. [#1864's re-measure](#re-measure-1864s-branchu-demotion-from-the-floor-counts-masks-1679) measures the engine at `ae81e5b60` against stock. It uses the hot-layout build, so it does not restate N's default-build figures. Those stay pending re-measurement under [#1679](https://github.com/orieg/expanse/issues/1679).
+
 (measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, governor `powersave`, rustc 1.98.1, harness `5b7d578aa`; N sha256 `3734ffc9…`, D `f6bb333e…`, S `76f121a8…`, binary `490c0595…`; artifacts `results/diagnostic_delete_main_ref_run{1,2}.json`) (workloads: sng_judy_1k, sng_judy_256k, sng_judy_4m)
 
 **Builds.** Under the bench lock, 10:19:47–10:20:45 UTC.
@@ -2980,6 +2982,50 @@ The bounds L1b and L2 hold on these runs, and no cell breaks the `max-rss` bound
 **Not run.** The record's gated runs on a CI-green head, the second host, the `compare` pairings and the OQGraph colour-map tape; forms 3 and 4 on wall clock. The verdict was FAIL before them.
 
 **What this leaves.** The hint moves the cells Step 0 predicted on lookups and does not move the 4 Mi deletes, whose transfer from the lookup saving the record marked unmeasured. A further attempt needs a new pre-registration that states its instruction bound for the ordinary-tree arms before any data.
+
+## Re-measure: #1864's `BranchU` demotion from the floor count's masks ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+**A confirmation run on wall clock for a change that has already merged. It is not a pre-registered record.** [#1864](https://github.com/orieg/expanse/pull/1864) (`ae81e5b60`) builds a drained `BranchU`'s `BranchB` from the slot masks the floor count already produced, instead of reading the 256 slots a second time. It lowers `map_remove_revgen` `gen_4m` by 1.072% in instructions (its PR's local replica). The PR withheld the delete cells above pending this run. It predicted a delete-rate ratio near 1 / (1 − 0.0107) = 1.011 *(derived)* if cycles followed instructions, and said two runs might not separate it.
+
+**Design.** It repeats the removal-walk records' instrument with no new protocol:
+- `run.sh <run> ref increment` (`scripts/diag_increment.py`): every cell of METHODOLOGY.md §5, two runs of 12 rounds, one process per arm per cell per round.
+- Arms:
+  - G: the merge commit `ae81e5b60`.
+  - M: its parent `216213389`.
+  - S: stock.
+- G and M are built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1`, as both Expanse arms of the root-hint diagnostic above were.
+- The analysis is `scripts/diag_increment_analyze.py --l1-separated --short-window=round`. The four 4 Mi delete cells are passed as `--target` only so that it prints them. No target or bound was registered before the runs.
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, governor `powersave` as found, rustc 1.98.1, harness `efc59aed2`; G `ae81e5b60` (libexpanse sha256 `b50ea60e…`), M `216213389` (`0c6e2ec7…`), S `76f121a8…`, stress-ng `490c0595…`; artifacts `results/diagnostic_increment_branchu_masks_1864_ref_run{1,2}.json`) (workloads: every cell of METHODOLOGY.md §5)
+
+**Hygiene.**
+- **Builds.** Run under the bench lock, 15:55:50–15:57:42 UTC on 2026-12-03, from commit-pinned `git archive` exports.
+- **Runs.** Run 1 ran 16:36:26–16:46:26 UTC and run 2 16:46:26–16:57:40, each under the bench lock and between two of the host's hourly syncs, so neither spans one. Each had 720 processes, none discarded. Max load1 was 4.82 and 5.07, against a void limit of 12. No process needed the round window.
+- **Logins.** No login was made to the host from the launch at 16:19 UTC to the end of run 2. The launching session stayed connected and idle.
+- **Other benchmarks.** No bench workflow run was queued or in progress. The same session's two `compare` runs ([`docs/BENCHMARKING.md`](../../BENCHMARKING.md#vs-stdlib--3rd-party-collections), #1686) ran before these, 16:19–16:36, under the same lock.
+
+**The 4 Mi delete rate (workload: `sng_judy_4m`).** `judy-delete-operations-per-sec`, BCa 95%, run 1 | run 2:
+
+| W | G/M | G/S | M/S |
+|---|---|---|---|
+| 1 | 1.004 [0.996, 1.011] \| 1.000 [0.994, 1.006] | 0.985 [0.978, 0.989] \| 0.986 [0.981, 0.989] | 0.981 [0.975, 0.987] \| 0.986 [0.981, 0.991] |
+| 2 | 0.999 [0.995, 1.005] \| 0.999 [0.991, 1.006] | 0.995 [0.992, 0.999] \| 0.989 [0.981, 0.994] | 0.996 [0.992, 1.000] \| 0.990 [0.985, 0.995] |
+| 4 | 0.996 [0.991, 1.001] \| 0.992 [0.987, 0.998] | 1.029 [1.024, 1.034] \| 1.031 [1.025, 1.037] | 1.034 [1.028, 1.038] \| 1.039 [1.033, 1.043] |
+| 8 | 0.997 [0.996, 0.999] \| 0.996 [0.993, 0.998] | 1.028 [1.026, 1.030] \| 1.027 [1.024, 1.028] | 1.031 [1.029, 1.032] \| 1.031 [1.030, 1.033] |
+
+**Reading.**
+- **The predicted gain did not show.** G/M reads 0.992 to 1.004, and no lower end is above 1.0.
+  - **W = 1 and 2.** Every interval contains 1. The two runs do not separate the change from its base, so these W read BOUNDARY_RESULT.
+  - **W = 8.** The upper end is below 1 in both runs (0.997 and 0.996), so G is slower than M there by 0.3–0.4%.
+  - **W = 4.** The upper end is below 1 in run 2 only.
+  - **Cause unknown.** Why the rate does not follow the 1.07% instruction fall is unmeasured. The PR's simulated cache showed no fall in lines. Whether the layout script's fixed offsets interact with the changed sizes of the removal walks and of `downgrade_u_to_b` is also unmeasured.
+- **#1679's criterion is NOT MET on this host.** It asks for the delete rate's lower end at or above 1.0 against stock, in both runs, at every cell and W.
+  - At 4 Mi, G/S lies below stock at W = 1 and W = 2 in both runs, and above it at W = 4 and W = 8.
+  - At 1 Ki and 256 Ki, G/S is above stock at every W in both runs: 1.094–1.103 and 1.219–1.301, with lowest lower ends 1.081 and 1.188.
+  - The second host was not run.
+- **Every other primary cell-metric.** Over the 52 primary cell-metrics, the lowest G/M upper end is 0.9976. Only one has its upper end below 1 in both runs: the 4 Mi delete rate at W = 8, above. Two have both lower ends above 1: the 1 Ki delete rate at W = 1 (1.007 and 1.003) and the 256 Ki delete rate at W = 4 (1.008 and 1.006).
+
+**Against the published figures.** The N/S table in [the #1679 criterion on main](#the-1679-criterion-on-main) measured a default build at `5f4892932`: 0.927–0.962 at 4 Mi. This record measures hot-layout builds two sessions and several engine changes later, so the two are not a paired comparison (docs/BENCHMARKING.md rule 18), and no move between them is claimed. The default build's delete cells at the current engine are still pending re-measurement under [#1679](https://github.com/orieg/expanse/issues/1679).
 
 ## Reproduce
 
