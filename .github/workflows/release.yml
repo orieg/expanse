@@ -388,7 +388,11 @@ jobs:
         shell: bash
         env:
           GLIBC_CEILING: '2.39'
-        run: bash scripts/check_glibc_ceiling.sh "$GLIBC_CEILING" dist/lib/libexpanse.so.1.0.0 dist/lib/glibc-hwcaps/*/libexpanse.so.1.0.0
+        run: |
+          # The glibc-hwcaps variants exist on x86_64 only; nullglob drops the
+          # pattern on other targets instead of passing it as a file name.
+          shopt -s nullglob
+          bash scripts/check_glibc_ceiling.sh "$GLIBC_CEILING" dist/lib/libexpanse.so.1.0.0 dist/lib/glibc-hwcaps/*/libexpanse.so.1.0.0
 
       - name: Prepare archive (Windows)
         if: runner.os == 'Windows'
