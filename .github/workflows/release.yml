@@ -40,7 +40,7 @@ jobs:
   # ci.yml runs instead, and dispatches a full one on this ref when none exists.
   release-gate:
     name: Release Gate / Verify CI + Version Lockstep
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounds the wait for a dispatched full run behind a busy runner pool; the
     # script's own --deadline-minutes fails it first, with the reason.
     timeout-minutes: 240
@@ -155,7 +155,7 @@ jobs:
     # on a branch it refuses the deployment and the job ends red with no step run.
     # Skipped there instead: nothing a canary exercises is lost.
     if: ${{ github.event_name == 'push' && !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: release
     permissions:
       contents: read
@@ -224,26 +224,26 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-24.04
+            os: ubuntu-26.04
             deb_arch: amd64
             rpm_arch: x86_64
             dotnet_rid: linux-x64
             java_classifier: linux-x86_64
             nativefile: libexpanse.so
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-24.04
+            os: ubuntu-26.04
             deb_arch: arm64
             rpm_arch: aarch64
             java_classifier: linux-aarch64
             nativefile: libexpanse.so
             cross_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
           - target: riscv64gc-unknown-linux-gnu
-            os: ubuntu-24.04
+            os: ubuntu-26.04
             deb_arch: riscv64
             rpm_arch: riscv64
             cross_pkg: gcc-riscv64-linux-gnu libc6-dev-riscv64-cross
           - target: x86_64-unknown-linux-musl
-            os: ubuntu-24.04
+            os: ubuntu-26.04
             cross_pkg: musl-tools
           - target: aarch64-apple-darwin
             os: macos-26
@@ -380,6 +380,16 @@ jobs:
             bash scripts/package_rpm.sh "$VERSION" "${{ matrix.rpm_arch }}" dist
           fi
 
+      # A glibc target links the build image's glibc, so a newer image can raise
+      # the oldest glibc the shipped library loads on. Ceiling: 2.39, Ubuntu
+      # 24.04's, the image the release built on before it moved to 26.04 (#1622).
+      - name: Shipped libraries need glibc 2.39 or older
+        if: endsWith(matrix.target, '-linux-gnu')
+        shell: bash
+        env:
+          GLIBC_CEILING: '2.39'
+        run: bash scripts/check_glibc_ceiling.sh "$GLIBC_CEILING" dist/lib/libexpanse.so.1.0.0 dist/lib/glibc-hwcaps/*/libexpanse.so.1.0.0
+
       - name: Prepare archive (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -449,7 +459,7 @@ jobs:
         include:
           - platform: linux-x64-gnu
             target: x86_64-unknown-linux-gnu
-            os: ubuntu-24.04
+            os: ubuntu-26.04
             libfile: libexpanse_node.so
           - platform: darwin-x64
             target: x86_64-apple-darwin
@@ -479,6 +489,13 @@ jobs:
           targets: ${{ matrix.target }}
       - name: Build native addon
         run: cargo build -p expanse-node --release --locked --target ${{ matrix.target }}
+      # Same ceiling as build-release-artifacts: the addon links the image's glibc.
+      - name: Shipped addon needs glibc 2.39 or older
+        if: endsWith(matrix.target, '-linux-gnu')
+        shell: bash
+        env:
+          GLIBC_CEILING: '2.39'
+        run: bash scripts/check_glibc_ceiling.sh "$GLIBC_CEILING" "target/${{ matrix.target }}/release/${{ matrix.libfile }}"
       - name: Assemble platform .node
         shell: bash
         run: |
@@ -498,7 +515,7 @@ jobs:
     # A pre-release tag (vX.Y.Z-rc.N) is built, attested and smoke-tested, and
     # stops there: nothing is published from it.
     if: ${{ !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write # attach the nupkg to the GitHub Release
       id-token: write # NuGet.org OIDC trusted publishing
@@ -586,7 +603,7 @@ jobs:
     # on a branch it refuses the deployment and the job ends red with no step run.
     # Skipped there instead: nothing a canary exercises is lost.
     if: ${{ github.event_name == 'push' && !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: release
     permissions:
       contents: write # attach jar to GitHub Release
@@ -726,7 +743,7 @@ jobs:
     # A pre-release tag (vX.Y.Z-rc.N) is built, attested and smoke-tested, and
     # stops there: nothing is published from it.
     if: ${{ !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write # npm OIDC trusted publishing & provenance
@@ -809,7 +826,7 @@ jobs:
     # The PRIMARY ANCHOR (#313): depends only on the gate and the core
     # artifacts. Downstream registries depend on THIS job — never the reverse.
     needs: [release-gate, build-release-artifacts]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       release_id: ${{ steps.release.outputs.id }}
     permissions:
@@ -985,7 +1002,7 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-24.04
+            os: ubuntu-26.04
           - target: aarch64-apple-darwin
             os: macos-26
           - target: x86_64-pc-windows-msvc
@@ -1063,7 +1080,7 @@ jobs:
   promote:
     name: Promote / Publish the Release
     needs: [release-gate, github-release, smoke]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write # publish the draft; push the Go module tag
       actions: write # dispatch python.yml for the PyPI publish
@@ -1194,7 +1211,7 @@ jobs:
     # A pre-release tag (vX.Y.Z-rc.N) is built, attested and smoke-tested, and
     # stops there: nothing is published from it.
     if: ${{ !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write
     steps:
@@ -1223,7 +1240,7 @@ jobs:
     # A pre-release tag (vX.Y.Z-rc.N) is built, attested and smoke-tested, and
     # stops there: nothing is published from it.
     if: ${{ !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write # rubygems.org OIDC trusted publishing
@@ -1266,7 +1283,7 @@ jobs:
     # A pre-release tag (vX.Y.Z-rc.N) is built, attested and smoke-tested, and
     # stops there: nothing is published from it.
     if: ${{ !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write # npm OIDC trusted publishing & provenance
@@ -1335,7 +1352,7 @@ jobs:
       - promote
     # Nothing to verify for a pre-release tag: no registry receives it.
     if: ${{ !cancelled() && needs.promote.result == 'success' && github.event_name == 'push' && !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The shared budget below waits 30+60+120+240+240 s; Maven Central's four
     # extra attempts (EXTRA_ATTEMPTS in the script) add 4 x 240 s, 1,650 s of
     # waiting in all before the probes' own time, so the timeout holds it.
