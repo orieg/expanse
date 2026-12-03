@@ -383,20 +383,20 @@ def self_test() -> int:
         finally:
             _mod._gh_once, _mod._sleep = _orig_once, _orig_sleep
 
-    check("retry: a read that 502s twice then succeeds returns its output",
+    check("backoff: a read that 502s twice then succeeds returns its output",
           gh_with([err502, err502, "ok"], ["api", "repos/o/r/x"]), ("ok", 3, [2, 4]))
-    check("retry: a reset HTTP/2 stream is transient",
+    check("backoff: a reset HTTP/2 stream counts as transient",
           gh_with([RuntimeError("gh api x failed (1): stream error: stream ID 1; CANCEL; received from peer"), "ok"],
                   ["api", "repos/o/r/x"])[:2], ("ok", 2))
-    check("retry: a 404 is not retried",
+    check("backoff: a 404 is attempted once",
           gh_with([RuntimeError("gh api x failed (1): gh: Not Found (HTTP 404)"), "ok"],
                   ["api", "repos/o/r/x"])[1], 1)
     out, n, _ = gh_with([err502] * (len(RETRY_DELAYS_S) + 1), ["api", "repos/o/r/x"])
-    check("retry: a read that never recovers raises after every retry (fails closed)",
+    check("backoff: a read that never recovers raises after the last attempt (fails closed)",
           (out.startswith("raised:"), n), (True, len(RETRY_DELAYS_S) + 1))
-    check("retry: the ci.yml dispatch is never retried",
+    check("backoff: the ci.yml dispatch is attempted once",
           gh_with([err502, "ok"], ["workflow", "run", WORKFLOW, "--repo", "o/r", "--ref", "v1"])[1], 1)
-    check("retry: an api call with an explicit method is never retried",
+    check("backoff: an api call with an explicit method is attempted once",
           gh_with([err502, "ok"], ["api", "-X", "PATCH", "repos/o/r/x"])[1], 1)
 
     # The call site: `fetch` reads runs and jobs through `_gh`, so a 502 on the
@@ -418,7 +418,7 @@ def self_test() -> int:
         got = [(None, f"raised: {exc}")]
     finally:
         _mod._gh_once, _mod._sleep = _orig_once, _orig_sleep
-    check("fetch: a 502 on the jobs listing is retried and the run classifies", [c for _, c in got], ["full"])
+    check("fetch: a 502 on the jobs listing is absorbed and the run classifies", [c for _, c in got], ["full"])
     check("fetch: jobs are listed 30 at a time (pages of 100 returned HTTP 502 on a 146-job run)",
           [a[-1] for a in fetch_calls if "/jobs?" in a[-1]][-1],
           "repos/o/r/actions/runs/7/jobs?per_page=30&filter=latest")
