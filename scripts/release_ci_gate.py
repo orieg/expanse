@@ -21,6 +21,13 @@ dispatches `ci.yml` on the release ref once and waits for that run, so a
 release needs no manual full run first. It fails closed: an API error, a
 missing ref to dispatch on, or the deadline is a failure, never a pass.
 
+A read (`gh api` without `-X`/`--method`) that fails with a transient server
+error -- an HTTP 5xx, a reset HTTP/2 stream, a timeout -- is retried with
+backoff before it counts as an API error; the `ci.yml` dispatch is never
+retried, since a repeat would start a second run. Jobs are listed
+`JOBS_PER_PAGE` at a time: on a run with many jobs, pages of 100 returned
+HTTP 502 on most calls while pages of 30 to 60 did not.
+
 With `--require-ancestor-of BRANCH` it first fails unless the commit is on
 that branch: a tag cut from a stale checkout or a side branch is refused
 before anything waits on CI.
@@ -42,6 +49,11 @@ import time
 WORKFLOW = "ci.yml"
 FAST_LANE_NAME = "Core / Fast Lane Passed"
 GATE_NAME = "CI Gate / All Checks Passed"
+JOBS_PER_PAGE = 30
+RETRY_DELAYS_S = (2, 4, 8, 16, 32)
+_TRANSIENT_MARKERS = ("HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "stream error",
+                      "timeout", "timed out", "connection reset", "EOF")
+_sleep = time.sleep
 
 
 def classify(run: dict, jobs: list[dict]) -> str:
@@ -83,11 +95,35 @@ def decide(classified: list[tuple[dict, str]]) -> tuple[str, str]:
     )
 
 
-def _gh(args: list[str]) -> str:
+def _gh_once(args: list[str]) -> str:
     proc = subprocess.run(["gh", *args], capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args)} failed ({proc.returncode}): {proc.stderr.strip()}")
     return proc.stdout
+
+
+def transient(message: str) -> bool:
+    """Whether a failed `gh` call's message names a server-side error worth retrying."""
+    low = message.lower()
+    return any(m.lower() in low for m in _TRANSIENT_MARKERS)
+
+
+def retryable(args: list[str]) -> bool:
+    """Only reads are retried: `gh api` with no explicit method. A dispatch is never repeated."""
+    return bool(args) and args[0] == "api" and not any(a in ("-X", "--method") for a in args)
+
+
+def _gh(args: list[str]) -> str:
+    delays = RETRY_DELAYS_S if retryable(args) else ()
+    for attempt in range(len(delays) + 1):
+        try:
+            return _gh_once(args)
+        except RuntimeError as exc:
+            if attempt == len(delays) or not transient(str(exc)):
+                raise
+            print(f"::notice::transient API error, retry {attempt + 1}/{len(delays)} in {delays[attempt]}s: {exc}")
+            _sleep(delays[attempt])
+    raise AssertionError("unreachable")
 
 
 def _pages(path: str) -> list[dict]:
@@ -112,7 +148,7 @@ def fetch(repo: str, sha: str) -> list[tuple[dict, str]]:
     for run in runs:
         jobs = [
             j
-            for page in _pages(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100&filter=latest")
+            for page in _pages(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page={JOBS_PER_PAGE}&filter=latest")
             for j in page.get("jobs", [])
         ]
         classified.append((run, classify(run, jobs)))
@@ -322,6 +358,70 @@ def self_test() -> int:
           main_rc("ahead", ["--require-ancestor-of", "main"]), (0, ["abc"]))
     check("main: without --require-ancestor-of the branch is not asked",
           main_rc("behind", []), (0, ["abc"]))
+
+    # Retries: `_gh` retries a read on a transient server error and nothing else.
+    _orig_once, _orig_sleep = _mod._gh_once, _mod._sleep
+    err502 = RuntimeError("gh api x failed (1): gh: Server Error (HTTP 502)")
+
+    def gh_with(outcomes, args):
+        calls, slept = [], []
+        seq = list(outcomes)
+
+        def fake(a):
+            calls.append(a)
+            o = seq.pop(0)
+            if isinstance(o, Exception):
+                raise o
+            return o
+        _mod._gh_once, _mod._sleep = fake, slept.append
+        try:
+            try:
+                out = _mod._gh(args)
+            except RuntimeError as exc:
+                out = f"raised: {exc}"
+            return out, len(calls), slept
+        finally:
+            _mod._gh_once, _mod._sleep = _orig_once, _orig_sleep
+
+    check("backoff: a read that 502s twice then succeeds returns its output",
+          gh_with([err502, err502, "ok"], ["api", "repos/o/r/x"]), ("ok", 3, [2, 4]))
+    check("backoff: a reset HTTP/2 stream counts as transient",
+          gh_with([RuntimeError("gh api x failed (1): stream error: stream ID 1; CANCEL; received from peer"), "ok"],
+                  ["api", "repos/o/r/x"])[:2], ("ok", 2))
+    check("backoff: a 404 is attempted once",
+          gh_with([RuntimeError("gh api x failed (1): gh: Not Found (HTTP 404)"), "ok"],
+                  ["api", "repos/o/r/x"])[1], 1)
+    out, n, _ = gh_with([err502] * (len(RETRY_DELAYS_S) + 1), ["api", "repos/o/r/x"])
+    check("backoff: a read that never recovers raises after the last attempt (fails closed)",
+          (out.startswith("raised:"), n), (True, len(RETRY_DELAYS_S) + 1))
+    check("backoff: the ci.yml dispatch is attempted once",
+          gh_with([err502, "ok"], ["workflow", "run", WORKFLOW, "--repo", "o/r", "--ref", "v1"])[1], 1)
+    check("backoff: an api call with an explicit method is attempted once",
+          gh_with([err502, "ok"], ["api", "-X", "PATCH", "repos/o/r/x"])[1], 1)
+
+    # The call site: `fetch` reads runs and jobs through `_gh`, so a 502 on the
+    # jobs listing is retried there, and the jobs listing asks for small pages.
+    fetch_calls = []
+    flaky = [err502]
+
+    def fake_fetch_once(a):
+        fetch_calls.append(a)
+        if "/jobs?" in a[-1] and flaky:
+            raise flaky.pop()
+        if "/jobs?" in a[-1]:
+            return json.dumps({"jobs": [job(FAST_LANE_NAME)]})
+        return json.dumps({"workflow_runs": [run(7, "push")]})
+    _mod._gh_once, _mod._sleep = fake_fetch_once, lambda s: None
+    try:
+        got = _mod.fetch("o/r", "abc")
+    except RuntimeError as exc:
+        got = [(None, f"raised: {exc}")]
+    finally:
+        _mod._gh_once, _mod._sleep = _orig_once, _orig_sleep
+    check("fetch: a 502 on the jobs listing is absorbed and the run classifies", [c for _, c in got], ["full"])
+    check("fetch: jobs are listed 30 at a time (pages of 100 returned HTTP 502 on a 146-job run)",
+          [a[-1] for a in fetch_calls if "/jobs?" in a[-1]][-1],
+          "repos/o/r/actions/runs/7/jobs?per_page=30&filter=latest")
 
     if failures:
         for f in failures:
