@@ -1,14 +1,16 @@
-//! The slot walk behind `JudyLPrev` and `JudyLLast`
-//! (`ExpanseMap::prev_before_slot`, `prev_at_or_before_slot`): it follows
-//! the target's own digits and resumes where the path breaks off, at a
-//! smaller digit of the branch it broke off at (a missing digit, or a child
-//! with nothing at or below the target) or inside an edge whose decoded
-//! prefix differs from the target's. Each population below reaches those
-//! exits: dense 256-key runs (bitmap leaves), sparse keys (immediates under
-//! bitmap and linear branches), mid-density runs (sorted leaves), and runs
-//! sharing a prefix that differs from a probe's above or below, and sorted
-//! leaves probed at the largest remainder their key width holds (a target
-//! whose low bytes are all ones, `u64::MAX` among them). Every answer
+//! The slot walks behind `JudyLNext`/`JudyLFirst`
+//! (`ExpanseMap::next_after_slot`, `next_at_or_after_slot`) and
+//! `JudyLPrev`/`JudyLLast` (`prev_before_slot`, `prev_at_or_before_slot`):
+//! each follows the target's own digits and resumes where the path breaks
+//! off, at a larger (next) or smaller (prev) digit of the branch it broke
+//! off at (a missing digit, or a child with nothing on the searched side of
+//! the target) or inside an edge whose decoded prefix differs from the
+//! target's. Each population below reaches those exits: dense 256-key runs
+//! (bitmap leaves), sparse keys (immediates under bitmap branches),
+//! mid-density runs (sorted leaves), linear branches over sorted leaves,
+//! runs sharing a prefix that differs from a probe's above or below, and
+//! sorted leaves probed at the largest remainder their key width holds (a
+//! target whose low bytes are all ones, `u64::MAX` among them). Every answer
 //! is checked against a `BTreeMap`, and every slot against `get_slot_ptr`.
 
 use expanse_trie::ExpanseMap;
@@ -92,6 +94,19 @@ fn populations() -> Vec<(&'static str, Vec<u64>)> {
         ("small", (0..5).map(|_| r.next()).collect()),
         ("ends", vec![0, 1, 2, u64::MAX - 1, u64::MAX]),
     ];
+    // Linear branches (three digits each) below the top, over sorted
+    // leaves: a probe past a leaf's last key resumes at the next digit of
+    // its branch.
+    out.push((
+        "linear_branches",
+        (0..64u64)
+            .flat_map(|top| {
+                [3u64, 7, 11].into_iter().flat_map(move |sub| {
+                    (0..20u64).map(move |low| (top << 56) | (sub << 48) | (low * 5))
+                })
+            })
+            .collect(),
+    ));
     // Single-key immediates under a linear branch.
     out.push((
         "linear_immediates",
@@ -125,7 +140,19 @@ fn check(map: &ExpanseMap, m: &BTreeMap<u64, u64>, probe: u64, tag: &str) {
         .and_then(|p| m.range(..=p).next_back().map(|(&k, _)| k));
     let got_lt = map.prev_before_slot(probe);
     assert_eq!(got_lt.map(|(k, _)| k), want_lt, "{tag}: before {probe:#x}");
-    for (k, slot) in got_le.into_iter().chain(got_lt) {
+    let want_ge = m.range(probe..).next().map(|(&k, _)| k);
+    let got_ge = map.next_at_or_after_slot(probe);
+    assert_eq!(
+        got_ge.map(|(k, _)| k),
+        want_ge,
+        "{tag}: at-or-after {probe:#x}"
+    );
+    let want_gt = probe
+        .checked_add(1)
+        .and_then(|p| m.range(p..).next().map(|(&k, _)| k));
+    let got_gt = map.next_after_slot(probe);
+    assert_eq!(got_gt.map(|(k, _)| k), want_gt, "{tag}: after {probe:#x}");
+    for (k, slot) in got_le.into_iter().chain(got_lt).chain(got_ge).chain(got_gt) {
         assert_eq!(Some(slot), map.get_slot_ptr(k), "{tag}: slot of {k:#x}");
         // SAFETY: a returned slot is live until the next mutation.
         assert_eq!(unsafe { *slot.as_ptr() }, m[&k], "{tag}: value of {k:#x}");
@@ -133,7 +160,7 @@ fn check(map: &ExpanseMap, m: &BTreeMap<u64, u64>, probe: u64, tag: &str) {
 }
 
 #[test]
-fn prev_slot_walk_matches_a_model() {
+fn slot_walks_match_a_model() {
     let mut r = Rng(0xD1B5_4A32_D192_ED03);
     for (tag, keys) in populations() {
         let mut map = ExpanseMap::new();
@@ -150,10 +177,12 @@ fn prev_slot_walk_matches_a_model() {
 }
 
 #[test]
-fn prev_slot_walk_on_an_empty_map_finds_nothing() {
+fn slot_walks_on_an_empty_map_find_nothing() {
     let map = ExpanseMap::new();
     for p in [0, 1, 42, u64::MAX] {
         assert!(map.prev_at_or_before_slot(p).is_none());
         assert!(map.prev_before_slot(p).is_none());
+        assert!(map.next_at_or_after_slot(p).is_none());
+        assert!(map.next_after_slot(p).is_none());
     }
 }
