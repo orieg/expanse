@@ -725,6 +725,7 @@ Two DOIs are minted. Cite the **concept DOI** for the project as a whole — it 
 | Scope | DOI |
 |---|---|
 | Concept (all versions) | [`10.5281/zenodo.22152112`](https://doi.org/10.5281/zenodo.22152112) |
+| v0.20.0 | [`10.5281/zenodo.24801515`](https://doi.org/10.5281/zenodo.24801515) |
 | v0.19.0 | [`10.5281/zenodo.24267316`](https://doi.org/10.5281/zenodo.24267316) |
 | v0.18.0 | [`10.5281/zenodo.24074634`](https://doi.org/10.5281/zenodo.24074634) |
 | v0.17.0 | [`10.5281/zenodo.23874845`](https://doi.org/10.5281/zenodo.23874845) |
