@@ -1019,3 +1019,58 @@ document for denial answers: L2 and L3. It does not decide that the map
 "beats the string map on predecessor"; that row carries no prediction, and a
 loss there is published as one. L1 failing means the search change is
 reverted and recorded as a negative.
+
+### A11 (2026-12-02): the DNS name map's idle pages at small populations, after A10
+
+Written after A10's two dispatches were read and before `shrink_to_fit` or its
+arm was built. Nothing in §1 to §7 or A1 to A10 is edited, and their verdicts
+stand as recorded.
+
+**Why.** At n = 1,000 `expanse_dns` requests 92.42 and 96.51 B/name against
+`knot_qp`'s 46.47 and `bind_qp`'s 76.64, while its `mem_used()` is 31.60. The
+difference is the allocator's pages, not the map's blocks. The allocator's
+own census of the map at n = 1,000, sorted build: 22 slab pages of 4 KiB, one
+per size class, for 31,600 bytes of live blocks; five of the pages hold no
+live block at all, left by node forms the root node's tree grew through. The
+size classes in use are the engine's, for the root node's tree, more than the
+leaf blocks': rounding every leaf block's request up to a multiple of sixteen
+removed one page of the 22.
+
+**A11.1 The change.** `ExpanseDnsMap::shrink_to_fit()` returns to the system
+allocator every slab page and block that holds nothing live, as
+`ExpanseMap::shrink_to_fit` does, and returns the bytes it gave back. It moves
+nothing: no lookup changes and `mem_used()` is the same before and after.
+
+**A11.2 Harness.** `dns_c_memory` gains the row `expanse_dns_shrunk`: the
+build of `expanse_dns`, then `shrink_to_fit()`, counted as the other rows are.
+`bind_qp`'s row is already counted after BIND's own compaction of its trie;
+`knot_qp` has no such call. `expanse_dns` keeps its row, so A9's and A10's
+figures are not replaced. The dispatch token stays `dns_names_c_dns`; A11
+reads `baseline_c_dns_a11_memory*.json`. The timed binaries are not changed
+and A10's timed artifacts stand.
+
+**A11.3 What was seen before these predictions.** The census above, and a
+scratch test of the trie alone (no harness) that called the allocator's
+release after the build: 20,480 bytes returned at n = 1,000 in both orders,
+67,840 and 71,936 bytes held afterwards with the leaf-request rounding in
+place, which this amendment does not keep. No run of the harness row.
+
+**A11.4 Predictions.** Exact counts, `PASS` or `REFUTED` on integer
+comparison; both dispatches must agree.
+- S1 (exact): `mem_used()` of `expanse_dns_shrunk` equals `expanse_dns`'s in
+  all eight cells.
+- S2: `expanse_dns_shrunk` requests fewer bytes than `expanse_dns` in all
+  eight cells.
+- S3: `expanse_dns_shrunk` requests fewer bytes than `bind_qp` at n = 1,000,
+  both orders.
+- S4, a predicted loss: `knot_qp` requests fewer bytes than
+  `expanse_dns_shrunk` at n = 1,000, both orders. One 4 KiB page per size
+  class in use is more than the gap, whatever is released.
+- No prediction, reported: every other comparison of the new row.
+
+**A11.5 What it decides.** Whether a caller with a small zone has a call that
+puts the map below BIND's trie: S3. It does not close the loss to Knot's
+trie at n = 1,000, which S4 predicts stands. Closing that one is a change to
+the engine's allocator (a first page smaller than 4 KiB, or one page shared by
+the size classes of one block size), which every Expanse type would take; it
+is not part of this amendment.

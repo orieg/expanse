@@ -447,6 +447,12 @@ impl DnsTrie {
         self.alloc.bytes_in_use()
     }
 
+    /// Returns the allocator's idle pages and blocks to the system and
+    /// reports the bytes given back. Nothing live moves.
+    pub(crate) fn shrink_to_fit(&mut self) -> usize {
+        self.alloc.release_free()
+    }
+
     /// The value stored under `key`.
     #[inline(always)]
     pub(crate) fn get(&self, mut key: &[u8]) -> Option<u64> {
@@ -1011,6 +1017,39 @@ mod tests {
     /// `scripts/dns_name_bounds.py::dns_trie_census` derives, at the two
     /// populations its `DNS_PINS` hold, and `mem_used()` is the derived
     /// figure where the derivation is exact.
+    /// `shrink_to_fit` gives back the pages the build left empty and nothing
+    /// else: the bytes held fall by what it reports, every key still reads
+    /// back, the map's own count is unchanged, a second call finds nothing,
+    /// and the map still takes inserts and removals afterwards.
+    #[test]
+    fn shrink_to_fit_returns_empty_pages_and_moves_nothing() {
+        let keys = suite_keys(1_000);
+        let mut t = build(&keys);
+        let (held, used) = (t.alloc.bytes_held(), t.mem_used());
+        let empty: usize = t.alloc.census().slab.iter().map(|c| c.pages_free).sum();
+        assert!(
+            empty > 0,
+            "the build left no empty page: the test shows nothing"
+        );
+        let freed = t.shrink_to_fit();
+        assert!(
+            freed >= empty * 4096,
+            "{freed} bytes for {empty} empty pages"
+        );
+        assert_eq!(t.alloc.bytes_held(), held - freed);
+        assert_eq!(t.mem_used(), used);
+        assert_eq!(t.shrink_to_fit(), 0);
+        for (i, k) in keys.iter().enumerate() {
+            assert_eq!(t.get(k), Some(i as u64));
+        }
+        for (i, k) in keys.iter().enumerate().take(300) {
+            assert_eq!(t.remove(k), Some(i as u64));
+            assert_eq!(t.insert(k, i as u64 + 7), None);
+            assert_eq!(t.get(k), Some(i as u64 + 7));
+        }
+        assert_eq!(t.len(), keys.len() as u64);
+    }
+
     #[test]
     fn census_matches_the_bounds_script() {
         let t = build(&suite_keys(24));

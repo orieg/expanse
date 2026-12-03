@@ -57,6 +57,9 @@ H_MEM = "c_dns_a10_memory"
 NAME = run_all.DNS_NAME
 #: A10's L1: the dev-box Callgrind replica of `dnsmap_predecessor`, base and change.
 L1_FILE = "callgrind_a10_leaf_search.json"
+#: Amendment A11: `shrink_to_fit` on the DNS name map; only the census is read.
+I_MEM = "c_dns_a11_memory"
+SHRUNK = "expanse_dns_shrunk"
 #: A9's J2, as pre-registered: `mem_used(expanse_direct) - mem_used(expanse_dns)`, in bytes.
 J2_DIFF = {1_000: 21_904, 10_000: 221_296, 100_000: 2_169_984, 1_000_000: 21_804_384}
 DNS = run_all.DNS
@@ -269,6 +272,72 @@ def check_j3(rows, _derived):
                 if x is None or y is None:
                     continue
                 yield (n, order, twin), x["requested_bytes"] < y["requested_bytes"]
+
+
+def check_s1(rows, _derived):
+    for (n, order, arm), r in rows.items():
+        if arm == SHRUNK and (n, order, DNS) in rows:
+            yield (n, order), r["mem_used"] == rows[(n, order, DNS)]["mem_used"]
+
+
+def check_s_below(twin: str, pops: tuple | None, lower: bool = True):
+    """`expanse_dns_shrunk` requests fewer bytes than `twin` (or more, for a predicted loss)."""
+    def check(rows, _derived):
+        for (n, order, arm), r in rows.items():
+            if arm != SHRUNK or (pops is not None and n not in pops) or (n, order, twin) not in rows:
+                continue
+            x, y = r["requested_bytes"], rows[(n, order, twin)]["requested_bytes"]
+            yield (n, order), (x < y) if lower else (y < x)
+    return check
+
+
+def a11_section(i_mem, V: dict) -> list[str]:
+    """Amendment A11's section: the DNS name map after `shrink_to_fit`."""
+    m = i_mem[0] or i_mem[1]
+    if m is None:
+        return []
+    mr = memory_rows(m)
+    same = (i_mem[0] is not None and i_mem[1] is not None
+            and i_mem[0]["memory"] == i_mem[1]["memory"])
+    arms = (SHRUNK, DNS, KNOT, BIND)
+    out = ["## The DNS name map's idle pages given back (A11)", "",
+           f"`{SHRUNK}` is the build of `{DNS}` followed by `ExpanseDnsMap::shrink_to_fit()`, "
+           "which returns to the system every page of the map's allocator that holds nothing "
+           "live and moves nothing (METHODOLOGY.md A11.1). The allocator takes a 4 KiB page "
+           "per block size, so a small zone holds pages its blocks do not fill, and some its "
+           f"growth only passed through. `{BIND}`'s row is likewise counted after BIND's "
+           f"compaction; `{KNOT}` has no such call.", "",
+           f"S1 (`mem_used()` unchanged by the call, exact): {V.get('S1')}. "
+           f"S2 (fewer requested bytes than `{DNS}` in every cell): {V.get('S2')}. "
+           f"S3 (fewer than `{BIND}` at n = 1,000): {V.get('S3')}. "
+           f"S4, a predicted loss (`{KNOT}` fewer than `{SHRUNK}` at n = 1,000): {V.get('S4')}; "
+           "a PASS there is a loss, and closing it is a change to the engine's allocator that "
+           "this amendment does not make.", "",
+           f"Workload `dns_c_memory` {measured_tag(i_mem)}. Requested bytes per name, exact "
+           "counts with no interval. "
+           + ("The two dispatches' counts are identical." if same else
+              "One dispatch is committed." if None in i_mem else
+              "THE TWO DISPATCHES' COUNTS DIFFER; the table shows dispatch 1."), "",
+           "| n | order | " + " | ".join(f"`{a}`" for a in arms) + " | bytes given back |",
+           "|" + "---|" * (len(arms) + 3)]
+    pops = sorted({k[0] for k in mr})
+    for n in pops:
+        for order in ORDERS:
+            cells = [f"{mr[(n, order, a)]['requested_bytes'] / n:.2f}" for a in arms]
+            back = mr[(n, order, DNS)]["requested_bytes"] - mr[(n, order, SHRUNK)]["requested_bytes"]
+            out.append(f"| {n_fmt(n)} | {order} | " + " | ".join(cells) + f" | {back:,} |")
+    out.append("")
+    for n in pops:
+        for order in ORDERS:
+            for twin in (KNOT, BIND):
+                if n == 1_000:
+                    continue
+                x, y = mr[(n, order, SHRUNK)]["requested_bytes"], mr[(n, order, twin)]["requested_bytes"]
+                out.append(f"- `dns_c_memory` `{SHRUNK}` against `{twin}`, n = {n_fmt(n)}, {order} "
+                           f"(no prediction): {'fewer' if x < y else 'more'} requested bytes, "
+                           f"{x / n:.2f} against {y / n:.2f} B/name")
+    out.append("")
+    return out
 
 
 def scaling(arts, arm: str, readers: int) -> list[dict | None]:
@@ -1226,6 +1295,19 @@ def render(results: Path = RESULTS) -> str:
                 n += tn
         V["L4"] = add(f"A10 L4: A9's J4 again for `{DNS}`", v, n)
 
+    i_mem = load(I_MEM, results)
+    i_any = any(a is not None for a in i_mem)
+    if i_any:
+        V["S1"] = add(f"A11 S1 `dns_c_memory`: `mem_used()` of `{SHRUNK}` equals `{DNS}`'s "
+                      "(exact)", exact_prediction(i_mem, check_s1))
+        V["S2"] = add(f"A11 S2 `dns_c_memory`: `{SHRUNK}` fewer requested bytes than `{DNS}`",
+                      exact_prediction(i_mem, check_s_below(DNS, None)))
+        V["S3"] = add(f"A11 S3 `dns_c_memory`: `{SHRUNK}` fewer requested bytes than `{BIND}` "
+                      "at n = 1,000", exact_prediction(i_mem, check_s_below(BIND, (1_000,))))
+        V["S4"] = add(f"A11 S4 `dns_c_memory`: `{KNOT}` fewer requested bytes than `{SHRUNK}` "
+                      "at n = 1,000 (a predicted loss)",
+                      exact_prediction(i_mem, check_s_below(KNOT, (1_000,), lower=False)))
+
     out += ["## Pre-registered verdicts", "",
             "Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md "
             "§4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, "
@@ -1244,7 +1326,9 @@ def render(results: Path = RESULTS) -> str:
             + ("; the A9 rows are amendment A9's, for the map on a trie of its own, with "
                "its census" if g_any else "")
             + ("; the A10 rows are amendment A10's, for the predecessor lookup that "
-               "returns the name" if h_any else "") + ". A timing cell is PASS only when its interval lies on "
+               "returns the name" if h_any else "")
+            + ("; the A11 rows are amendment A11's, for the map's idle pages given back, "
+               "where S4 predicts that Expanse loses" if i_any else "") + ". A timing cell is PASS only when its interval lies on "
             "the predicted side of the threshold in both dispatches. No result here has had "
             "independent review.", "",
             "| Prediction | Cells | Verdict | Breakdown |", "|---|---|---|---|"] + rows + [""]
@@ -1430,6 +1514,8 @@ def render(results: Path = RESULTS) -> str:
         out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text, walk=walk_line(results),
                          decode=" ".join(x for x in (decode_line(results),
                                                      remeasured_line(results, V)) if x))
+    if i_any:
+        out += a11_section(i_mem, V)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
@@ -1437,7 +1523,7 @@ def render(results: Path = RESULTS) -> str:
             "git submodule update --init --depth 1 third_party/knot",
             "docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host",
             "docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND",
-            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A10; A5 to A9 before it)",
+            "docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A11; A5 to A10 before it)",
             "python3 docs/benchmarks/dns_names/scripts/generate_readme.py", "```", "",
             "On a pull request, `/benchmark dns_names` runs the same runner on the bare-metal "
             "host and `/benchmark dns_names_c` and `/benchmark dns_names_c_bind` the C-arm modes. The harnesses are "
