@@ -688,6 +688,88 @@ def a8_section(results: Path) -> list[str]:
     return out
 
 
+def a12_section(results: Path) -> list[str]:
+    """Amendments A12 and A13: smaller slab pages for a small allocator, counted and rejected."""
+    path = results / "a12_small_pages.json"
+    if not path.is_file():
+        return []
+    d = json.loads(path.read_text(encoding="utf-8"))
+    counts, bound, held = d["counts"], d["bound"], d["held_bytes_1000"]
+    knot = d["knot_qp_bytes_1000"]
+
+    def pct(arm: str, build: str, ref: str = "base") -> float:
+        return 100 * (counts[arm][build] - counts[arm][ref]) / counts[arm][ref]
+
+    def tally(build: str, ref: str = "base") -> tuple[int, int, str, float, int]:
+        moves = {arm: pct(arm, build, ref) for arm in counts}
+        worst = max(moves, key=moves.get)
+        return (sum(m > bound["arms_above_pct"] for m in moves.values()),
+                sum(m > bound["max_rise_pct"] for m in moves.values()),
+                worst, moves[worst], sum(m < -bound["arms_above_pct"] for m in moves.values()))
+
+    def span(row: dict) -> str:
+        lo, hi = row["shuffled"]
+        return f"{row['sorted']:,} | {lo:,} to {hi:,}"
+
+    def name(arm: str) -> str:
+        return arm.removeprefix("cost::").split(":")[0].replace(" ", "/")
+
+    labels = (("v12", "A12, page size chosen inside the inlined allocation body"),
+              ("v13", "A12 and A13"),
+              ("v14", "A12 and A13, the carve in a cold out-of-line function"),
+              ("v14c", "the same code as the row above with every page 4,096 bytes"))
+    small = next(a for a in counts if a.startswith("cost::map_small_tree"))
+    out = ["## Smaller slab pages for a small allocator (A12, A13): rejected", "",
+           "A12 had the engine's allocator carve 512-byte pages (1,024 for blocks over 144 "
+           "bytes) while it held under 65,536 live bytes, and A13 had the DNS trie's leaf blocks "
+           "of one accounted size share one size class (METHODOLOGY.md A12, A13). Neither is in "
+           f"the engine. The candidate is `results/{d['candidate']['patch']}`, three diffs that "
+           f"apply to `{d['candidate']['applies_to']}`; the counts are "
+           "`results/a12_small_pages.json`. The `dns_memory` dispatches M1 to M4, N1 and N3 "
+           "are registered on were not run, so those have no verdict.", "",
+           f"- M5 and N4 (no arm of the `instructions` bench above +{bound['max_rise_pct']}%, "
+           f"at most {bound['arms_allowed_above']} above +{bound['arms_above_pct']}%): REFUTED "
+           f"in each build counted, in a {d['replica']} over {len(counts)} arms against "
+           f"`{d['base']}`. The pull request's own job was not run.", "",
+           "| Build | Arms above +0.1% | Arms above +0.5% | Largest rise | Arms below -0.1% |",
+           "|---|---:|---:|---|---:|"]
+    for build, label in labels:
+        a, b, worst, rise, below = tally(build)
+        out.append(f"| {label} | {a} | {b} | `{name(worst)}` {rise:+.2f}% | {below} |")
+    a, b, worst, rise, _ = tally("v14", "v14c")
+    out += ["",
+            f"- Page size alone, the third row against the fourth: {a} arms above "
+            f"+{bound['arms_above_pct']}% and {b} above +{bound['max_rise_pct']}%, the largest "
+            f"`{name(worst)}` {rise:+.2f}%. So the bound is not met by the smaller pages "
+            "whatever the shape of the code around them.",
+            "- The fourth row changes no page size and still moves arms in both directions. It "
+            "is not a clean control: beside the out-of-line carve it carries the page-size "
+            "field in the page header, the wider entries `release_free` sorts, A13, a carve "
+            "whose block size and block count are run-time values, and no second fill of the "
+            "first block. Which of these moves which arm is unmeasured; no per-function profile "
+            "or disassembly was taken.",
+            f"- `{name(small)}` is the one arm whose fall is specific to the smaller pages: "
+            f"{pct(small, 'v12'):+.2f}% with them and {pct(small, 'v14c'):+.2f}% in the fourth "
+            f"row. A 512-byte first page per class was tried before and also broke a "
+            f"pre-registered bound ({d['prior']}).",
+            "- A13 by itself costs nothing counted: against the first row the second moves "
+            f"{sum(counts[a]['v13'] != counts[a]['v12'] for a in counts)} arms, the largest by "
+            f"{max(pct(a, 'v13', 'v12') for a in counts):+.3f}%. Its effect on held bytes "
+            "without A12 was not counted.", "",
+            f"Held bytes of the DNS map at n = 1,000 against `knot_qp`'s {knot:,}, "
+            f"{held['source']} (workload: dns_c_memory). N2 reads the second and third rows; "
+            f"the shuffled column is the range over {held['shuffles']} orders.", "",
+            "| Build | Sorted order | Shuffled orders |", "|---|---:|---:|",
+            f"| `{d['base']}` | {held['main']['sorted']:,} | not counted |",
+            f"| A12 | {span(held['a12'])} |",
+            f"| A12 and A13 | {span(held['a12_a13'])} |",
+            f"| A12 and A13, after `release_free` | {span(held['a12_a13_release_free'])} |", "",
+            "In shuffled order both changes together stay above `knot_qp` until empty pages "
+            "are returned, which is what M1 and N1 would have read. The loss at n = 1,000 in "
+            "the A11 section stands.", ""]
+    return out
+
+
 def walk_line(results: Path) -> str:
     """The predecessor steps' move to the slot walk: its counts, from the committed replica."""
     path = results / "callgrind_a10_slot_walk.json"
@@ -1516,6 +1598,7 @@ def render(results: Path = RESULTS) -> str:
                                                      remeasured_line(results, V)) if x))
     if i_any:
         out += a11_section(i_mem, V)
+    out += a12_section(results)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",

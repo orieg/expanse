@@ -1,0 +1,691 @@
+# poc(alloc): smaller slab pages while an allocator is small (A12)
+
+diff --git a/crates/expanse/src/alloc.rs b/crates/expanse/src/alloc.rs
+index ef58a814e..baacfcc8c 100644
+--- a/crates/expanse/src/alloc.rs
++++ b/crates/expanse/src/alloc.rs
+@@ -177,9 +177,14 @@ macro_rules! alloc_raw_body {
+                 if $bytes <= 256 {
+                     #[cfg(debug_assertions)]
+                     let _bookkeeping = $s.enter_bookkeeping();
+-                    // Pre-populate freelist from an intrusive 4KB slab page
++                    // Pre-populate freelist from an intrusive slab page, a
++                    // smaller one while the allocator is small.
++                    let page_bytes = slab_page_bytes(
++                        $s.bytes_in_use.load(Ordering::Relaxed),
++                        accounted_size,
++                    );
+                     let page_align = $align.max(CACHE_LINE);
+-                    let page_layout = Layout::from_size_align(SLAB_PAGE_SIZE, page_align)
++                    let page_layout = Layout::from_size_align(page_bytes, page_align)
+                         .expect("valid slab page layout");
+                     // SAFETY: page_layout has non-zero size.
+                     let page_raw = unsafe { alloc_zeroed(page_layout) };
+@@ -189,21 +194,23 @@ macro_rules! alloc_raw_body {
+ 
+                     // Embed intrusive SlabPage header at the start of the page
+                     let slab_page = page_ptr.as_ptr().cast::<SlabPage>();
+-                    // SAFETY: page_raw is a fresh 4KB zeroed allocation.
++                    // SAFETY: page_raw is a fresh zeroed allocation of
++                    // `page_bytes`, which is at least `SLAB_PAGE_YOUNG`.
+                     unsafe {
+                         (*slab_page).next = $s.slab_pages.load(Ordering::Relaxed);
+                         (*slab_page).class = class;
++                        (*slab_page).bytes = page_bytes;
+                     }
+                     $s.slab_pages.store(slab_page, Ordering::Relaxed);
+ 
+                     let header_offset = SLAB_HEADER;
+                     let step = accounted_size;
+-                    let available_bytes = SLAB_PAGE_SIZE - header_offset;
++                    let available_bytes = page_bytes - header_offset;
+                     let num_blocks = available_bytes / step;
+ 
+                     for i in (1..num_blocks).rev() {
+                         let blk_ptr =
+-                            // SAFETY: ptr is inside the allocated SLAB_PAGE_SIZE buffer.
++                            // SAFETY: ptr is inside the allocated `page_bytes` buffer.
+                             unsafe { page_raw.add(header_offset + i * step) }.cast::<FreeBlock>();
+                         let cur_head = $s.freelists[class].load(Ordering::Relaxed);
+                         // SAFETY: blk_ptr is valid memory.
+@@ -250,6 +257,9 @@ pub(crate) struct SlabPage {
+     /// ([`slab_page_layout`]) and lets [`NodeAlloc::bytes_held`] count the
+     /// blocks the page holds.
+     pub(crate) class: usize,
++    /// Bytes of the page: [`SLAB_PAGE_SIZE`], or less for a page carved
++    /// while the allocator was small ([`slab_page_bytes`]).
++    pub(crate) bytes: usize,
+ }
+ 
+ /// Buckets of [`SlabClassCensus::live_hist`]: bucket 0 is a page with no live
+@@ -274,10 +284,13 @@ pub struct SlabClassCensus {
+     /// Bytes one block occupies on a page, which is also what `mem_used()`
+     /// charges a live block of the class.
+     pub block: usize,
+-    /// Blocks carved from one 4 KiB page.
++    /// Blocks carved from one 4 KiB page. A page carved while the allocator
++    /// was small is smaller and holds fewer.
+     pub blocks_per_page: usize,
+     /// Slab pages of this class.
+     pub pages: usize,
++    /// Bytes of those pages.
++    pub page_bytes: usize,
+     /// Pages with no live block (what `release_free` returns).
+     pub pages_free: usize,
+     /// Pages with at least one live and at least one free block.
+@@ -333,7 +346,7 @@ impl AllocCensus {
+     pub fn slab_overhead_bytes(&self) -> usize {
+         self.slab
+             .iter()
+-            .map(|c| c.pages * (SLAB_PAGE_SIZE - c.blocks_per_page * c.block))
++            .map(|c| c.page_bytes - (c.live_blocks + c.free_blocks) * c.block)
+             .sum()
+     }
+ 
+@@ -352,10 +365,7 @@ impl AllocCensus {
+     /// Equals [`NodeAlloc::bytes_held`] on the handle it was taken from.
+     #[must_use]
+     pub fn held(&self) -> usize {
+-        self.slab
+-            .iter()
+-            .map(|c| c.pages * SLAB_PAGE_SIZE)
+-            .sum::<usize>()
++        self.slab.iter().map(|c| c.page_bytes).sum::<usize>()
+             + self.system_live_bytes
+             + self.system_free_bytes()
+     }
+@@ -366,16 +376,45 @@ const SLAB_HEADER: usize = CACHE_LINE;
+ /// Bytes of one slab page.
+ const SLAB_PAGE_SIZE: usize = 4096;
+ 
+-/// The layout a slab page of `class` is allocated and freed with.
+-fn slab_page_layout(class: usize) -> Layout {
+-    Layout::from_size_align(SLAB_PAGE_SIZE, CLASS_SPECS[class].1.max(CACHE_LINE))
++/// Bytes of a slab page carved while the allocator is small, for blocks
++/// three of which fit after the header; twice that for larger blocks.
++const SLAB_PAGE_YOUNG: usize = 512;
++/// `bytes_in_use` from which a carved page is [`SLAB_PAGE_SIZE`] bytes.
++const SLAB_YOUNG_LIVE_BYTES: usize = 1 << 16;
++
++const _: () = {
++    assert!(SLAB_PAGE_YOUNG >= SLAB_HEADER + size_of::<SlabPage>());
++    // The largest slab block fits three times in the larger young page.
++    assert!((2 * SLAB_PAGE_YOUNG - SLAB_HEADER) / 256 >= 3);
++    assert!(2 * SLAB_PAGE_YOUNG <= SLAB_PAGE_SIZE);
++};
++
++/// Bytes of the slab page to carve for blocks of `step` bytes when the
++/// allocator has `live` bytes in use. A tree of a thousand keys spreads over
++/// some twenty size classes and would hold a 4 KiB page for each; pages of
++/// that size are carved once the tree is large enough for one more of them
++/// not to matter (`docs/benchmarks/dns_names/METHODOLOGY.md` A12).
++#[inline]
++const fn slab_page_bytes(live: usize, step: usize) -> usize {
++    if live >= SLAB_YOUNG_LIVE_BYTES {
++        SLAB_PAGE_SIZE
++    } else if (SLAB_PAGE_YOUNG - SLAB_HEADER) / step >= 3 {
++        SLAB_PAGE_YOUNG
++    } else {
++        2 * SLAB_PAGE_YOUNG
++    }
++}
++
++/// The layout a slab page of `class` and `bytes` is allocated and freed with.
++fn slab_page_layout(class: usize, bytes: usize) -> Layout {
++    Layout::from_size_align(bytes, CLASS_SPECS[class].1.max(CACHE_LINE))
+         .expect("valid slab page layout")
+ }
+ 
+-/// Blocks a slab page of `class` is carved into.
+-const fn slab_blocks(class: usize) -> usize {
++/// Blocks a slab page of `class` and `page_bytes` is carved into.
++const fn slab_blocks(class: usize, page_bytes: usize) -> usize {
+     let (bytes, align) = CLASS_SPECS[class];
+-    (SLAB_PAGE_SIZE - SLAB_HEADER) / accounted_size(bytes, align)
++    (page_bytes - SLAB_HEADER) / accounted_size(bytes, align)
+ }
+ 
+ /// Whether a class is served from slab pages (every block of it came from
+@@ -968,10 +1007,11 @@ impl Drop for NodeAlloc {
+     fn drop(&mut self) {
+         let mut cur_page = *self.slab_pages.get_mut();
+         while !cur_page.is_null() {
+-            // SAFETY: cur_page is the raw base pointer of an allocated 4096-byte slab page.
++            // SAFETY: cur_page is the raw base pointer of an allocated slab page,
++            // whose header records its class and size.
+             unsafe {
+                 let next = (*cur_page).next;
+-                let layout = slab_page_layout((*cur_page).class);
++                let layout = slab_page_layout((*cur_page).class, (*cur_page).bytes);
+                 dealloc(cur_page.cast::<u8>(), layout);
+                 cur_page = next;
+             }
+@@ -1058,7 +1098,8 @@ impl NodeAlloc {
+     /// is `bytes_in_use` plus any slab pages carved before it was shared.
+     #[must_use]
+     pub fn bytes_held(&self) -> usize {
+-        let mut pages = [0usize; NUM_CLASSES];
++        // Per class: bytes of its pages, and blocks carved from them.
++        let mut pages = [(0usize, 0usize); NUM_CLASSES];
+         let mut page = self.slab_pages.load(Ordering::Relaxed);
+         while !page.is_null() {
+             // SAFETY: every entry of the slab list is a live page this handle
+@@ -1069,7 +1110,9 @@ impl NodeAlloc {
+             // (`defer_to` asserts it), so its wrapper's threads never reach
+             // this list.
+             unsafe {
+-                pages[(*page).class] += 1;
++                let class = (*page).class;
++                pages[class].0 += (*page).bytes;
++                pages[class].1 += slab_blocks(class, (*page).bytes);
+                 page = (*page).next;
+             }
+         }
+@@ -1087,8 +1130,8 @@ impl NodeAlloc {
+                 cur = unsafe { (*cur).next };
+             }
+             if is_slab_class(class) {
+-                slab_total += pages[class] * SLAB_PAGE_SIZE;
+-                slab_carved_live += (pages[class] * slab_blocks(class)).saturating_sub(free) * step;
++                slab_total += pages[class].0;
++                slab_carved_live += pages[class].1.saturating_sub(free) * step;
+             } else {
+                 free_system += free * step;
+             }
+@@ -1150,14 +1193,21 @@ impl NodeAlloc {
+         }
+ 
+         // Slab pages, sorted by base address so a block finds its page by
+-        // binary search: (base, page, free blocks counted, blocks carved).
+-        let mut pages: core_alloc::vec::Vec<(usize, *mut SlabPage, usize, usize)> =
++        // binary search: (base, page, free blocks counted, blocks carved, bytes).
++        let mut pages: core_alloc::vec::Vec<(usize, *mut SlabPage, usize, usize, usize)> =
+             core_alloc::vec::Vec::new();
+         let mut page = *self.slab_pages.get_mut();
+         while !page.is_null() {
+             // SAFETY: slab list entries are live pages with written headers.
+             unsafe {
+-                pages.push((page as usize, page, 0, slab_blocks((*page).class)));
++                let bytes = (*page).bytes;
++                pages.push((
++                    page as usize,
++                    page,
++                    0,
++                    slab_blocks((*page).class, bytes),
++                    bytes,
++                ));
+                 page = (*page).next;
+             }
+         }
+@@ -1165,14 +1215,15 @@ impl NodeAlloc {
+             return released;
+         }
+         pages.sort_unstable_by_key(|p| p.0);
+-        let page_of = |pages: &[(usize, *mut SlabPage, usize, usize)], addr: usize| -> usize {
+-            let i = pages.partition_point(|p| p.0 <= addr) - 1;
+-            debug_assert!(
+-                addr < pages[i].0 + SLAB_PAGE_SIZE,
+-                "free block outside every slab page"
+-            );
+-            i
+-        };
++        let page_of =
++            |pages: &[(usize, *mut SlabPage, usize, usize, usize)], addr: usize| -> usize {
++                let i = pages.partition_point(|p| p.0 <= addr) - 1;
++                debug_assert!(
++                    addr < pages[i].0 + pages[i].4,
++                    "free block outside every slab page"
++                );
++                i
++            };
+         // Count each page's free blocks.
+         // Index form kept: `class` is the argument of the `is_slab_class` predicate and indexes
+         // `self.freelists`.
+@@ -1190,7 +1241,7 @@ impl NodeAlloc {
+             }
+         }
+         // A page is free when every block carved from it is on a freelist.
+-        let is_free = |p: &(usize, *mut SlabPage, usize, usize)| p.2 == p.3;
++        let is_free = |p: &(usize, *mut SlabPage, usize, usize, usize)| p.2 == p.3;
+         if !pages.iter().any(is_free) {
+             return released;
+         }
+@@ -1232,10 +1283,10 @@ impl NodeAlloc {
+                 // any more, and its header's class fixes the layout it was
+                 // carved with.
+                 unsafe {
+-                    let layout = slab_page_layout((*p.1).class);
++                    let layout = slab_page_layout((*p.1).class, p.4);
+                     dealloc(p.1.cast::<u8>(), layout);
+                 }
+-                released += SLAB_PAGE_SIZE;
++                released += p.4;
+             } else {
+                 // SAFETY: a kept page's header is live and single-writer here.
+                 unsafe { (*p.1).next = head };
+@@ -1259,10 +1310,11 @@ impl NodeAlloc {
+             // header's class fixes the layout it was allocated with.
+             unsafe {
+                 let next = (*page).next;
+-                dealloc(page.cast::<u8>(), slab_page_layout((*page).class));
++                let bytes = (*page).bytes;
++                dealloc(page.cast::<u8>(), slab_page_layout((*page).class, bytes));
+                 page = next;
++                released += bytes;
+             }
+-            released += SLAB_PAGE_SIZE;
+         }
+         for (class, &(bytes, align)) in CLASS_SPECS.iter().enumerate() {
+             // Slab-class blocks lived on the pages just freed.
+@@ -1298,16 +1350,17 @@ impl NodeAlloc {
+     #[inline(never)]
+     #[must_use]
+     pub fn census(&self) -> AllocCensus {
+-        // (base, class, free blocks on the page), sorted by base address so a
++        // (base, class, free blocks on the page, bytes), sorted by base address so a
+         // free block finds its page by binary search, as in `release_free`.
+-        let mut pages: core_alloc::vec::Vec<(usize, usize, usize)> = core_alloc::vec::Vec::new();
++        let mut pages: core_alloc::vec::Vec<(usize, usize, usize, usize)> =
++            core_alloc::vec::Vec::new();
+         let mut page = self.slab_pages.load(Ordering::Relaxed);
+         while !page.is_null() {
+             // SAFETY: every entry of the slab list is a live page this handle
+             // carved, with its header written before it was linked. The list
+             // is single-writer and `&self` excludes a plain tree's writer.
+             unsafe {
+-                pages.push((page as usize, (*page).class, 0));
++                pages.push((page as usize, (*page).class, 0, (*page).bytes));
+                 page = (*page).next;
+             }
+         }
+@@ -1323,7 +1376,7 @@ impl NodeAlloc {
+                 if is_slab_class(class) {
+                     let i = pages.partition_point(|p| p.0 <= cur as usize) - 1;
+                     debug_assert!(
+-                        (cur as usize) < pages[i].0 + SLAB_PAGE_SIZE && pages[i].1 == class,
++                        (cur as usize) < pages[i].0 + pages[i].3 && pages[i].1 == class,
+                         "free block outside every slab page of its class"
+                     );
+                     pages[i].2 += 1;
+@@ -1338,18 +1391,19 @@ impl NodeAlloc {
+                 }
+                 continue;
+             }
+-            let cap = slab_blocks(class);
+             let mut c = SlabClassCensus {
+                 class,
+                 bytes,
+                 align,
+                 block: step,
+-                blocks_per_page: cap,
++                blocks_per_page: slab_blocks(class, SLAB_PAGE_SIZE),
+                 ..SlabClassCensus::default()
+             };
+             for p in pages.iter().filter(|p| p.1 == class) {
++                let cap = slab_blocks(class, p.3);
+                 let live = cap - p.2;
+                 c.pages += 1;
++                c.page_bytes += p.3;
+                 c.live_blocks += live;
+                 c.free_blocks += p.2;
+                 let bucket = if live == 0 {
+@@ -2627,7 +2681,7 @@ mod tests {
+     #[test]
+     fn release_free_returns_free_pages_and_system_blocks() {
+         let class = class_for_raw(64).expect("64 is a raw class");
+-        let per_page = slab_blocks(class);
++        let per_page = slab_blocks(class, SLAB_PAGE_YOUNG);
+         let mut a = pooled_alloc();
+         // Three pages: two full, one holding the last block.
+         let n = 2 * per_page + 1;
+@@ -2643,17 +2697,17 @@ mod tests {
+         assert_eq!(a.bytes_in_use(), 64);
+         assert_eq!(
+             a.bytes_held(),
+-            3 * SLAB_PAGE_SIZE + accounted_size(300, RAW_ALIGN)
++            3 * SLAB_PAGE_YOUNG + accounted_size(300, RAW_ALIGN)
+         );
+ 
+         let released = a.release_free();
+         assert_eq!(
+             released,
+-            2 * SLAB_PAGE_SIZE + accounted_size(300, RAW_ALIGN)
++            2 * SLAB_PAGE_YOUNG + accounted_size(300, RAW_ALIGN)
+         );
+         assert_eq!(
+             a.bytes_held(),
+-            SLAB_PAGE_SIZE,
++            SLAB_PAGE_YOUNG,
+             "the page with a live block stays"
+         );
+         assert_eq!(
+@@ -2664,7 +2718,7 @@ mod tests {
+ 
+         // The kept page's free blocks are still served, then everything goes.
+         let again = a.alloc_bytes(64);
+-        assert_eq!(a.bytes_held(), SLAB_PAGE_SIZE, "reuse, not a new page");
++        assert_eq!(a.bytes_held(), SLAB_PAGE_YOUNG, "reuse, not a new page");
+         // A system-class block on its freelist too, so the release with
+         // nothing live (the drop-style path) frees both kinds.
+         let big = a.alloc_bytes(300);
+@@ -2678,18 +2732,63 @@ mod tests {
+         assert_eq!(a.bytes_in_use(), 0);
+         assert_eq!(
+             a.release_free(),
+-            SLAB_PAGE_SIZE + accounted_size(300, RAW_ALIGN)
++            SLAB_PAGE_YOUNG + accounted_size(300, RAW_ALIGN)
+         );
+         assert_eq!(a.bytes_held(), 0);
+         assert_eq!(a.bytes_in_use(), 0);
+     }
+ 
++    /// A page is small while the allocator is, 4 KiB from the threshold on,
++    /// and one allocator's pages of both sizes are counted and freed by the
++    /// size each records.
++    #[test]
++    fn slab_pages_grow_with_the_allocator() {
++        assert_eq!(slab_page_bytes(0, 16), SLAB_PAGE_YOUNG);
++        assert_eq!(slab_page_bytes(0, 144), SLAB_PAGE_YOUNG);
++        assert_eq!(slab_page_bytes(0, 160), 2 * SLAB_PAGE_YOUNG);
++        assert_eq!(
++            slab_page_bytes(SLAB_YOUNG_LIVE_BYTES - 1, 256),
++            2 * SLAB_PAGE_YOUNG
++        );
++        assert_eq!(slab_page_bytes(SLAB_YOUNG_LIVE_BYTES, 16), 4096);
++
++        let mut a = pooled_alloc();
++        let first = a.alloc_bytes(64);
++        assert_eq!(a.bytes_held(), SLAB_PAGE_YOUNG);
++        // Past the threshold on blocks of another class, served from pages.
++        let n = SLAB_YOUNG_LIVE_BYTES / 256 + 1;
++        let big: core_alloc::vec::Vec<_> = (0..n).map(|_| a.alloc_bytes(256)).collect();
++        assert!(a.bytes_in_use() >= SLAB_YOUNG_LIVE_BYTES);
++        // The 64-byte class's next page is a 4 KiB one.
++        let per_young = slab_blocks(class_for_raw(64).expect("a raw class"), SLAB_PAGE_YOUNG);
++        let held = a.bytes_held();
++        let more: core_alloc::vec::Vec<_> = (0..per_young).map(|_| a.alloc_bytes(64)).collect();
++        assert_eq!(a.bytes_held(), held + 4096);
++        let c = a.census();
++        assert_eq!((c.held(), c.used()), (a.bytes_held(), a.bytes_in_use()));
++        // SAFETY: each block came from `alloc_bytes` with the size it is
++        // freed with and is freed once.
++        unsafe {
++            a.free_bytes(first, 64);
++            for b in more {
++                a.free_bytes(b, 64);
++            }
++            for b in big {
++                a.free_bytes(b, 256);
++            }
++        }
++        assert_eq!(a.bytes_in_use(), 0);
++        let held = a.bytes_held();
++        assert_eq!(a.release_free(), held);
++        assert_eq!(a.bytes_held(), 0);
++    }
++
+     /// The census classifies each page by its live blocks and its parts sum
+     /// to `bytes_held` and `bytes_in_use` exactly.
+     #[test]
+     fn census_classifies_pages_and_sums_to_held() {
+         let class = class_for_raw(64).expect("64 is a raw class");
+-        let per_page = slab_blocks(class);
++        let per_page = slab_blocks(class, SLAB_PAGE_YOUNG);
+         let mut a = pooled_alloc();
+         // Four pages of 64-byte blocks: page 0 full, page 1 with one live
+         // block, page 2 with none, page 3 holding the last block alone.
+@@ -2714,7 +2813,8 @@ mod tests {
+             .iter()
+             .find(|s| s.class == class)
+             .expect("class censused");
+-        assert_eq!(k.blocks_per_page, per_page);
++        assert_eq!(k.blocks_per_page, slab_blocks(class, 4096));
++        assert_eq!(k.page_bytes, k.pages * SLAB_PAGE_YOUNG);
+         assert_eq!(
+             (k.pages, k.pages_full, k.pages_partial, k.pages_free),
+             (4, 1, 2, 1)
+@@ -2730,12 +2830,12 @@ mod tests {
+         assert_eq!(c.system_free_bytes(), accounted_size(300, RAW_ALIGN));
+         assert_eq!(
+             c.slab_live_bytes() + c.slab_free_bytes() + c.slab_overhead_bytes(),
+-            4 * SLAB_PAGE_SIZE
++            4 * SLAB_PAGE_YOUNG
+         );
+ 
+         // `release_free` returns exactly the free page and the system block.
+         let released = a.release_free();
+-        assert_eq!(released, SLAB_PAGE_SIZE + accounted_size(300, RAW_ALIGN));
++        assert_eq!(released, SLAB_PAGE_YOUNG + accounted_size(300, RAW_ALIGN));
+         let c = a.census();
+         assert_eq!(c.held(), a.bytes_held());
+         let k = c
+@@ -2879,8 +2979,12 @@ mod tests {
+         let node = a.alloc_node_zeroed::<BranchL3>();
+         let class =
+             class_for(size_of::<BranchL3>(), align_of::<BranchL3>()).expect("BranchL3 is a class");
+-        assert!(is_slab_class(class) && slab_blocks(class) >= 2);
+-        assert_eq!(a.bytes_held(), SLAB_PAGE_SIZE, "the node is on a slab page");
++        assert!(is_slab_class(class) && slab_blocks(class, SLAB_PAGE_YOUNG) >= 2);
++        assert_eq!(
++            a.bytes_held(),
++            SLAB_PAGE_YOUNG,
++            "the node is on a slab page"
++        );
+         // SAFETY: the node is the first of at least two blocks carved from
+         // one zeroed 4 KiB page, so the byte after it is inside that page
+         // and initialised (it is the next block's freelist link).
+# poc(dns): leaf blocks of one accounted size request one size class (A13)
+
+diff --git a/crates/expanse/src/alloc.rs b/crates/expanse/src/alloc.rs
+index baacfcc8c..9554ab6f9 100644
+--- a/crates/expanse/src/alloc.rs
++++ b/crates/expanse/src/alloc.rs
+@@ -568,6 +568,49 @@ pub(crate) fn raw_class_fit(bytes: usize) -> usize {
+     }
+ }
+ 
++/// As [`build_raw_fit_table`], with the largest class of the same accounted
++/// size in place of the smallest.
++#[cfg(any(target_pointer_width = "64", test))]
++const fn build_raw_fit_up_table() -> [u16; 376] {
++    let mut table = [0u16; 376];
++    let mut bytes = 0;
++    while bytes < 376 {
++        let mut fit = bytes;
++        let mut i = 6;
++        while i < NUM_CLASSES {
++            let (b, align) = CLASS_SPECS[i];
++            if align == RAW_ALIGN
++                && b >= bytes
++                && accounted_size(b, RAW_ALIGN) == accounted_size(bytes, RAW_ALIGN)
++            {
++                fit = b;
++            }
++            i += 1;
++        }
++        table[bytes] = fit as u16;
++        bytes += 1;
++    }
++    table
++}
++
++#[cfg(any(target_pointer_width = "64", test))]
++const RAW_FIT_UP_TABLE: [u16; 376] = build_raw_fit_up_table();
++
++/// [`raw_class_fit`] with the largest class of the same accounted size, so
++/// every request of one accounted size lands in one class and shares its
++/// pages. For a caller whose blocks of one accounted size would otherwise
++/// spread over several classes, each holding pages of its own
++/// (`docs/benchmarks/dns_names/METHODOLOGY.md` A13).
++#[cfg(any(target_pointer_width = "64", test))]
++#[inline]
++pub(crate) fn raw_class_fit_up(bytes: usize) -> usize {
++    if bytes < RAW_FIT_UP_TABLE.len() {
++        RAW_FIT_UP_TABLE[bytes] as usize
++    } else {
++        bytes
++    }
++}
++
+ #[inline(always)]
+ pub(crate) fn class_for_raw(bytes: usize) -> Option<usize> {
+     if bytes < RAW_CLASS_TABLE.len() {
+@@ -2674,6 +2717,31 @@ mod tests {
+         }
+     }
+ 
++    /// `raw_class_fit_up` names a class of the same accounted size that no
++    /// class of that size exceeds, and never a smaller request.
++    #[test]
++    fn raw_class_fit_up_is_the_largest_class_of_the_accounted_size() {
++        for bytes in 1..400usize {
++            let fit = raw_class_fit_up(bytes);
++            assert!(fit >= bytes);
++            assert_eq!(
++                accounted_size(fit, RAW_ALIGN),
++                accounted_size(bytes, RAW_ALIGN),
++                "{bytes}"
++            );
++            for &(b, align) in &CLASS_SPECS[6..] {
++                if align == RAW_ALIGN
++                    && b >= bytes
++                    && accounted_size(b, RAW_ALIGN) == accounted_size(bytes, RAW_ALIGN)
++                {
++                    assert!(class_for_raw(fit).is_some() && fit >= b, "{bytes}");
++                }
++            }
++        }
++        assert_eq!((raw_class_fit_up(33), raw_class_fit_up(48)), (48, 48));
++        assert_eq!((raw_class_fit_up(241), raw_class_fit_up(251)), (250, 251));
++    }
++
+     /// `release_free` frees exactly the slab pages with no live block and
+     /// every free system-class block, keeps a page that still holds a live
+     /// block (and its free blocks on the freelist), and `bytes_held` falls
+diff --git a/crates/expanse/src/dns_trie.rs b/crates/expanse/src/dns_trie.rs
+index 8576cdba0..e81e1be8c 100644
+--- a/crates/expanse/src/dns_trie.rs
++++ b/crates/expanse/src/dns_trie.rs
+@@ -136,7 +136,7 @@ const fn leaf_values_at(n: usize, total: usize) -> usize {
+ /// leaf goes through this, so the two agree.
+ #[inline(always)]
+ fn leaf_request(n: usize, total: usize) -> usize {
+-    crate::alloc::raw_class_fit(leaf_values_at(n, total) + 8 * n)
++    crate::alloc::raw_class_fit_up(leaf_values_at(n, total) + 8 * n)
+ }
+ 
+ /// A live leaf block.
+# poc(alloc): carve a slab page out of line
+
+diff --git a/crates/expanse/src/alloc.rs b/crates/expanse/src/alloc.rs
+index 9554ab6f9..9134c960f 100644
+--- a/crates/expanse/src/alloc.rs
++++ b/crates/expanse/src/alloc.rs
+@@ -175,53 +175,10 @@ macro_rules! alloc_raw_body {
+                 }
+ 
+                 if $bytes <= 256 {
+-                    #[cfg(debug_assertions)]
+-                    let _bookkeeping = $s.enter_bookkeeping();
+-                    // Pre-populate freelist from an intrusive slab page, a
+-                    // smaller one while the allocator is small.
+-                    let page_bytes = slab_page_bytes(
+-                        $s.bytes_in_use.load(Ordering::Relaxed),
+-                        accounted_size,
+-                    );
+-                    let page_align = $align.max(CACHE_LINE);
+-                    let page_layout = Layout::from_size_align(page_bytes, page_align)
+-                        .expect("valid slab page layout");
+-                    // SAFETY: page_layout has non-zero size.
+-                    let page_raw = unsafe { alloc_zeroed(page_layout) };
+-                    let Some(page_ptr) = NonNull::new(page_raw) else {
+-                        handle_alloc_error(page_layout)
+-                    };
+-
+-                    // Embed intrusive SlabPage header at the start of the page
+-                    let slab_page = page_ptr.as_ptr().cast::<SlabPage>();
+-                    // SAFETY: page_raw is a fresh zeroed allocation of
+-                    // `page_bytes`, which is at least `SLAB_PAGE_YOUNG`.
+-                    unsafe {
+-                        (*slab_page).next = $s.slab_pages.load(Ordering::Relaxed);
+-                        (*slab_page).class = class;
+-                        (*slab_page).bytes = page_bytes;
+-                    }
+-                    $s.slab_pages.store(slab_page, Ordering::Relaxed);
+-
+-                    let header_offset = SLAB_HEADER;
+-                    let step = accounted_size;
+-                    let available_bytes = page_bytes - header_offset;
+-                    let num_blocks = available_bytes / step;
+-
+-                    for i in (1..num_blocks).rev() {
+-                        let blk_ptr =
+-                            // SAFETY: ptr is inside the allocated `page_bytes` buffer.
+-                            unsafe { page_raw.add(header_offset + i * step) }.cast::<FreeBlock>();
+-                        let cur_head = $s.freelists[class].load(Ordering::Relaxed);
+-                        // SAFETY: blk_ptr is valid memory.
+-                        unsafe { (*blk_ptr).next = cur_head };
+-                        $s.freelists[class].store(blk_ptr, Ordering::Relaxed);
+-                    }
+-
+-                    // SAFETY: header_offset is aligned to CACHE_LINE.
+-                    let raw = unsafe { page_raw.add(header_offset) };
+-                    $fill!(raw, $bytes);
+-                    return NonNull::new(raw).expect("non-null free block");
++                    // Out of line: the page's size is chosen there, and with
++                    // that choice inline every caller this body is inlined
++                    // into was compiled differently.
++                    return $s.carve_slab_page(class, accounted_size, $align);
+                 }
+             }
+ 
+@@ -1094,6 +1051,49 @@ impl NodeAlloc {
+         a
+     }
+ 
++    /// Carves a slab page for `class`, whose blocks are `step` bytes at
++    /// `align`, links all but its first block into the class's freelist and
++    /// returns the first, zeroed. The page is a small one while the
++    /// allocator is small ([`slab_page_bytes`]).
++    #[cold]
++    #[inline(never)]
++    fn carve_slab_page(&self, class: usize, step: usize, align: usize) -> NonNull<u8> {
++        #[cfg(debug_assertions)]
++        let _bookkeeping = self.enter_bookkeeping();
++        let page_bytes = slab_page_bytes(self.bytes_in_use.load(Ordering::Relaxed), step);
++        let page_layout = Layout::from_size_align(page_bytes, align.max(CACHE_LINE))
++            .expect("valid slab page layout");
++        // SAFETY: page_layout has non-zero size.
++        let page_raw = unsafe { alloc_zeroed(page_layout) };
++        let Some(page_ptr) = NonNull::new(page_raw) else {
++            handle_alloc_error(page_layout)
++        };
++        // Embed the intrusive header at the start of the page.
++        let slab_page = page_ptr.as_ptr().cast::<SlabPage>();
++        // SAFETY: page_raw is a fresh zeroed allocation of `page_bytes`,
++        // which is at least `SLAB_PAGE_YOUNG` and so holds the header.
++        unsafe {
++            (*slab_page).next = self.slab_pages.load(Ordering::Relaxed);
++            (*slab_page).class = class;
++            (*slab_page).bytes = page_bytes;
++        }
++        self.slab_pages.store(slab_page, Ordering::Relaxed);
++
++        let num_blocks = (page_bytes - SLAB_HEADER) / step;
++        for i in (1..num_blocks).rev() {
++            // SAFETY: block `i` lies inside the `page_bytes` buffer.
++            let blk_ptr = unsafe { page_raw.add(SLAB_HEADER + i * step) }.cast::<FreeBlock>();
++            let cur_head = self.freelists[class].load(Ordering::Relaxed);
++            // SAFETY: blk_ptr is valid, aligned memory of the page.
++            unsafe { (*blk_ptr).next = cur_head };
++            self.freelists[class].store(blk_ptr, Ordering::Relaxed);
++        }
++        // SAFETY: the header is one cache line, so the first block is inside
++        // the page and aligned; the page is zeroed, so the block is.
++        let raw = unsafe { page_raw.add(SLAB_HEADER) };
++        NonNull::new(raw).expect("non-null slab block")
++    }
++
+     /// Bytes currently allocated through this handle.
+     #[must_use]
+     pub fn bytes_in_use(&self) -> usize {

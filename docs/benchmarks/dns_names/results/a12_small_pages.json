@@ -1,0 +1,2287 @@
+{
+ "amendment": "A12, A13",
+ "base": "5e62cfbb",
+ "decision": "rejected: neither change is in the engine",
+ "candidate": {
+  "patch": "a12_candidate.patch",
+  "applies_to": "5e62cfbb",
+  "builds": {
+   "v12": "first diff of the patch: A12, the page size chosen where the page is carved, inside the inlined allocation body",
+   "v13": "first and second diffs: A12 and A13",
+   "v14": "all three diffs: A12 and A13 with the carve in a cold out-of-line function",
+   "v14c": "v14 with SLAB_YOUNG_LIVE_BYTES set to 0, so every page is 4,096 bytes"
+  }
+ },
+ "replica": "Callgrind replica of the instructions bench, rustc 1.99.1, valgrind 3.22.0, Ubuntu 24.04, x86_64",
+ "bound": {
+  "max_rise_pct": 0.5,
+  "arms_above_pct": 0.1,
+  "arms_allowed_above": 1
+ },
+ "knot_qp_bytes_1000": 46472,
+ "held_bytes_1000": {
+  "source": "NodeAlloc::bytes_held() of the DNS map over the suite's names in a test of the crate on the candidate; exact counts, not a dispatch",
+  "shuffles": 6,
+  "main": {
+   "sorted": 92416
+  },
+  "a12": {
+   "sorted": 45824,
+   "shuffled": [
+    48896,
+    50432
+   ]
+  },
+  "a12_a13": {
+   "sorted": 44800,
+   "shuffled": [
+    47360,
+    49920
+   ]
+  },
+  "a12_a13_release_free": {
+   "sorted": 40704,
+   "shuffled": [
+    43264,
+    45312
+   ]
+  }
+ },
+ "dispatches": "none: M1 to M4 and N1, N3 are registered on two dispatches of dns_memory, which were not run",
+ "prior": "https://github.com/orieg/expanse/pull/1743",
+ "counts": {
+  "cost::map_insert sequential:keys(\"sequential\")": {
+   "base": 8799530,
+   "v12": 8754338,
+   "v13": 8754338,
+   "v14": 8742911,
+   "v14c": 8808408
+  },
+  "cost::map_insert random:keys(\"random\")": {
+   "base": 25032643,
+   "v12": 25107078,
+   "v13": 25107078,
+   "v14": 25222611,
+   "v14c": 25283391
+  },
+  "cost::map_insert clustered:keys(\"clustered\")": {
+   "base": 17224209,
+   "v12": 17236470,
+   "v13": 17236470,
+   "v14": 17265939,
+   "v14c": 17332077
+  },
+  "cost::map_insert small:keys(\"small\")": {
+   "base": 24235256,
+   "v12": 24151421,
+   "v13": 24151421,
+   "v14": 24206082,
+   "v14c": 24273023
+  },
+  "cost::map_insert dense_leaf:keys(\"dense_leaf\")": {
+   "base": 23109190,
+   "v12": 23052935,
+   "v13": 23052935,
+   "v14": 23070755,
+   "v14c": 23119394
+  },
+  "cost::map_insert linear_leaf:keys(\"linear_leaf\")": {
+   "base": 24892143,
+   "v12": 24734390,
+   "v13": 24734390,
+   "v14": 24773200,
+   "v14c": 24914296
+  },
+  "cost::set_insert sequential:keys(\"sequential\")": {
+   "base": 3142929,
+   "v12": 3060637,
+   "v13": 3060637,
+   "v14": 3081084,
+   "v14c": 3149339
+  },
+  "cost::set_insert random:keys(\"random\")": {
+   "base": 21128842,
+   "v12": 20957078,
+   "v13": 20957078,
+   "v14": 21226149,
+   "v14c": 21253061
+  },
+  "cost::set_insert clustered:keys(\"clustered\")": {
+   "base": 10963267,
+   "v12": 10745787,
+   "v13": 10745787,
+   "v14": 10966050,
+   "v14c": 11016841
+  },
+  "cost::set_insert dense_leaf:keys(\"dense_leaf\")": {
+   "base": 18162014,
+   "v12": 17949722,
+   "v13": 17949722,
+   "v14": 18441064,
+   "v14c": 18546370
+  },
+  "cost::set_insert linear_leaf:keys(\"linear_leaf\")": {
+   "base": 19085682,
+   "v12": 18948132,
+   "v13": 18948132,
+   "v14": 19352244,
+   "v14c": 19373490
+  },
+  "cost::set_insert sparse:keys(\"sparse\")": {
+   "base": 24108374,
+   "v12": 23695515,
+   "v13": 23695515,
+   "v14": 23910153,
+   "v14c": 24233578
+  },
+  "cost::map_ins_slot random:keys(\"random\")": {
+   "base": 25281763,
+   "v12": 25357333,
+   "v13": 25357333,
+   "v14": 25272817,
+   "v14c": 25333597
+  },
+  "cost::map_ins_slot gen_4m:keys(\"gen_4m\")": {
+   "base": 2660292066,
+   "v12": 2674934209,
+   "v13": 2674934209,
+   "v14": 2661752221,
+   "v14c": 2661787651
+  },
+  "cost::map_small_tree hashjudy:small_tree_keys(\"hashjudy\")": {
+   "base": 16632810,
+   "v12": 3748055,
+   "v13": 3748055,
+   "v14": 3743223,
+   "v14c": 17819309
+  },
+  "cost::map_get sequential:built_map(\"sequential\")": {
+   "base": 6950214,
+   "v12": 6950214,
+   "v13": 6950214,
+   "v14": 6950214,
+   "v14c": 6950214
+  },
+  "cost::map_get random:built_map(\"random\")": {
+   "base": 6265115,
+   "v12": 6265115,
+   "v13": 6265115,
+   "v14": 6265115,
+   "v14c": 6265115
+  },
+  "cost::map_get clustered:built_map(\"clustered\")": {
+   "base": 5619910,
+   "v12": 5619910,
+   "v13": 5619910,
+   "v14": 5619910,
+   "v14c": 5619910
+  },
+  "cost::map_get dense_leaf:built_map(\"dense_leaf\")": {
+   "base": 11259262,
+   "v12": 11259262,
+   "v13": 11259262,
+   "v14": 11259262,
+   "v14c": 11259262
+  },
+  "cost::map_get linear_leaf:built_map(\"linear_leaf\")": {
+   "base": 10110286,
+   "v12": 10110286,
+   "v13": 10110286,
+   "v14": 10110286,
+   "v14c": 10110286
+  },
+  "cost::map_get sm_10k:built_sm_map(\"sm_10k\")": {
+   "base": 4206245,
+   "v12": 4206245,
+   "v13": 4206245,
+   "v14": 4206245,
+   "v14c": 4206245
+  },
+  "cost::map_get sm_1m:built_sm_map(\"sm_1m\")": {
+   "base": 418176252,
+   "v12": 418176252,
+   "v13": 418176252,
+   "v14": 418176252,
+   "v14c": 418176252
+  },
+  "cost::map_get_slot_ptr sm_10k:built_sm_map(\"sm_10k\")": {
+   "base": 4557794,
+   "v12": 4557794,
+   "v13": 4557794,
+   "v14": 4557794,
+   "v14c": 4557794
+  },
+  "cost::map_get_slot_ptr sm_1m:built_sm_map(\"sm_1m\")": {
+   "base": 453177921,
+   "v12": 453177921,
+   "v13": 453177921,
+   "v14": 453177921,
+   "v14c": 453177921
+  },
+  "cost::set_contains random:built_set(\"random\")": {
+   "base": 6026222,
+   "v12": 6026222,
+   "v13": 6026222,
+   "v14": 6026222,
+   "v14c": 6026222
+  },
+  "cost::map_get_batch random:built_map(\"random\")": {
+   "base": 8534782,
+   "v12": 8534782,
+   "v13": 8534782,
+   "v14": 8534782,
+   "v14c": 8534782
+  },
+  "cost::set_contains_batch random:built_set(\"random\")": {
+   "base": 8372803,
+   "v12": 8372803,
+   "v13": 8372803,
+   "v14": 8372803,
+   "v14c": 8372803
+  },
+  "cost::map_churn random:built_map(\"random\")": {
+   "base": 58590393,
+   "v12": 58455796,
+   "v13": 58455796,
+   "v14": 58057017,
+   "v14c": 58169517
+  },
+  "cost::map_remove random:built_map(\"random\")": {
+   "base": 22974346,
+   "v12": 22774704,
+   "v13": 22774704,
+   "v14": 22880509,
+   "v14c": 22881851
+  },
+  "cost::map_remove_revgen gen_1k:built_gen_map(\"gen_1k\")": {
+   "base": 592424,
+   "v12": 602591,
+   "v13": 602591,
+   "v14": 600955,
+   "v14c": 591162
+  },
+  "cost::map_remove_revgen gen_256k:built_gen_map(\"gen_256k\")": {
+   "base": 167614011,
+   "v12": 166939901,
+   "v13": 166939901,
+   "v14": 167336694,
+   "v14c": 167299079
+  },
+  "cost::map_remove_revgen gen_4m:built_gen_map(\"gen_4m\")": {
+   "base": 2696295110,
+   "v12": 2680980127,
+   "v13": 2680980127,
+   "v14": 2691192728,
+   "v14c": 2691251710
+  },
+  "cost::set_remove random:built_set(\"random\")": {
+   "base": 22091592,
+   "v12": 21902485,
+   "v13": 21902485,
+   "v14": 21944271,
+   "v14c": 21916084
+  },
+  "cost::map_oscillate random:keys(\"random\")": {
+   "base": 3806026,
+   "v12": 3650906,
+   "v13": 3650906,
+   "v14": 3750939,
+   "v14c": 3757316
+  },
+  "cost::set_oscillate random:keys(\"random\")": {
+   "base": 3406018,
+   "v12": 3300906,
+   "v13": 3300906,
+   "v14": 3150932,
+   "v14c": 3157309
+  },
+  "cost::map_refill random:built_map(\"random\")": {
+   "base": 46692733,
+   "v12": 46755005,
+   "v13": 46755005,
+   "v14": 46928342,
+   "v14c": 46944789
+  },
+  "cost::set_refill random:built_set(\"random\")": {
+   "base": 42536112,
+   "v12": 42184902,
+   "v13": 42184902,
+   "v14": 42494595,
+   "v14c": 42515705
+  },
+  "cost::map_clear_refill random:built_map(\"random\")": {
+   "base": 27057121,
+   "v12": 27117832,
+   "v13": 27117832,
+   "v14": 27333504,
+   "v14c": 27359577
+  },
+  "cost::set_clear_refill random:built_set(\"random\")": {
+   "base": 22388532,
+   "v12": 22255946,
+   "v13": 22255946,
+   "v14": 22525108,
+   "v14c": 22513764
+  },
+  "cost::set_remove_partial random60:built_partial_set(\"random60\")": {
+   "base": 72536412,
+   "v12": 71776686,
+   "v13": 71776686,
+   "v14": 71700428,
+   "v14c": 71793223
+  },
+  "cost::map_remove_partial random60:built_partial_map(\"random60\")": {
+   "base": 69899998,
+   "v12": 69011006,
+   "v13": 69011006,
+   "v14": 69478549,
+   "v14c": 69611505
+  },
+  "cost::set_rebuild_drained random60:drained_partial_set(\"random60\")": {
+   "base": 14780779,
+   "v12": 14878093,
+   "v13": 14878093,
+   "v14": 14858310,
+   "v14c": 14771103
+  },
+  "cost::map_rebuild_drained random60:drained_partial_map(\"random60\")": {
+   "base": 38566303,
+   "v12": 38615410,
+   "v13": 38615410,
+   "v14": 38408148,
+   "v14c": 38475092
+  },
+  "cost::set_compact_drained random60:drained_partial_set(\"random60\")": {
+   "base": 14355999,
+   "v12": 14434043,
+   "v13": 14434043,
+   "v14": 14414260,
+   "v14c": 14346323
+  },
+  "cost::map_compact_drained random60:drained_partial_map(\"random60\")": {
+   "base": 15394537,
+   "v12": 15418989,
+   "v13": 15418989,
+   "v14": 15402383,
+   "v14c": 15385121
+  },
+  "cost::sync_set_compact_drained random60:drained_partial_sync_set(\"random60\")": {
+   "base": 16851079,
+   "v12": 16851074,
+   "v13": 16851074,
+   "v14": 16834713,
+   "v14c": 16834713
+  },
+  "cost::sync_map_compact_drained random60:drained_partial_sync_map(\"random60\")": {
+   "base": 18915041,
+   "v12": 18915036,
+   "v13": 18915036,
+   "v14": 18906321,
+   "v14c": 18906321
+  },
+  "cost::sync_set_compact_baseline random60:drained_partial_sync_set(\"random60\")": {
+   "base": 22889749,
+   "v12": 23006654,
+   "v13": 23006654,
+   "v14": 22967088,
+   "v14c": 22859285
+  },
+  "cost::sync_map_compact_baseline random60:drained_partial_sync_map(\"random60\")": {
+   "base": 46037916,
+   "v12": 46081005,
+   "v13": 46081005,
+   "v14": 45857137,
+   "v14c": 45924925
+  },
+  "cost::set32_rebuild_drained random28:drained_partial_set32(\"random28\")": {
+   "base": 73582445,
+   "v12": 73582445,
+   "v13": 73582445,
+   "v14": 73582445,
+   "v14c": 73582445
+  },
+  "cost::map32_rebuild_drained random28:drained_partial_map32(\"random28\")": {
+   "base": 96558257,
+   "v12": 96558257,
+   "v13": 96558257,
+   "v14": 96558257,
+   "v14c": 96558257
+  },
+  "cost::set32_compact_drained random28:drained_partial_set32(\"random28\")": {
+   "base": 38167072,
+   "v12": 38167072,
+   "v13": 38167072,
+   "v14": 38167072,
+   "v14c": 38167072
+  },
+  "cost::map32_compact_drained random28:drained_partial_map32(\"random28\")": {
+   "base": 48168978,
+   "v12": 48168978,
+   "v13": 48168978,
+   "v14": 48168978,
+   "v14c": 48168978
+  },
+  "cost::set_shrink_drained random60:drained_partial_set(\"random60\")": {
+   "base": 11394050,
+   "v12": 10431399,
+   "v13": 10431399,
+   "v14": 10431399,
+   "v14c": 10524116
+  },
+  "cost::map_shrink_drained random60:drained_partial_map(\"random60\")": {
+   "base": 14922235,
+   "v12": 13750043,
+   "v13": 13750043,
+   "v14": 13750043,
+   "v14c": 13758548
+  },
+  "cost::map_regrow_after_shrink random60:shrink_drained_map_with_keys(\"random60\")": {
+   "base": 66318452,
+   "v12": 66998822,
+   "v13": 66998822,
+   "v14": 67077506,
+   "v14c": 67123462
+  },
+  "cost::map_from_sorted_iter sequential:entries(\"sequential\")": {
+   "base": 3305091,
+   "v12": 3314863,
+   "v13": 3314863,
+   "v14": 3306275,
+   "v14c": 3296238
+  },
+  "cost::map_from_sorted_iter random:entries(\"random\")": {
+   "base": 24502573,
+   "v12": 24463425,
+   "v13": 24463425,
+   "v14": 24440811,
+   "v14c": 24481103
+  },
+  "cost::map_from_sorted_iter random_sorted:entries(\"random_sorted\")": {
+   "base": 10511538,
+   "v12": 10472390,
+   "v13": 10472390,
+   "v14": 10449776,
+   "v14c": 10490068
+  },
+  "cost::map_collect sequential:entries(\"sequential\")": {
+   "base": 8553086,
+   "v12": 8498026,
+   "v13": 8498026,
+   "v14": 8491912,
+   "v14c": 8557409
+  },
+  "cost::map_collect random:entries(\"random\")": {
+   "base": 24782561,
+   "v12": 24906886,
+   "v13": 24906886,
+   "v14": 25022344,
+   "v14c": 25083093
+  },
+  "cost::map_collect random_sorted:entries(\"random_sorted\")": {
+   "base": 24058212,
+   "v12": 24173829,
+   "v13": 24173829,
+   "v14": 24174940,
+   "v14c": 24259944
+  },
+  "cost::set32_from_sorted_iter sequential:keys32_build(\"sequential\")": {
+   "base": 546838,
+   "v12": 546838,
+   "v13": 546838,
+   "v14": 546838,
+   "v14c": 546838
+  },
+  "cost::set32_from_sorted_iter random:keys32_build(\"random\")": {
+   "base": 4817711,
+   "v12": 4817711,
+   "v13": 4817711,
+   "v14": 4817711,
+   "v14c": 4817711
+  },
+  "cost::set32_from_sorted_iter random_sorted:keys32_build(\"random_sorted\")": {
+   "base": 3620360,
+   "v12": 3620360,
+   "v13": 3620360,
+   "v14": 3620360,
+   "v14c": 3620360
+  },
+  "cost::set32_insert_sorted sequential:keys32_build(\"sequential\")": {
+   "base": 5120357,
+   "v12": 5120357,
+   "v13": 5120357,
+   "v14": 5120357,
+   "v14c": 5120357
+  },
+  "cost::set32_insert_sorted random:keys32_build(\"random\")": {
+   "base": 9694821,
+   "v12": 9694821,
+   "v13": 9694821,
+   "v14": 9694821,
+   "v14c": 9694821
+  },
+  "cost::set32_insert_sorted random_sorted:keys32_build(\"random_sorted\")": {
+   "base": 8997029,
+   "v12": 8997029,
+   "v13": 8997029,
+   "v14": 8997029,
+   "v14c": 8997029
+  },
+  "cost::map32_from_sorted_iter sequential:entries32_build(\"sequential\")": {
+   "base": 1888443,
+   "v12": 1888443,
+   "v13": 1888443,
+   "v14": 1888443,
+   "v14c": 1888443
+  },
+  "cost::map32_from_sorted_iter random:entries32_build(\"random\")": {
+   "base": 5457571,
+   "v12": 5457571,
+   "v13": 5457571,
+   "v14": 5457571,
+   "v14c": 5457571
+  },
+  "cost::map32_from_sorted_iter random_sorted:entries32_build(\"random_sorted\")": {
+   "base": 3843918,
+   "v12": 3843918,
+   "v13": 3843918,
+   "v14": 3843918,
+   "v14c": 3843918
+  },
+  "cost::map32_insert_sorted sequential:entries32_build(\"sequential\")": {
+   "base": 4997915,
+   "v12": 4997915,
+   "v13": 4997915,
+   "v14": 4997915,
+   "v14c": 4997915
+  },
+  "cost::map32_insert_sorted random:entries32_build(\"random\")": {
+   "base": 9886965,
+   "v12": 9886965,
+   "v13": 9886965,
+   "v14": 9886965,
+   "v14c": 9886965
+  },
+  "cost::map32_insert_sorted random_sorted:entries32_build(\"random_sorted\")": {
+   "base": 9374884,
+   "v12": 9374884,
+   "v13": 9374884,
+   "v14": 9374884,
+   "v14c": 9374884
+  },
+  "cost::set_subtree_boundary_oscillate band2:osc_setup(2)": {
+   "base": 16360162,
+   "v12": 16309023,
+   "v13": 16309023,
+   "v14": 16312101,
+   "v14c": 16312041
+  },
+  "cost::set_subtree_boundary_oscillate band9:osc_setup(9)": {
+   "base": 68325858,
+   "v12": 67986463,
+   "v13": 67986463,
+   "v14": 68075813,
+   "v14c": 68075753
+  },
+  "cost::set_subtree_split e1024:split_leaf_setup(expanse_trie :: types :: LEAF_CAP...": {
+   "base": 11919308,
+   "v12": 11875262,
+   "v13": 11875262,
+   "v14": 11921146,
+   "v14c": 11941746
+  },
+  "cost::set_subtree_split_control e1024:split_leaf_setup(expanse_trie :: types :: LEAF_CAP...": {
+   "base": 385300,
+   "v12": 388171,
+   "v13": 388171,
+   "v14": 398511,
+   "v14c": 398511
+  },
+  "cost::set_subtree_condense h1:condense_setup(SUBTREE_T_H1 + 1)": {
+   "base": 597523,
+   "v12": 596464,
+   "v13": 596464,
+   "v14": 596482,
+   "v14c": 593801
+  },
+  "cost::set_subtree_condense wide:condense_setup(SUBTREE_T_WIDE + 1)": {
+   "base": 484692,
+   "v12": 497007,
+   "v13": 497007,
+   "v14": 497722,
+   "v14c": 479410
+  },
+  "cost::set_subtree_condense_control h1:condense_setup(SUBTREE_T_H1 + 2)": {
+   "base": 603700,
+   "v12": 591922,
+   "v13": 591922,
+   "v14": 591959,
+   "v14c": 599969
+  },
+  "cost::set_subtree_condense_control wide:condense_setup(SUBTREE_T_WIDE + 2)": {
+   "base": 510272,
+   "v12": 496442,
+   "v13": 496442,
+   "v14": 497156,
+   "v14c": 504973
+  },
+  "cost::map_iterate random:built_map(\"random\")": {
+   "base": 5310512,
+   "v12": 5310512,
+   "v13": 5310512,
+   "v14": 5310512,
+   "v14c": 5310512
+  },
+  "cost::map_iterate sequential:built_map(\"sequential\")": {
+   "base": 1440802,
+   "v12": 1440802,
+   "v13": 1440802,
+   "v14": 1440802,
+   "v14c": 1440802
+  },
+  "cost::map_iterate clustered:built_map(\"clustered\")": {
+   "base": 1455197,
+   "v12": 1455197,
+   "v13": 1455197,
+   "v14": 1455197,
+   "v14c": 1455197
+  },
+  "cost::map_iterate sparse:built_map(\"sparse\")": {
+   "base": 5317972,
+   "v12": 5317972,
+   "v13": 5317972,
+   "v14": 5317972,
+   "v14c": 5317972
+  },
+  "cost::map_iterate random_10k:built_map(\"random_10k\")": {
+   "base": 1216234,
+   "v12": 1216234,
+   "v13": 1216234,
+   "v14": 1216234,
+   "v14c": 1216234
+  },
+  "cost::map_iterate sparse_10k:built_map(\"sparse_10k\")": {
+   "base": 1063024,
+   "v12": 1063024,
+   "v13": 1063024,
+   "v14": 1063024,
+   "v14c": 1063024
+  },
+  "cost::set_iterate random:built_set(\"random\")": {
+   "base": 6511050,
+   "v12": 6511050,
+   "v13": 6511050,
+   "v14": 6511050,
+   "v14c": 6511050
+  },
+  "cost::set_iterate sequential:built_set(\"sequential\")": {
+   "base": 571450,
+   "v12": 571450,
+   "v13": 571450,
+   "v14": 571450,
+   "v14c": 571450
+  },
+  "cost::set_iterate sparse:built_set(\"sparse\")": {
+   "base": 4770144,
+   "v12": 4770144,
+   "v13": 4770144,
+   "v14": 4770144,
+   "v14c": 4770144
+  },
+  "cost::set_iterate random_10k:built_set(\"random_10k\")": {
+   "base": 1295292,
+   "v12": 1295292,
+   "v13": 1295292,
+   "v14": 1295292,
+   "v14c": 1295292
+  },
+  "cost::set_iterate sparse_10k:built_set(\"sparse_10k\")": {
+   "base": 953438,
+   "v12": 953438,
+   "v13": 953438,
+   "v14": 953438,
+   "v14c": 953438
+  },
+  "cost::map_clone sequential:built_map(\"sequential\")": {
+   "base": 9834160,
+   "v12": 9743245,
+   "v13": 9743245,
+   "v14": 9733281,
+   "v14c": 9799238
+  },
+  "cost::map_clone random:built_map(\"random\")": {
+   "base": 28690258,
+   "v12": 28765187,
+   "v13": 28765187,
+   "v14": 28608441,
+   "v14c": 28698176
+  },
+  "cost::set_clone sequential:built_set(\"sequential\")": {
+   "base": 2699029,
+   "v12": 2627930,
+   "v13": 2627930,
+   "v14": 2627804,
+   "v14c": 2699152
+  },
+  "cost::set_clone random:built_set(\"random\")": {
+   "base": 15361294,
+   "v12": 15431690,
+   "v13": 15431690,
+   "v14": 15417296,
+   "v14c": 15350455
+  },
+  "cost::map_nav random:built_map(\"random\")": {
+   "base": 14773278,
+   "v12": 14773278,
+   "v13": 14773278,
+   "v14": 14773278,
+   "v14c": 14773278
+  },
+  "cost::map_nav sequential:built_map(\"sequential\")": {
+   "base": 21050213,
+   "v12": 21050213,
+   "v13": 21050213,
+   "v14": 21050213,
+   "v14c": 21050213
+  },
+  "cost::map_nav clustered:built_map(\"clustered\")": {
+   "base": 14943845,
+   "v12": 14943845,
+   "v13": 14943845,
+   "v14": 14943845,
+   "v14c": 14943845
+  },
+  "cost::map_prev random:built_map(\"random\")": {
+   "base": 19767637,
+   "v12": 19767637,
+   "v13": 19767637,
+   "v14": 19767637,
+   "v14c": 19767637
+  },
+  "cost::map_prev sequential:built_map(\"sequential\")": {
+   "base": 19649843,
+   "v12": 19649843,
+   "v13": 19649843,
+   "v14": 19649843,
+   "v14c": 19649843
+  },
+  "cost::map_prev clustered:built_map(\"clustered\")": {
+   "base": 14576964,
+   "v12": 14576964,
+   "v13": 14576964,
+   "v14": 14576964,
+   "v14c": 14576964
+  },
+  "cost::set_nav random:built_set(\"random\")": {
+   "base": 13886388,
+   "v12": 13886388,
+   "v13": 13886388,
+   "v14": 13886388,
+   "v14c": 13886388
+  },
+  "cost::set_nav sequential:built_set(\"sequential\")": {
+   "base": 15610303,
+   "v12": 15610303,
+   "v13": 15610303,
+   "v14": 15610303,
+   "v14c": 15610303
+  },
+  "cost::set_nav clustered:built_set(\"clustered\")": {
+   "base": 12339839,
+   "v12": 12339839,
+   "v13": 12339839,
+   "v14": 12339839,
+   "v14c": 12339839
+  },
+  "cost::set_prev random:built_set(\"random\")": {
+   "base": 15676148,
+   "v12": 15676148,
+   "v13": 15676148,
+   "v14": 15676148,
+   "v14c": 15676148
+  },
+  "cost::set_prev sequential:built_set(\"sequential\")": {
+   "base": 16407944,
+   "v12": 16407944,
+   "v13": 16407944,
+   "v14": 16407944,
+   "v14c": 16407944
+  },
+  "cost::set_prev clustered:built_set(\"clustered\")": {
+   "base": 12873559,
+   "v12": 12873559,
+   "v13": 12873559,
+   "v14": 12873559,
+   "v14c": 12873559
+  },
+  "cost::map_cursor_scan random:built_map(\"random\")": {
+   "base": 6347790,
+   "v12": 6347790,
+   "v13": 6347790,
+   "v14": 6347790,
+   "v14c": 6347790
+  },
+  "cost::map_cursor_scan sequential:built_map(\"sequential\")": {
+   "base": 2241743,
+   "v12": 2241743,
+   "v13": 2241743,
+   "v14": 2241743,
+   "v14c": 2241743
+  },
+  "cost::map_cursor_scan clustered:built_map(\"clustered\")": {
+   "base": 2255533,
+   "v12": 2255533,
+   "v13": 2255533,
+   "v14": 2255533,
+   "v14c": 2255533
+  },
+  "cost::map_range_cursor_scan random:built_map(\"random\")": {
+   "base": 7651316,
+   "v12": 7651316,
+   "v13": 7651316,
+   "v14": 7651316,
+   "v14c": 7651316
+  },
+  "cost::map_range_cursor_scan sequential:built_map(\"sequential\")": {
+   "base": 3889152,
+   "v12": 3889152,
+   "v13": 3889152,
+   "v14": 3889152,
+   "v14c": 3889152
+  },
+  "cost::map_range_cursor_scan clustered:built_map(\"clustered\")": {
+   "base": 3905995,
+   "v12": 3905995,
+   "v13": 3905995,
+   "v14": 3905995,
+   "v14c": 3905995
+  },
+  "cost::map_count_below random:built_map(\"random\")": {
+   "base": 140648870,
+   "v12": 140648870,
+   "v13": 140648870,
+   "v14": 140648870,
+   "v14c": 140648870
+  },
+  "cost::map_count_below sequential:built_map(\"sequential\")": {
+   "base": 77055118,
+   "v12": 77055118,
+   "v13": 77055118,
+   "v14": 77055118,
+   "v14c": 77055118
+  },
+  "cost::map_count_below one_top_byte:built_map(\"one_top_byte\")": {
+   "base": 147725859,
+   "v12": 147725859,
+   "v13": 147725859,
+   "v14": 147725859,
+   "v14c": 147725859
+  },
+  "cost::set_count_below random:built_set(\"random\")": {
+   "base": 143370870,
+   "v12": 143370870,
+   "v13": 143370870,
+   "v14": 143370870,
+   "v14c": 143370870
+  },
+  "cost::set_count_below sequential:built_set(\"sequential\")": {
+   "base": 81430398,
+   "v12": 81430398,
+   "v13": 81430398,
+   "v14": 81430398,
+   "v14c": 81430398
+  },
+  "cost::set_count_below one_top_byte:built_set(\"one_top_byte\")": {
+   "base": 151506003,
+   "v12": 151506003,
+   "v13": 151506003,
+   "v14": 151506003,
+   "v14c": 151506003
+  },
+  "cost::map_count_range random_short:built_map_ranges(\"random\", \"short\")": {
+   "base": 43025103,
+   "v12": 43025103,
+   "v13": 43025103,
+   "v14": 43025103,
+   "v14c": 43025103
+  },
+  "cost::map_count_range random_pair:built_map_ranges(\"random\", \"pair\")": {
+   "base": 199820028,
+   "v12": 199820028,
+   "v13": 199820028,
+   "v14": 199820028,
+   "v14c": 199820028
+  },
+  "cost::map_count_range random_whole:built_map_ranges(\"random\", \"whole\")": {
+   "base": 15450221,
+   "v12": 15450221,
+   "v13": 15450221,
+   "v14": 15450221,
+   "v14c": 15450221
+  },
+  "cost::map_count_range sequential_pair:built_map_ranges(\"sequential\", \"pair\")": {
+   "base": 83570645,
+   "v12": 83570645,
+   "v13": 83570645,
+   "v14": 83570645,
+   "v14c": 83570645
+  },
+  "cost::map_count_range clustered_short:built_map_ranges(\"clustered\", \"short\")": {
+   "base": 22831105,
+   "v12": 22831105,
+   "v13": 22831105,
+   "v14": 22831105,
+   "v14c": 22831105
+  },
+  "cost::set_count_range random_short:built_set_ranges(\"random\", \"short\")": {
+   "base": 45657539,
+   "v12": 45657539,
+   "v13": 45657539,
+   "v14": 45657539,
+   "v14c": 45657539
+  },
+  "cost::set_count_range random_pair:built_set_ranges(\"random\", \"pair\")": {
+   "base": 205558603,
+   "v12": 205558603,
+   "v13": 205558603,
+   "v14": 205558603,
+   "v14c": 205558603
+  },
+  "cost::set_count_range random_whole:built_set_ranges(\"random\", \"whole\")": {
+   "base": 15350221,
+   "v12": 15350221,
+   "v13": 15350221,
+   "v14": 15350221,
+   "v14c": 15350221
+  },
+  "cost::set_count_range sequential_pair:built_set_ranges(\"sequential\", \"pair\")": {
+   "base": 84563049,
+   "v12": 84563049,
+   "v13": 84563049,
+   "v14": 84563049,
+   "v14c": 84563049
+  },
+  "cost::set_count_range clustered_short:built_set_ranges(\"clustered\", \"short\")": {
+   "base": 22726590,
+   "v12": 22726590,
+   "v13": 22726590,
+   "v14": 22726590,
+   "v14c": 22726590
+  },
+  "cost::set32_insert sensor_timestamps": {
+   "base": 5110260,
+   "v12": 5110260,
+   "v13": 5110260,
+   "v14": 5110260,
+   "v14c": 5110260
+  },
+  "cost::map32_insert sensor_timestamps": {
+   "base": 4982440,
+   "v12": 4982440,
+   "v13": 4982440,
+   "v14": 4982440,
+   "v14c": 4982440
+  },
+  "cost::map32_get can_dispatch:built_map32(\"can_dispatch\")": {
+   "base": 106341,
+   "v12": 106341,
+   "v13": 106341,
+   "v14": 106341,
+   "v14c": 106341
+  },
+  "cost::map32_iterate sequential:built_map32_dist(\"sequential\")": {
+   "base": 188834,
+   "v12": 188834,
+   "v13": 188834,
+   "v14": 188834,
+   "v14c": 188834
+  },
+  "cost::map32_iterate clustered:built_map32_dist(\"clustered\")": {
+   "base": 294256,
+   "v12": 294256,
+   "v13": 294256,
+   "v14": 294256,
+   "v14c": 294256
+  },
+  "cost::map32_iterate random:built_map32_dist(\"random\")": {
+   "base": 334139,
+   "v12": 334139,
+   "v13": 334139,
+   "v14": 334139,
+   "v14c": 334139
+  },
+  "cost::map32_nav sequential:built_map32_remove(\"sequential\")": {
+   "base": 1185696,
+   "v12": 1185696,
+   "v13": 1185696,
+   "v14": 1185696,
+   "v14c": 1185696
+  },
+  "cost::map32_nav clustered:built_map32_remove(\"clustered\")": {
+   "base": 2301319,
+   "v12": 2301319,
+   "v13": 2301319,
+   "v14": 2301319,
+   "v14c": 2301319
+  },
+  "cost::map32_nav random:built_map32_remove(\"random\")": {
+   "base": 5284999,
+   "v12": 5284999,
+   "v13": 5284999,
+   "v14": 5284999,
+   "v14c": 5284999
+  },
+  "cost::map32_prev sequential:built_map32_remove(\"sequential\")": {
+   "base": 1203008,
+   "v12": 1203008,
+   "v13": 1203008,
+   "v14": 1203008,
+   "v14c": 1203008
+  },
+  "cost::map32_prev clustered:built_map32_remove(\"clustered\")": {
+   "base": 2491414,
+   "v12": 2491414,
+   "v13": 2491414,
+   "v14": 2491414,
+   "v14c": 2491414
+  },
+  "cost::map32_prev random:built_map32_remove(\"random\")": {
+   "base": 5133423,
+   "v12": 5133423,
+   "v13": 5133423,
+   "v14": 5133423,
+   "v14c": 5133423
+  },
+  "cost::map32_range sequential:built_map32_dist(\"sequential\")": {
+   "base": 188843,
+   "v12": 188843,
+   "v13": 188843,
+   "v14": 188843,
+   "v14c": 188843
+  },
+  "cost::map32_range clustered:built_map32_dist(\"clustered\")": {
+   "base": 294265,
+   "v12": 294265,
+   "v13": 294265,
+   "v14": 294265,
+   "v14c": 294265
+  },
+  "cost::map32_range random:built_map32_dist(\"random\")": {
+   "base": 168097,
+   "v12": 168097,
+   "v13": 168097,
+   "v14": 168097,
+   "v14c": 168097
+  },
+  "cost::map32_for_each_range sequential:built_map32_dist(\"sequential\")": {
+   "base": 138213,
+   "v12": 138213,
+   "v13": 138213,
+   "v14": 138213,
+   "v14c": 138213
+  },
+  "cost::map32_for_each_range clustered:built_map32_dist(\"clustered\")": {
+   "base": 207675,
+   "v12": 207675,
+   "v13": 207675,
+   "v14": 207675,
+   "v14c": 207675
+  },
+  "cost::map32_for_each_range random:built_map32_dist(\"random\")": {
+   "base": 97759,
+   "v12": 97759,
+   "v13": 97759,
+   "v14": 97759,
+   "v14c": 97759
+  },
+  "cost::set32_iterate sequential:built_set32_dist(\"sequential\")": {
+   "base": 133631,
+   "v12": 133631,
+   "v13": 133631,
+   "v14": 133631,
+   "v14c": 133631
+  },
+  "cost::set32_iterate clustered:built_set32_dist(\"clustered\")": {
+   "base": 261256,
+   "v12": 261256,
+   "v13": 261256,
+   "v14": 261256,
+   "v14c": 261256
+  },
+  "cost::set32_iterate random:built_set32_dist(\"random\")": {
+   "base": 294054,
+   "v12": 294054,
+   "v13": 294054,
+   "v14": 294054,
+   "v14c": 294054
+  },
+  "cost::set32_range sequential:built_set32_dist(\"sequential\")": {
+   "base": 133640,
+   "v12": 133640,
+   "v13": 133640,
+   "v14": 133640,
+   "v14c": 133640
+  },
+  "cost::set32_range clustered:built_set32_dist(\"clustered\")": {
+   "base": 261265,
+   "v12": 261265,
+   "v13": 261265,
+   "v14": 261265,
+   "v14c": 261265
+  },
+  "cost::set32_range random:built_set32_dist(\"random\")": {
+   "base": 148195,
+   "v12": 148195,
+   "v13": 148195,
+   "v14": 148195,
+   "v14c": 148195
+  },
+  "cost::map32_remove sequential:built_map32_remove(\"sequential\")": {
+   "base": 1473701,
+   "v12": 1473701,
+   "v13": 1473701,
+   "v14": 1473701,
+   "v14c": 1473701
+  },
+  "cost::map32_remove clustered:built_map32_remove(\"clustered\")": {
+   "base": 1994407,
+   "v12": 1994407,
+   "v13": 1994407,
+   "v14": 1994407,
+   "v14c": 1994407
+  },
+  "cost::map32_remove random:built_map32_remove(\"random\")": {
+   "base": 1402633,
+   "v12": 1402633,
+   "v13": 1402633,
+   "v14": 1402633,
+   "v14c": 1402633
+  },
+  "cost::set32_remove sequential:built_set32_remove(\"sequential\")": {
+   "base": 1092979,
+   "v12": 1092979,
+   "v13": 1092979,
+   "v14": 1092979,
+   "v14c": 1092979
+  },
+  "cost::set32_remove clustered:built_set32_remove(\"clustered\")": {
+   "base": 1840695,
+   "v12": 1840695,
+   "v13": 1840695,
+   "v14": 1840695,
+   "v14c": 1840695
+  },
+  "cost::set32_remove random:built_set32_remove(\"random\")": {
+   "base": 1143525,
+   "v12": 1143525,
+   "v13": 1143525,
+   "v14": 1143525,
+   "v14c": 1143525
+  },
+  "cost::sync32_map_write overwrite:built_sync32_write(\"overwrite\")": {
+   "base": 1472573,
+   "v12": 1472573,
+   "v13": 1472573,
+   "v14": 1472573,
+   "v14c": 1472573
+  },
+  "cost::sync32_map_write overwrite_same:built_sync32_write(\"overwrite_same\")": {
+   "base": 608573,
+   "v12": 608573,
+   "v13": 608573,
+   "v14": 608573,
+   "v14c": 608573
+  },
+  "cost::sync32_map_write churn:built_sync32_write(\"churn\")": {
+   "base": 1127858,
+   "v12": 1127858,
+   "v13": 1127858,
+   "v14": 1127858,
+   "v14c": 1127858
+  },
+  "cost::sync32_map_get bitmap:built_sync32_read(\"bitmap\")": {
+   "base": 1460719,
+   "v12": 1460719,
+   "v13": 1460719,
+   "v14": 1460719,
+   "v14c": 1460719
+  },
+  "cost::sync32_map_get linear:built_sync32_read(\"linear\")": {
+   "base": 1790909,
+   "v12": 1790909,
+   "v13": 1790909,
+   "v14": 1790909,
+   "v14c": 1790909
+  },
+  "cost::sync32_map_get linear_wide:built_sync32_read(\"linear_wide\")": {
+   "base": 1466298,
+   "v12": 1466298,
+   "v13": 1466298,
+   "v14": 1466298,
+   "v14c": 1466298
+  },
+  "cost::blobmap32_scan ipv4_routes:built_blobmap32(\"ipv4_routes\")": {
+   "base": 343888,
+   "v12": 343888,
+   "v13": 343888,
+   "v14": 343888,
+   "v14c": 343888
+  },
+  "cost::strmap_insert routes:str_keys(\"routes\")": {
+   "base": 42499420,
+   "v12": 42089495,
+   "v13": 42089495,
+   "v14": 41922548,
+   "v14c": 42033088
+  },
+  "cost::strmap_insert_plain routes:str_keys(\"routes\")": {
+   "base": 42499420,
+   "v12": 42089495,
+   "v13": 42089495,
+   "v14": 41922548,
+   "v14c": 42033088
+  },
+  "cost::strmap_get routes:built_strmap(\"routes\")": {
+   "base": 35076152,
+   "v12": 35076152,
+   "v13": 35076152,
+   "v14": 35076152,
+   "v14c": 35076152
+  },
+  "cost::strmap_churn routes:built_strmap(\"routes\")": {
+   "base": 117275513,
+   "v12": 118075516,
+   "v13": 118075516,
+   "v14": 117875514,
+   "v14c": 117875514
+  },
+  "cost::strmap_oscillate routes:str_keys(\"routes\")": {
+   "base": 27085169,
+   "v12": 27270844,
+   "v13": 27270844,
+   "v14": 27170951,
+   "v14c": 27186946
+  },
+  "cost::strmap_refill routes:built_strmap(\"routes\")": {
+   "base": 100834566,
+   "v12": 100817714,
+   "v13": 100817714,
+   "v14": 100662338,
+   "v14c": 100642686
+  },
+  "cost::strmap_clear_refill routes:built_strmap(\"routes\")": {
+   "base": 51984377,
+   "v12": 52008772,
+   "v13": 52008772,
+   "v14": 51608787,
+   "v14c": 51703946
+  },
+  "cost::strmap_refill_small routes:small_strmap(\"routes\")": {
+   "base": 85680567,
+   "v12": 86434421,
+   "v13": 86434421,
+   "v14": 86050941,
+   "v14c": 85927878
+  },
+  "cost::strmap_prefix_scan paths:built_path_strmap(\"paths\")": {
+   "base": 2822181,
+   "v12": 2822223,
+   "v13": 2822223,
+   "v14": 2822223,
+   "v14c": 2822181
+  },
+  "cost::strmap_prefix_scan paths_dense:built_path_strmap(\"paths_dense\")": {
+   "base": 3954893,
+   "v12": 3953781,
+   "v13": 3953781,
+   "v14": 3953781,
+   "v14c": 3954893
+  },
+  "cost::strmap_prefix_bounded paths:built_path_strmap(\"paths\")": {
+   "base": 2624787,
+   "v12": 2624829,
+   "v13": 2624829,
+   "v14": 2624829,
+   "v14c": 2624787
+  },
+  "cost::strmap_prefix_bounded paths_dense:built_path_strmap(\"paths_dense\")": {
+   "base": 3752390,
+   "v12": 3751278,
+   "v13": 3751278,
+   "v14": 3751278,
+   "v14c": 3752390
+  },
+  "cost::strmap_prefix_seek paths:built_path_strmap(\"paths\")": {
+   "base": 149315,
+   "v12": 149357,
+   "v13": 149357,
+   "v14": 149357,
+   "v14c": 149315
+  },
+  "cost::strmap_prefix_seek paths_dense:built_path_strmap(\"paths_dense\")": {
+   "base": 151382,
+   "v12": 150270,
+   "v13": 150270,
+   "v14": 150270,
+   "v14c": 151382
+  },
+  "cost::strmap_cursor_scan paths:built_path_strmap(\"paths\")": {
+   "base": 9204982,
+   "v12": 9205071,
+   "v13": 9205071,
+   "v14": 9205071,
+   "v14c": 9204982
+  },
+  "cost::strmap_cursor_scan paths_dense:built_path_strmap(\"paths_dense\")": {
+   "base": 13694378,
+   "v12": 13694333,
+   "v13": 13694333,
+   "v14": 13694333,
+   "v14c": 13694378
+  },
+  "cost::strmap_transcode_insert clean:transcode_keys(\"clean\")": {
+   "base": 44998232,
+   "v12": 44819226,
+   "v13": 44819226,
+   "v14": 44752943,
+   "v14c": 45026641
+  },
+  "cost::strmap_transcode_insert escaped:transcode_keys(\"escaped\")": {
+   "base": 94548367,
+   "v12": 94283917,
+   "v13": 94283917,
+   "v14": 94177358,
+   "v14c": 94615188
+  },
+  "cost::strmap_transcode_get clean:built_transcode_strmap(\"clean\")": {
+   "base": 21608158,
+   "v12": 21608158,
+   "v13": 21608158,
+   "v14": 21608158,
+   "v14c": 21608158
+  },
+  "cost::strmap_transcode_get escaped:built_transcode_strmap(\"escaped\")": {
+   "base": 64569711,
+   "v12": 64594687,
+   "v13": 64594687,
+   "v14": 64594687,
+   "v14c": 64569711
+  },
+  "cost::strmap_transcode_cursor clean:built_transcode_strmap(\"clean\")": {
+   "base": 26834452,
+   "v12": 26834452,
+   "v13": 26834452,
+   "v14": 26834452,
+   "v14c": 26834452
+  },
+  "cost::strmap_transcode_cursor escaped:built_transcode_strmap(\"escaped\")": {
+   "base": 40171686,
+   "v12": 40171590,
+   "v13": 40171590,
+   "v14": 40171590,
+   "v14c": 40171686
+  },
+  "cost::ordered_bytesmap_insert clean:transcode_keys(\"clean\")": {
+   "base": 45690956,
+   "v12": 45423711,
+   "v13": 45423711,
+   "v14": 45309181,
+   "v14c": 45582817
+  },
+  "cost::ordered_bytesmap_insert escaped:transcode_keys(\"escaped\")": {
+   "base": 63466744,
+   "v12": 62939991,
+   "v13": 62939991,
+   "v14": 62883489,
+   "v14c": 63478593
+  },
+  "cost::ordered_bytesmap_get clean:built_ordered_bytesmap(\"clean\")": {
+   "base": 21908156,
+   "v12": 21908156,
+   "v13": 21908156,
+   "v14": 21908156,
+   "v14c": 21908156
+  },
+  "cost::ordered_bytesmap_get escaped:built_ordered_bytesmap(\"escaped\")": {
+   "base": 33353578,
+   "v12": 33353590,
+   "v13": 33353590,
+   "v14": 33353590,
+   "v14c": 33353578
+  },
+  "cost::ordered_bytesmap_cursor clean:built_ordered_bytesmap(\"clean\")": {
+   "base": 27842682,
+   "v12": 27842682,
+   "v13": 27842682,
+   "v14": 27842682,
+   "v14c": 27842682
+  },
+  "cost::ordered_bytesmap_cursor escaped:built_ordered_bytesmap(\"escaped\")": {
+   "base": 41072980,
+   "v12": 41073378,
+   "v13": 41073378,
+   "v14": 41073378,
+   "v14c": 41072980
+  },
+  "cost::ordered_bytesmap_cursor_into clean:built_ordered_bytesmap(\"clean\")": {
+   "base": 18692660,
+   "v12": 18692660,
+   "v13": 18692660,
+   "v14": 18692660,
+   "v14c": 18692660
+  },
+  "cost::ordered_bytesmap_cursor_into escaped:built_ordered_bytesmap(\"escaped\")": {
+   "base": 29669800,
+   "v12": 29670198,
+   "v13": 29670198,
+   "v14": 29670198,
+   "v14c": 29669800
+  },
+  "cost::strmap_raw_insert clean:transcode_keys(\"clean\")": {
+   "base": 40797072,
+   "v12": 40515581,
+   "v13": 40515581,
+   "v14": 40452902,
+   "v14c": 40726652
+  },
+  "cost::strmap_raw_get clean:built_raw_strmap(\"clean\")": {
+   "base": 17358156,
+   "v12": 17358156,
+   "v13": 17358156,
+   "v14": 17358156,
+   "v14c": 17358156
+  },
+  "cost::strmap_raw_cursor clean:built_raw_strmap(\"clean\")": {
+   "base": 14384451,
+   "v12": 14384451,
+   "v13": 14384451,
+   "v14": 14384451,
+   "v14c": 14384451
+  },
+  "cost::domain_dict_insert routes:str_keys(\"routes\")": {
+   "base": 87722542,
+   "v12": 87343671,
+   "v13": 87343671,
+   "v14": 86999372,
+   "v14c": 87172300
+  },
+  "cost::domain_dict_get routes:built_domain_dict(\"routes\")": {
+   "base": 51728958,
+   "v12": 51728958,
+   "v13": 51728958,
+   "v14": 51728958,
+   "v14c": 51728958
+  },
+  "cost::bytesmap_insert routes:str_keys(\"routes\")": {
+   "base": 55254245,
+   "v12": 55166204,
+   "v13": 55166204,
+   "v14": 55331843,
+   "v14c": 55405995
+  },
+  "cost::bytesmap_get routes:built_bytesmap(\"routes\")": {
+   "base": 25314713,
+   "v12": 25314713,
+   "v13": 25314713,
+   "v14": 25314713,
+   "v14c": 25314713
+  },
+  "cost::bytesmap_fixed8_insert zmap:fixed8_keys(\"zmap\")": {
+   "base": 51981623,
+   "v12": 51892728,
+   "v13": 51892728,
+   "v14": 52058041,
+   "v14c": 52133688
+  },
+  "cost::bytesmap_fixed8_get zmap:built_bytesmap_fixed8_mixed(\"zmap\")": {
+   "base": 40971107,
+   "v12": 40971147,
+   "v13": 40971147,
+   "v14": 40971147,
+   "v14c": 40971107
+  },
+  "cost::bytesmap_fixed8_remove zmap:built_bytesmap_fixed8(\"zmap\")": {
+   "base": 59153068,
+   "v12": 58735178,
+   "v13": 58735178,
+   "v14": 58691417,
+   "v14c": 59059475
+  },
+  "cost::short_bytesmap_insert zmap:fixed8_keys(\"zmap\")": {
+   "base": 41622581,
+   "v12": 41645711,
+   "v13": 41645711,
+   "v14": 41692050,
+   "v14c": 41772040
+  },
+  "cost::short_bytesmap_get zmap:built_short_fixed8_mixed(\"zmap\")": {
+   "base": 29274712,
+   "v12": 29274712,
+   "v13": 29274712,
+   "v14": 29274712,
+   "v14c": 29274712
+  },
+  "cost::short_bytesmap_get routes:built_short_routes(\"routes\")": {
+   "base": 25514712,
+   "v12": 25514712,
+   "v13": 25514712,
+   "v14": 25514712,
+   "v14c": 25514712
+  },
+  "cost::short_bytesmap_remove zmap:built_short_fixed8(\"zmap\")": {
+   "base": 36449159,
+   "v12": 36403393,
+   "v13": 36403393,
+   "v14": 36498057,
+   "v14c": 36514842
+  },
+  "cost::bytesmap_churn routes:built_bytesmap(\"routes\")": {
+   "base": 120736181,
+   "v12": 120578444,
+   "v13": 120578444,
+   "v14": 120720537,
+   "v14c": 120721171
+  },
+  "cost::sync_map_insert random:keys(\"random\")": {
+   "base": 49229386,
+   "v12": 49244597,
+   "v13": 49244597,
+   "v14": 49164433,
+   "v14c": 49164433
+  },
+  "cost::sync_set_insert random:keys(\"random\")": {
+   "base": 45347369,
+   "v12": 45385123,
+   "v13": 45385123,
+   "v14": 45494600,
+   "v14c": 45494600
+  },
+  "cost::sync_map_get random:built_sync_map(\"random\")": {
+   "base": 14970295,
+   "v12": 14970295,
+   "v13": 14970295,
+   "v14": 14970295,
+   "v14c": 14970295
+  },
+  "cost::sync_map_get leaf:built_sync_map_leaf(\"leaf\")": {
+   "base": 7554525,
+   "v12": 7554525,
+   "v13": 7554525,
+   "v14": 7554525,
+   "v14c": 7554525
+  },
+  "cost::sync_map_prev_locked random:built_sync_map(\"random\")": {
+   "base": 55067139,
+   "v12": 55067139,
+   "v13": 55067139,
+   "v14": 55067139,
+   "v14c": 55067139
+  },
+  "cost::sync_map_prev random:built_sync_map(\"random\")": {
+   "base": 34088020,
+   "v12": 34088020,
+   "v13": 34088020,
+   "v14": 34088020,
+   "v14c": 34088020
+  },
+  "cost::sync_map_next_after_scan random:built_sync_map(\"random\")": {
+   "base": 33051471,
+   "v12": 33051471,
+   "v13": 33051471,
+   "v14": 33051471,
+   "v14c": 33051471
+  },
+  "cost::sync_map_next_after_scan sequential:built_sync_map(\"sequential\")": {
+   "base": 35301486,
+   "v12": 35301486,
+   "v13": 35301486,
+   "v14": 35301486,
+   "v14c": 35301486
+  },
+  "cost::sync_map_next_after_scan clustered:built_sync_map(\"clustered\")": {
+   "base": 26299706,
+   "v12": 26299706,
+   "v13": 26299706,
+   "v14": 26299706,
+   "v14c": 26299706
+  },
+  "cost::sync_map_scan random:built_sync_map(\"random\")": {
+   "base": 10225628,
+   "v12": 10225628,
+   "v13": 10225628,
+   "v14": 10225628,
+   "v14c": 10225628
+  },
+  "cost::sync_map_scan sequential:built_sync_map(\"sequential\")": {
+   "base": 4541471,
+   "v12": 4541471,
+   "v13": 4541471,
+   "v14": 4541471,
+   "v14c": 4541471
+  },
+  "cost::sync_map_scan clustered:built_sync_map(\"clustered\")": {
+   "base": 4544417,
+   "v12": 4544417,
+   "v13": 4544417,
+   "v14": 4544417,
+   "v14c": 4544417
+  },
+  "cost::sync_set_prev_locked random:built_sync_set(\"random\")": {
+   "base": 51038540,
+   "v12": 51038540,
+   "v13": 51038540,
+   "v14": 51038540,
+   "v14c": 51038540
+  },
+  "cost::sync_set_prev_locked leaf:built_sync_set_leaf_prev(\"leaf\")": {
+   "base": 37185590,
+   "v12": 37185590,
+   "v13": 37185590,
+   "v14": 37185590,
+   "v14c": 37185590
+  },
+  "cost::sync_set_prev_locked immed:built_sync_set_immed(\"immed\")": {
+   "base": 55190239,
+   "v12": 55190239,
+   "v13": 55190239,
+   "v14": 55190239,
+   "v14c": 55190239
+  },
+  "cost::sync_set_next_after_scan_locked random:built_sync_set(\"random\")": {
+   "base": 49086677,
+   "v12": 49086677,
+   "v13": 49086677,
+   "v14": 49086677,
+   "v14c": 49086677
+  },
+  "cost::sync_set_next_after_scan_locked sequential:built_sync_set(\"sequential\")": {
+   "base": 41516955,
+   "v12": 41516955,
+   "v13": 41516955,
+   "v14": 41516955,
+   "v14c": 41516955
+  },
+  "cost::sync_set_next_after_scan_locked clustered:built_sync_set(\"clustered\")": {
+   "base": 40562031,
+   "v12": 40562031,
+   "v13": 40562031,
+   "v14": 40562031,
+   "v14c": 40562031
+  },
+  "cost::sync_set_prev random:built_sync_set(\"random\")": {
+   "base": 33201520,
+   "v12": 33201520,
+   "v13": 33201520,
+   "v14": 33201520,
+   "v14c": 33201520
+  },
+  "cost::sync_set_prev leaf:built_sync_set_leaf_prev(\"leaf\")": {
+   "base": 7002514,
+   "v12": 7002514,
+   "v13": 7002514,
+   "v14": 7002514,
+   "v14c": 7002514
+  },
+  "cost::sync_set_prev immed:built_sync_set_immed(\"immed\")": {
+   "base": 57713911,
+   "v12": 57713911,
+   "v13": 57713911,
+   "v14": 57713911,
+   "v14c": 57713911
+  },
+  "cost::sync_set_next_after_scan random:built_sync_set(\"random\")": {
+   "base": 33692403,
+   "v12": 33692403,
+   "v13": 33692403,
+   "v14": 33692403,
+   "v14c": 33692403
+  },
+  "cost::sync_set_next_after_scan sequential:built_sync_set(\"sequential\")": {
+   "base": 32955025,
+   "v12": 32955025,
+   "v13": 32955025,
+   "v14": 32955025,
+   "v14c": 32955025
+  },
+  "cost::sync_set_next_after_scan clustered:built_sync_set(\"clustered\")": {
+   "base": 25022334,
+   "v12": 25022334,
+   "v13": 25022334,
+   "v14": 25022334,
+   "v14c": 25022334
+  },
+  "cost::sync_map_count_locked random:built_sync_map_count(\"random\")": {
+   "base": 3492834,
+   "v12": 3492834,
+   "v13": 3492834,
+   "v14": 3492834,
+   "v14c": 3492834
+  },
+  "cost::sync_map_count_locked sequential:built_sync_map_count(\"sequential\")": {
+   "base": 2249847,
+   "v12": 2249847,
+   "v13": 2249847,
+   "v14": 2249847,
+   "v14c": 2249847
+  },
+  "cost::sync_map_count_locked one_top_byte:built_sync_map_count(\"one_top_byte\")": {
+   "base": 3634382,
+   "v12": 3634382,
+   "v13": 3634382,
+   "v14": 3634382,
+   "v14c": 3634382
+  },
+  "cost::sync_map_write_twin random:built_sync_map_count(\"random\")": {
+   "base": 1675808,
+   "v12": 1668131,
+   "v13": 1668131,
+   "v14": 1667572,
+   "v14c": 1667572
+  },
+  "cost::sync_map_write_twin sequential:built_sync_map_count(\"sequential\")": {
+   "base": 2138117,
+   "v12": 2119680,
+   "v13": 2119680,
+   "v14": 2124868,
+   "v14c": 2124868
+  },
+  "cost::sync_map_write_twin one_top_byte:built_sync_map_count(\"one_top_byte\")": {
+   "base": 1846261,
+   "v12": 1832604,
+   "v13": 1832604,
+   "v14": 1834664,
+   "v14c": 1834664
+  },
+  "cost::sync_map_count_after_write random:built_sync_map_count(\"random\")": {
+   "base": 27401764,
+   "v12": 27394087,
+   "v13": 27394087,
+   "v14": 27393528,
+   "v14c": 27393528
+  },
+  "cost::sync_map_count_after_write sequential:built_sync_map_count(\"sequential\")": {
+   "base": 12288977,
+   "v12": 12270492,
+   "v13": 12270492,
+   "v14": 12275680,
+   "v14c": 12275680
+  },
+  "cost::sync_map_count_after_write one_top_byte:built_sync_map_count(\"one_top_byte\")": {
+   "base": 1702181734,
+   "v12": 1702168077,
+   "v13": 1702168077,
+   "v14": 1702170137,
+   "v14c": 1702170137
+  },
+  "cost::sync_set_contains random:built_sync_set(\"random\")": {
+   "base": 14804794,
+   "v12": 14804794,
+   "v13": 14804794,
+   "v14": 14804794,
+   "v14c": 14804794
+  },
+  "cost::sync_set_contains leaf:built_sync_set_leaf(\"leaf\")": {
+   "base": 7104530,
+   "v12": 7104530,
+   "v13": 7104530,
+   "v14": 7104530,
+   "v14c": 7104530
+  },
+  "cost::sync_map_churn random:built_sync_map(\"random\")": {
+   "base": 119315237,
+   "v12": 118958145,
+   "v13": 118958145,
+   "v14": 118682293,
+   "v14c": 118682293
+  },
+  "cost::sync_map_churn leaf:built_sync_map_leaf(\"leaf\")": {
+   "base": 125016601,
+   "v12": 125016601,
+   "v13": 125016601,
+   "v14": 125012433,
+   "v14c": 125012433
+  },
+  "cost::sync_map_remove random:built_sync_map(\"random\")": {
+   "base": 48861176,
+   "v12": 48790424,
+   "v13": 48790424,
+   "v14": 48862766,
+   "v14c": 48862766
+  },
+  "cost::sync_map_compare_exchange random:built_sync_map(\"random\")": {
+   "base": 40822617,
+   "v12": 40899320,
+   "v13": 40899320,
+   "v14": 40972493,
+   "v14c": 40972493
+  },
+  "cost::sync_map_update random:built_sync_map(\"random\")": {
+   "base": 40822617,
+   "v12": 40899320,
+   "v13": 40899320,
+   "v14": 40972493,
+   "v14c": 40972493
+  },
+  "cost::sync_set_churn random:built_sync_set(\"random\")": {
+   "base": 92659048,
+   "v12": 93007507,
+   "v13": 93007507,
+   "v14": 92953534,
+   "v14c": 92953534
+  },
+  "cost::sync_set_churn leaf:built_sync_set_leaf(\"leaf\")": {
+   "base": 96356696,
+   "v12": 96156717,
+   "v13": 96156717,
+   "v14": 96606570,
+   "v14c": 96606570
+  },
+  "cost::sync_set_remove random:built_sync_set(\"random\")": {
+   "base": 38645098,
+   "v12": 38658727,
+   "v13": 38658727,
+   "v14": 39076277,
+   "v14c": 39076277
+  },
+  "cost::sync_map_drain_floor top:built_sync_map_floor(\"top\")": {
+   "base": 199845,
+   "v12": 199446,
+   "v13": 199446,
+   "v14": 199820,
+   "v14c": 199820
+  },
+  "cost::sync_set_drain_floor top:built_sync_set_floor(\"top\")": {
+   "base": 196433,
+   "v12": 196423,
+   "v13": 196423,
+   "v14": 197628,
+   "v14c": 197628
+  },
+  "cost::sync_map_branchu_band top:built_sync_map_band(\"top\")": {
+   "base": 8879950,
+   "v12": 8851950,
+   "v13": 8851950,
+   "v14": 8857950,
+   "v14c": 8857950
+  },
+  "cost::strmap_get_short short:built_strmap_short(\"short\")": {
+   "base": 20782775,
+   "v12": 20782297,
+   "v13": 20782297,
+   "v14": 20782297,
+   "v14c": 20782775
+  },
+  "cost::sync_strmap_get_short short:built_sync_strmap_short(\"short\")": {
+   "base": 29833040,
+   "v12": 29833040,
+   "v13": 29833040,
+   "v14": 29833040,
+   "v14c": 29833040
+  },
+  "cost::dnsmap_get names:built_dnsmap(true)": {
+   "base": 29720251,
+   "v12": 29720104,
+   "v13": 29720137,
+   "v14": 29720137,
+   "v14c": 29720087
+  },
+  "cost::dnsmap_closest_encloser names:built_dnsmap(false)": {
+   "base": 45054833,
+   "v12": 45055603,
+   "v13": 45058524,
+   "v14": 45058524,
+   "v14c": 45057240
+  },
+  "cost::dnsmap_predecessor names:built_dnsmap(false)": {
+   "base": 46112229,
+   "v12": 46114084,
+   "v13": 46116289,
+   "v14": 46116289,
+   "v14c": 46114028
+  },
+  "cost::dnsmap_predecessor_name names:built_dnsmap(false)": {
+   "base": 63476079,
+   "v12": 63477069,
+   "v13": 63480110,
+   "v14": 63480110,
+   "v14c": 63478579
+  },
+  "cost::sync_strmap_insert_short short:short_keys(\"short\")": {
+   "base": 101159756,
+   "v12": 101540192,
+   "v13": 101540192,
+   "v14": 101617907,
+   "v14c": 101617907
+  },
+  "cost::sync_strmap_churn_short short:built_sync_strmap_short(\"short\")": {
+   "base": 232222766,
+   "v12": 232897526,
+   "v13": 232897526,
+   "v14": 233581864,
+   "v14c": 233581864
+  },
+  "cost::sync_strmap_insert routes:str_keys(\"routes\")": {
+   "base": 77915767,
+   "v12": 78743207,
+   "v13": 78743207,
+   "v14": 78656474,
+   "v14c": 78656474
+  },
+  "cost::sync_strmap_remove routes:built_sync_strmap(\"routes\")": {
+   "base": 86014777,
+   "v12": 86358267,
+   "v13": 86358267,
+   "v14": 86232480,
+   "v14c": 86232480
+  },
+  "cost::sync_strmap_churn routes:built_sync_strmap(\"routes\")": {
+   "base": 189693291,
+   "v12": 192063558,
+   "v13": 192063558,
+   "v14": 191298923,
+   "v14c": 191298923
+  },
+  "cost::sync_strmap_update routes:built_sync_strmap(\"routes\")": {
+   "base": 73744094,
+   "v12": 73837844,
+   "v13": 73837844,
+   "v14": 73840969,
+   "v14c": 73840969
+  },
+  "cost::sync_strmap_compare_exchange routes:built_sync_strmap(\"routes\")": {
+   "base": 123176804,
+   "v12": 123270554,
+   "v13": 123270554,
+   "v14": 123273679,
+   "v14c": 123273679
+  },
+  "cost::sync_strmap_insert_sorted uuid:uuid_keys_sorted(\"uuid\")": {
+   "base": 47427378,
+   "v12": 47664671,
+   "v13": 47664671,
+   "v14": 47696139,
+   "v14c": 47696139
+  },
+  "cost::sync_strmap_scan_locked paths:built_sync_path_strmap(\"paths\")": {
+   "base": 9155780,
+   "v12": 9155780,
+   "v13": 9155780,
+   "v14": 9155780,
+   "v14c": 9155780
+  },
+  "cost::sync_strmap_scan_locked paths_dense:built_sync_path_strmap(\"paths_dense\")": {
+   "base": 13644669,
+   "v12": 13644669,
+   "v13": 13644669,
+   "v14": 13644669,
+   "v14c": 13644669
+  },
+  "cost::sync_strmap_next_after_scan_locked paths:built_sync_path_strmap(\"paths\")": {
+   "base": 68191036,
+   "v12": 68191036,
+   "v13": 68191036,
+   "v14": 68191036,
+   "v14c": 68191036
+  },
+  "cost::sync_strmap_next_after_scan_locked paths_dense:built_sync_path_strmap(\"paths_dense\")": {
+   "base": 101148684,
+   "v12": 101148684,
+   "v13": 101148684,
+   "v14": 101148684,
+   "v14c": 101148684
+  },
+  "cost::sync_strmap_scan_pointops paths:built_sync_path_strmap(\"paths\")": {
+   "base": 186735192,
+   "v12": 186735192,
+   "v13": 186735192,
+   "v14": 186735192,
+   "v14c": 186735192
+  },
+  "cost::sync_strmap_scan_pointops paths_dense:built_sync_path_strmap(\"paths_dense\")": {
+   "base": 175906169,
+   "v12": 175906169,
+   "v13": 175906169,
+   "v14": 175906169,
+   "v14c": 175906169
+  },
+  "cost::sync_strmap_scan paths:built_sync_path_strmap(\"paths\")": {
+   "base": 19479022,
+   "v12": 19479022,
+   "v13": 19479022,
+   "v14": 19479022,
+   "v14c": 19479022
+  },
+  "cost::sync_strmap_scan paths_dense:built_sync_path_strmap(\"paths_dense\")": {
+   "base": 34875627,
+   "v12": 34875627,
+   "v13": 34875627,
+   "v14": 34875627,
+   "v14c": 34875627
+  },
+  "cost::sync_strmap_short_scan user22:built_sync_strmap_short_scan(\"user22\")": {
+   "base": 93762928,
+   "v12": 93762928,
+   "v13": 93762928,
+   "v14": 93762928,
+   "v14c": 93762928
+  },
+  "cost::sync_strmap_short_scan_capped user22:built_sync_strmap_short_scan(\"user22\")": {
+   "base": 64635206,
+   "v12": 64635206,
+   "v13": 64635206,
+   "v14": 64635206,
+   "v14c": 64635206
+  },
+  "cost::sync_strmap_mem_used routes:built_sync_strmap(\"routes\")": {
+   "base": 5701925,
+   "v12": 5701925,
+   "v13": 5701925,
+   "v14": 5701925,
+   "v14c": 5701925
+  },
+  "cost::sync_strmap_mem_used short:built_sync_strmap_short(\"short\")": {
+   "base": 5702023,
+   "v12": 5702023,
+   "v13": 5702023,
+   "v14": 5702023,
+   "v14c": 5702023
+  },
+  "cost::sync_bytesmap_insert routes:str_keys(\"routes\")": {
+   "base": 89203604,
+   "v12": 89478877,
+   "v13": 89478877,
+   "v14": 89315345,
+   "v14c": 89315345
+  },
+  "cost::sync_bytesmap_remove routes:built_sync_bytesmap(\"routes\")": {
+   "base": 101997014,
+   "v12": 101830971,
+   "v13": 101830971,
+   "v14": 102010132,
+   "v14c": 102010132
+  },
+  "cost::sync_bytesmap_churn routes:built_sync_bytesmap(\"routes\")": {
+   "base": 209766547,
+   "v12": 209561983,
+   "v13": 209561983,
+   "v14": 210088740,
+   "v14c": 210088740
+  },
+  "cost::sync_blobmap_insert random:keys(\"random\")": {
+   "base": 56342535,
+   "v12": 56133936,
+   "v13": 56133936,
+   "v14": 56263447,
+   "v14c": 56263447
+  },
+  "cost::sync_blobmap_remove random:built_sync_blobmap(\"random\")": {
+   "base": 50493486,
+   "v12": 50475229,
+   "v13": 50475229,
+   "v14": 50506197,
+   "v14c": 50506197
+  },
+  "cost::sync_blobmap_remove_miss random:built_sync_blobmap_misses(\"random\")": {
+   "base": 17847116,
+   "v12": 17878867,
+   "v13": 17878867,
+   "v14": 17896601,
+   "v14c": 17896601
+  },
+  "cost::sync_blobmap_churn random:built_sync_blobmap(\"random\")": {
+   "base": 124102917,
+   "v12": 124281873,
+   "v13": 124281873,
+   "v14": 124275736,
+   "v14c": 124275736
+  },
+  "cost::bytesmap_remove routes:built_bytesmap(\"routes\")": {
+   "base": 62199521,
+   "v12": 61944986,
+   "v13": 61944986,
+   "v14": 61901195,
+   "v14c": 62105895
+  },
+  "cost::bytesmap_overwrite routes:built_bytesmap(\"routes\")": {
+   "base": 31485010,
+   "v12": 31535010,
+   "v13": 31535010,
+   "v14": 31565040,
+   "v14c": 31565040
+  },
+  "cost::blobmap_insert random:keys(\"random\")": {
+   "base": 31482593,
+   "v12": 31444032,
+   "v13": 31444032,
+   "v14": 31435669,
+   "v14c": 31496549
+  },
+  "cost::blobmap_insert_inline random:keys(\"random\")": {
+   "base": 29081942,
+   "v12": 29043425,
+   "v13": 29043425,
+   "v14": 29035062,
+   "v14c": 29095898
+  },
+  "cost::blobmap_get random:built_blobmap(\"random\")": {
+   "base": 10245234,
+   "v12": 10245234,
+   "v13": 10245234,
+   "v14": 10245234,
+   "v14c": 10245234
+  },
+  "cost::blobmap_remove random:built_blobmap(\"random\")": {
+   "base": 25902540,
+   "v12": 25877595,
+   "v13": 25877595,
+   "v14": 25883368,
+   "v14c": 25908808
+  },
+  "cost::blobmap_overwrite random:built_blobmap(\"random\")": {
+   "base": 19587351,
+   "v12": 19637351,
+   "v13": 19637351,
+   "v14": 19617413,
+   "v14c": 19617413
+  },
+  "cost::blobmap_churn random:built_blobmap(\"random\")": {
+   "base": 74701067,
+   "v12": 74689670,
+   "v13": 74689670,
+   "v14": 74682645,
+   "v14c": 74679357
+  },
+  "cost::blobmap_compact random:built_blobmap_garbage(\"random\")": {
+   "base": 19439100,
+   "v12": 19439100,
+   "v13": 19439100,
+   "v14": 19439100,
+   "v14c": 19439100
+  },
+  "cost::blobmap_insert_reclaiming random:built_blobmap_reclaiming(\"random\")": {
+   "base": 507505,
+   "v12": 507505,
+   "v13": 507505,
+   "v14": 507567,
+   "v14c": 507567
+  },
+  "cost::sync_bytesmap_get routes:built_sync_bytesmap(\"routes\")": {
+   "base": 31317458,
+   "v12": 31317458,
+   "v13": 31317458,
+   "v14": 31317458,
+   "v14c": 31317458
+  },
+  "cost::sync_bytesmap_overwrite routes:built_sync_bytesmap(\"routes\")": {
+   "base": 53605958,
+   "v12": 53605958,
+   "v13": 53605958,
+   "v14": 53605958,
+   "v14c": 53605958
+  },
+  "cost::sync_bytesmap_update routes:built_sync_bytesmap_rmw(\"routes\")": {
+   "base": 94729619,
+   "v12": 94686291,
+   "v13": 94686291,
+   "v14": 94479723,
+   "v14c": 94479723
+  },
+  "cost::sync_bytesmap_compare_exchange routes:built_sync_bytesmap_rmw(\"routes\")": {
+   "base": 120290916,
+   "v12": 121099153,
+   "v13": 121099153,
+   "v14": 120082055,
+   "v14c": 120082055
+  },
+  "cost::sync_blobmap_get random:built_sync_blobmap(\"random\")": {
+   "base": 19682875,
+   "v12": 19682875,
+   "v13": 19682875,
+   "v14": 19682875,
+   "v14c": 19682875
+  },
+  "cost::sync_blobmap_get_into random:built_sync_blobmap(\"random\")": {
+   "base": 20065073,
+   "v12": 20065073,
+   "v13": 20065073,
+   "v14": 20065073,
+   "v14c": 20065073
+  },
+  "cost::sync_blobmap_overwrite random:built_sync_blobmap(\"random\")": {
+   "base": 32569726,
+   "v12": 32584960,
+   "v13": 32584960,
+   "v14": 32706123,
+   "v14c": 32706123
+  },
+  "cost::sync_blobmap_compare_exchange random:built_sync_blobmap(\"random\")": {
+   "base": 50819218,
+   "v12": 50834452,
+   "v13": 50834452,
+   "v14": 50955615,
+   "v14c": 50955615
+  },
+  "cost::sync_blobmap_compact random:built_sync_blobmap_garbage(\"random\")": {
+   "base": 19439880,
+   "v12": 19439880,
+   "v13": 19439880,
+   "v14": 19439880,
+   "v14c": 19439880
+  },
+  "cost::sync_blobmap_insert_reclaiming random:built_sync_blobmap_reclaiming(\"random\")": {
+   "base": 703994,
+   "v12": 700056,
+   "v13": 700056,
+   "v14": 699056,
+   "v14c": 699056
+  },
+  "cost::sync_blobmap_reclaim_free random:built_sync_blobmap_reclaim_free(\"random\")": {
+   "base": 272064,
+   "v12": 271103,
+   "v13": 271103,
+   "v14": 271417,
+   "v14c": 271417
+  },
+  "range_cost::map_range random:built_map(\"random\")": {
+   "base": 68892,
+   "v12": 68892,
+   "v13": 68892,
+   "v14": 68892,
+   "v14c": 68892
+  },
+  "range_cost::map_range sequential:built_map(\"sequential\")": {
+   "base": 408960,
+   "v12": 408960,
+   "v13": 408960,
+   "v14": 408960,
+   "v14c": 408960
+  },
+  "range_cost::map_range clustered:built_map(\"clustered\")": {
+   "base": 350953,
+   "v12": 350953,
+   "v13": 350953,
+   "v14": 350953,
+   "v14c": 350953
+  },
+  "range_cost::set_range random:built_set(\"random\")": {
+   "base": 73082,
+   "v12": 73082,
+   "v13": 73082,
+   "v14": 73082,
+   "v14c": 73082
+  },
+  "range_cost::set_range sequential:built_set(\"sequential\")": {
+   "base": 204096,
+   "v12": 204096,
+   "v13": 204096,
+   "v14": 204096,
+   "v14c": 204096
+  },
+  "range_cost::set_range clustered:built_set(\"clustered\")": {
+   "base": 267056,
+   "v12": 267056,
+   "v13": 267056,
+   "v14": 267056,
+   "v14c": 267056
+  }
+ }
+}
