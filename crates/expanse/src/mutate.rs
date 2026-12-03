@@ -451,6 +451,33 @@ pub(crate) const fn sub_vals_size(n: usize) -> usize {
     leaf::cap_class(n) * 8
 }
 
+/// Child count of the bitmap branch at `b`, summed from `pop_counts` rather
+/// than counted from `bitmap`: the two agree on every well-formed branch
+/// (`validate.rs` checks each subexpanse), and the sum is two loads, an add
+/// and a multiply where the bitmap needs four 64-bit bit counts, which a
+/// build without `popcnt` expands in software (#1686).
+///
+/// Each lane holds at most 32, so a pair of lanes cannot carry into the next,
+/// and the total, at most 256, fits the top lane the multiply gathers it in,
+/// whatever the byte order.
+///
+/// # Safety
+///
+/// `b` points to a live `BranchB` that no other thread writes.
+#[inline(always)]
+pub(crate) unsafe fn branch_b_child_count(b: *const BranchB) -> usize {
+    // SAFETY: `pop_counts` is 16 bytes inside the live node; the reads are
+    // unaligned-tolerant, and the caller excludes concurrent writes.
+    let (lo, hi) = unsafe {
+        let p = (&raw const (*b).pop_counts).cast::<u64>();
+        (p.read_unaligned(), p.add(1).read_unaligned())
+    };
+    let n = ((lo + hi).wrapping_mul(0x0001_0001_0001_0001) >> 48) as usize;
+    // SAFETY: as above; the bitmap is in the same live node.
+    debug_assert_eq!(n, unsafe { (*b).bitmap.count() } as usize);
+    n
+}
+
 /// Highest level (1-based) at which two `level`-byte suffixes differ —
 /// the level where a key set diverges (its natural branch point).
 pub(crate) fn divergence_level(a: u64, b: u64, level: u8) -> u8 {
@@ -997,7 +1024,8 @@ unsafe fn insert_with_path_flat(
                     level = bl - 1;
                     continue;
                 }
-                if b.bitmap.count() as usize + 1 > BRANCHB_UP {
+                // SAFETY: `b` is a live BranchB this single-threaded walk owns.
+                if unsafe { branch_b_child_count(b) } + 1 > BRANCHB_UP {
                     if bl < slot_level {
                         // SAFETY: edge is a live BranchB node.
                         let pop = unsafe { (*edge).pop0(bl) + 1 };
@@ -2195,12 +2223,10 @@ unsafe fn insert_with_path_occ<const OCC: bool, const NESTED: bool>(
                     }
                     return inserted;
                 }
-                // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
-                if unsafe { crate::bits::shared_bitmap::count::<OCC>(&raw const (*b).bitmap) }
-                    as usize
-                    + 1
-                    > BRANCHB_UP
-                {
+                // SAFETY: live BranchB; readers only read it and writers are
+                // serialised, so this writer's read of `pop_counts` races no
+                // store (#1086).
+                if unsafe { branch_b_child_count(b) } + 1 > BRANCHB_UP {
                     if bl < slot_level {
                         // BranchU has no header level, so it cannot skip:
                         // materialize the level just above the form and retry.
