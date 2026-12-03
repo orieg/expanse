@@ -16,6 +16,18 @@
 //! and allocated on the first short-key insert, so a map that never sees a
 //! short key carries one null pointer beside the hashed map.
 //!
+//! **Hashing and adversarial keys.** A key of at most 8 bytes is never
+//! hashed: it becomes one `u64` trie key, and an [`ExpanseMap`] decodes a
+//! `u64` one byte per level, so a descent visits at most
+//! [`MAX_LEVEL`](crate::types::MAX_LEVEL) (8) levels whatever the keys. No
+//! collision bucket exists on this path for chosen keys to lengthen, so the
+//! hash-flooding concern of a hashed map does not arise here. A key longer
+//! than 8 bytes takes [`ExpanseBytesMap`]'s path and keeps its hasher and its
+//! threat model: the map's `S` ([`DefaultBuildHasher`] is process-randomized
+//! `RandomState` under `std` and deterministic FNV-1a without it), so a
+//! caller holding untrusted long keys in a `no_std` build supplies a seeded
+//! hasher through [`ExpanseShortBytesMap::with_hasher`].
+//!
 //! This is the engine behind the legacy `JudyHS*` C entry points, whose
 //! callers (zmap's 8-byte response-dedup keys) are dominated by short keys.
 //! [`ExpanseBytesMap`] itself, the `expanse_bytesmap_*` C API and every
