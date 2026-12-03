@@ -1,0 +1,13 @@
+{
+  "replaced_commit": "dcab72fc",
+  "replaced_runs": [
+    "https://github.com/orieg/expanse/actions/runs/46950430719",
+    "https://github.com/orieg/expanse/actions/runs/46954484151"
+  ],
+  "changes_since": [
+    "the engine's slot predecessor walk reads a leaf's largest remainder correctly (#1854)",
+    "the closest-encloser walk no longer clears its table of levels (481f6ef1)",
+    "`DnsTrie::insert` checks the key length in every build"
+  ],
+  "replaced_verdicts": {"L2": "PASS", "L3": "PASS", "L4": "PASS"}
+}

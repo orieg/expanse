@@ -660,6 +660,23 @@ def decode_line(results: Path) -> str:
             "`results/callgrind_a10_decode.json`; no other arm differs between the steps.")
 
 
+def remeasured_line(results: Path, V: dict) -> str:
+    """The correction beside A10's figures: which pair of runs they replace, and why."""
+    path = results / "a10_remeasured.json"
+    if not path.is_file():
+        return ""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    moved = [f"{k} was {v} and is {V.get(k)}" for k, v in d["replaced_verdicts"].items()
+             if V.get(k) != v]
+    verdicts = ("The verdicts read on the earlier pair are the same on this one."
+                if not moved else "Verdicts that differ from the earlier pair: "
+                + "; ".join(moved) + ".")
+    return ("Correction: the figures of this section replace a pair of runs at "
+            f"`{d['replaced_commit']}` ({', '.join(d['replaced_runs'])}), whose artifacts are "
+            "in the repository's history at that commit. Lookups on the measured paths "
+            "changed after it: " + "; ".join(d["changes_since"]) + ". " + verdicts)
+
+
 def l1_line(results: Path) -> tuple[str, str]:
     """A10's L1 verdict and its sentence, from the committed Callgrind replica."""
     path = results / L1_FILE
@@ -1411,7 +1428,8 @@ def render(results: Path = RESULTS) -> str:
         out += d_section(G, V, "A9", g_mem=g_mem, later=h_any)
     if h_any:
         out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text, walk=walk_line(results),
-                         decode=decode_line(results))
+                         decode=" ".join(x for x in (decode_line(results),
+                                                     remeasured_line(results, V)) if x))
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
