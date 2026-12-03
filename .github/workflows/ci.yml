@@ -2594,9 +2594,16 @@ jobs:
       # error made explicit whatever the compiler's default (COMPAT.md D11).
       - name: Value pointer smoke (COMPAT.md D11)
         run: |
-          cc -std=c11 -Werror=incompatible-pointer-types -c crates/expanse-capi/smoke/value_pointer_smoke.c -o value_stock.o
-          cc -std=c11 -Werror=incompatible-pointer-types -Iinclude -c crates/expanse-capi/smoke/value_pointer_smoke.c -o value_own.o
-          cc -std=c11 -Werror=incompatible-pointer-types -DJUDY_STRICT_MACROS -Iinclude -c crates/expanse-capi/smoke/value_pointer_smoke.c -o value_own_strict.o
+          cargo build --release -p expanse-capi
+          cc -std=c11 -Werror=incompatible-pointer-types crates/expanse-capi/smoke/value_pointer_smoke.c -lJudy -o value_stock
+          cc -std=c11 -Werror=incompatible-pointer-types -Iinclude crates/expanse-capi/smoke/value_pointer_smoke.c -Ltarget/release -lexpanse -o value_own
+          cc -std=c11 -Werror=incompatible-pointer-types -DJUDY_STRICT_MACROS -Iinclude crates/expanse-capi/smoke/value_pointer_smoke.c -Ltarget/release -lexpanse -o value_own_strict
+          ./value_stock | tee value_stock.out
+          grep -qx ok value_stock.out
+          LD_LIBRARY_PATH=target/release ./value_own | tee value_own.out
+          grep -qx ok value_own.out
+          LD_LIBRARY_PATH=target/release ./value_own_strict | tee value_own_strict.out
+          grep -qx ok value_own_strict.out
 
       - name: Count errno smoke (COMPAT.md D7)
         run: |
