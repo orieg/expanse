@@ -11,7 +11,7 @@
 
 ## Pre-registered verdicts
 
-Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md §4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, registered after the others were judged and read on their own artifacts; the A3 rows are amendment A3's, against Knot DNS's qp-trie, on theirs. K1, K4, K5 and KM1 predict that Expanse loses, so a PASS on them is a loss; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 predict that Expanse loses; the A5 rows are amendment A5's, for the DNS name map, and all predict that Expanse wins; the A6 rows are amendment A6's, the same arms with every probe set read from one buffer; the A7 rows are amendment A7's, the same harness with the map's key assembled in whole words; the A9 rows are amendment A9's, for the map on a trie of its own, with its census; the A10 rows are amendment A10's, for the predecessor lookup that returns the name. A timing cell is PASS only when its interval lies on the predicted side of the threshold in both dispatches. No result here has had independent review.
+Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.md §4 and §5 as amended by A1; the two A2 rows are the predictions of amendment A2, registered after the others were judged and read on their own artifacts; the A3 rows are amendment A3's, against Knot DNS's qp-trie, on theirs. K1, K4, K5 and KM1 predict that Expanse loses, so a PASS on them is a loss; the A4 rows are amendment A4's, against BIND 9's qp-trie, where B3 and BM1 predict that Expanse loses; the A5 rows are amendment A5's, for the DNS name map, and all predict that Expanse wins; the A6 rows are amendment A6's, the same arms with every probe set read from one buffer; the A7 rows are amendment A7's, the same harness with the map's key assembled in whole words; the A9 rows are amendment A9's, for the map on a trie of its own, with its census; the A10 rows are amendment A10's, for the predecessor lookup that returns the name; the A11 rows are amendment A11's, for the map's idle pages given back, where S4 predicts that Expanse loses. A timing cell is PASS only when its interval lies on the predicted side of the threshold in both dispatches. No result here has had independent review.
 
 | Prediction | Cells | Verdict | Breakdown |
 |---|---|---|---|
@@ -68,6 +68,10 @@ Evaluated at n ∈ {100,000, 1,000,000} in both build orders, under METHODOLOGY.
 | A10 L2 `dns_c_predecessor`: `expanse_dns_name` faster than `expanse_dns` at n = 1,000,000 | 4 | PASS | PASS 4 |
 | A10 L3 `dns_c_predecessor`: `expanse_dns_name` faster than `knot_qp` and than `bind_qp` at n = 1,000,000 | 8 | PASS | PASS 8 |
 | A10 L4: A9's J4 again for `expanse_dns` | 24 | PASS | PASS 24 |
+| A11 S1 `dns_c_memory`: `mem_used()` of `expanse_dns_shrunk` equals `expanse_dns`'s (exact) | 8 | PASS | PASS 8 |
+| A11 S2 `dns_c_memory`: `expanse_dns_shrunk` fewer requested bytes than `expanse_dns` | 8 | PASS | PASS 8 |
+| A11 S3 `dns_c_memory`: `expanse_dns_shrunk` fewer requested bytes than `bind_qp` at n = 1,000 | 2 | PASS | PASS 2 |
+| A11 S4 `dns_c_memory`: `knot_qp` fewer requested bytes than `expanse_dns_shrunk` at n = 1,000 (a predicted loss) | 2 | PASS | PASS 2 |
 
 ## Decision (METHODOLOGY.md §6)
 
@@ -1479,6 +1483,38 @@ Workload `dns_c_closest_encloser` (measured: 12th Gen Intel(R) Core(TM) i9-12900
 - `dns_c_closest_encloser` `expanse_dns_over_bind_qp` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.407 [0.403, 0.411]; 0.405 [0.402, 0.410])
 - `dns_c_closest_encloser` `expanse_dns_over_qp_trie` n = 1,000,000, shuffled, `encloser` (no prediction): below 1.0 (0.488 [0.482, 0.495]; 0.487 [0.483, 0.492])
 
+## The DNS name map's idle pages given back (A11)
+
+`expanse_dns_shrunk` is the build of `expanse_dns` followed by `ExpanseDnsMap::shrink_to_fit()`, which returns to the system every page of the map's allocator that holds nothing live and moves nothing (METHODOLOGY.md A11.1). The allocator takes a 4 KiB page per block size, so a small zone holds pages its blocks do not fill, and some its growth only passed through. `bind_qp`'s row is likewise counted after BIND's compaction; `knot_qp` has no such call.
+
+S1 (`mem_used()` unchanged by the call, exact): PASS. S2 (fewer requested bytes than `expanse_dns` in every cell): PASS. S3 (fewer than `bind_qp` at n = 1,000): PASS. S4, a predicted loss (`knot_qp` fewer than `expanse_dns_shrunk` at n = 1,000): PASS; a PASS there is a loss, and closing it is a change to the engine's allocator that this amendment does not make.
+
+Workload `dns_c_memory` (measured: 12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic), a5adc4a2). Requested bytes per name, exact counts with no interval. The two dispatches' counts are identical.
+
+| n | order | `expanse_dns_shrunk` | `expanse_dns` | `knot_qp` | `bind_qp` | bytes given back |
+|---|---|---|---|---|---|---|
+| 1,000 | sorted | 71.94 | 92.42 | 46.47 | 76.64 | 20,480 |
+| 1,000 | shuffled | 76.03 | 96.51 | 46.47 | 76.64 | 20,480 |
+| 10,000 | sorted | 33.12 | 35.57 | 45.85 | 47.02 | 24,576 |
+| 10,000 | shuffled | 36.39 | 38.44 | 45.85 | 47.00 | 20,480 |
+| 100,000 | sorted | 30.68 | 30.80 | 46.51 | 44.41 | 12,288 |
+| 100,000 | shuffled | 33.51 | 33.75 | 46.51 | 44.42 | 24,576 |
+| 1,000,000 | sorted | 31.16 | 31.18 | 46.07 | 44.45 | 20,480 |
+| 1,000,000 | shuffled | 33.50 | 34.35 | 46.07 | 44.45 | 847,872 |
+
+- `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 10,000, sorted (no prediction): fewer requested bytes, 33.12 against 45.85 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 10,000, sorted (no prediction): fewer requested bytes, 33.12 against 47.02 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 10,000, shuffled (no prediction): fewer requested bytes, 36.39 against 45.85 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 10,000, shuffled (no prediction): fewer requested bytes, 36.39 against 47.00 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 100,000, sorted (no prediction): fewer requested bytes, 30.68 against 46.51 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 100,000, sorted (no prediction): fewer requested bytes, 30.68 against 44.41 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 100,000, shuffled (no prediction): fewer requested bytes, 33.51 against 46.51 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 100,000, shuffled (no prediction): fewer requested bytes, 33.51 against 44.42 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 1,000,000, sorted (no prediction): fewer requested bytes, 31.16 against 46.07 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 1,000,000, sorted (no prediction): fewer requested bytes, 31.16 against 44.45 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `knot_qp`, n = 1,000,000, shuffled (no prediction): fewer requested bytes, 33.50 against 46.07 B/name
+- `dns_c_memory` `expanse_dns_shrunk` against `bind_qp`, n = 1,000,000, shuffled (no prediction): fewer requested bytes, 33.50 against 44.45 B/name
+
 ## Reproduce
 
 ```bash
@@ -1487,7 +1523,7 @@ docs/benchmarks/dns_names/run.sh --quick  # smoke run into results/quick/ (gitig
 git submodule update --init --depth 1 third_party/knot
 docs/benchmarks/dns_names/run.sh --c-arms # the C qp-trie arm (A3), same host
 docs/benchmarks/dns_names/run.sh --c-arms --bind  # with BIND 9's (A4); downloads and builds BIND
-docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A10; A5 to A9 before it)
+docs/benchmarks/dns_names/run.sh --c-arms --dns   # the DNS name map against both (A11; A5 to A10 before it)
 python3 docs/benchmarks/dns_names/scripts/generate_readme.py
 ```
 

@@ -634,6 +634,7 @@ pub fn expanse_trie::dns::ExpanseDnsMap::new() -> Self
 pub fn expanse_trie::dns::ExpanseDnsMap::predecessor(&self, &[u8]) -> core::option::Option<u64>
 pub fn expanse_trie::dns::ExpanseDnsMap::predecessor_name(&self, &[u8], &mut [u8; 255]) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::dns::ExpanseDnsMap::remove(&mut self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::shrink_to_fit(&mut self) -> usize
 impl core::default::Default for expanse_trie::dns::ExpanseDnsMap
 pub fn expanse_trie::dns::ExpanseDnsMap::default() -> expanse_trie::dns::ExpanseDnsMap
 impl !core::marker::Freeze for expanse_trie::dns::ExpanseDnsMap
@@ -4034,6 +4035,7 @@ pub fn expanse_trie::dns::ExpanseDnsMap::new() -> Self
 pub fn expanse_trie::dns::ExpanseDnsMap::predecessor(&self, &[u8]) -> core::option::Option<u64>
 pub fn expanse_trie::dns::ExpanseDnsMap::predecessor_name(&self, &[u8], &mut [u8; 255]) -> core::option::Option<(usize, u64)>
 pub fn expanse_trie::dns::ExpanseDnsMap::remove(&mut self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::dns::ExpanseDnsMap::shrink_to_fit(&mut self) -> usize
 impl core::default::Default for expanse_trie::dns::ExpanseDnsMap
 pub fn expanse_trie::dns::ExpanseDnsMap::default() -> expanse_trie::dns::ExpanseDnsMap
 impl !core::marker::Freeze for expanse_trie::dns::ExpanseDnsMap

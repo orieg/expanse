@@ -982,7 +982,7 @@
       "available": true,
       "kind": "wallclock",
       "runner": "builtin",
-      "summary": "The DNS-shaped key suite's `expanse_dns` arm (METHODOLOGY amendment A5) through `docs/benchmarks/dns_names/scripts/run_all.py --c-arms --dns`: `ExpanseDnsMap` on wire-form names (exact lookup, one-call closest encloser, predecessor), timed in the `dns_names_c_bind` build beside Knot DNS's and BIND 9's qp-tries and paired over each, with `expanse_dns_name` (`predecessor_name`, amendment A10) beside it on the predecessor lookup, then that build's live-heap census with the map's row; writes `results/baseline_c_dns_a10_*.json`.",
+      "summary": "The DNS-shaped key suite's `expanse_dns` arm (METHODOLOGY amendment A5) through `docs/benchmarks/dns_names/scripts/run_all.py --c-arms --dns`: `ExpanseDnsMap` on wire-form names (exact lookup, one-call closest encloser, predecessor), timed in the `dns_names_c_bind` build beside Knot DNS's and BIND 9's qp-tries and paired over each, with `expanse_dns_name` (`predecessor_name`, amendment A10) beside it on the predecessor lookup, then that build's live-heap census with the map's row and its row after `shrink_to_fit` (amendment A11); writes `results/baseline_c_dns_a11_*.json`.",
       "suite": "dns_names"
     },
     {
