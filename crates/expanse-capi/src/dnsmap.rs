@@ -123,9 +123,16 @@ pub unsafe extern "C" fn expanse_dnsmap_insert(
     value: u64,
     old_out: *mut u64,
 ) -> ExpanseDnsInsertStatus {
-    // SAFETY: forwarded C contract.
+    // An explicit null test, not `as_mut`: it is the form static analysis
+    // recognises as a guard on the handle the engine then writes through.
+    if map.is_null() {
+        return ExpanseDnsInsertStatus::Invalid;
+    }
+    // SAFETY: `map` is non-null, so live per the C contract; the rest of the
+    // contract is forwarded.
     unsafe {
-        let (Some(m), Some(n)) = (map.as_mut(), self::name(name, len)) else {
+        let m = &mut *map;
+        let Some(n) = self::name(name, len) else {
             return ExpanseDnsInsertStatus::Invalid;
         };
         match m.insert(n, value) {
@@ -184,9 +191,15 @@ pub unsafe extern "C" fn expanse_dnsmap_remove(
     len: usize,
     old_out: *mut u64,
 ) -> bool {
-    // SAFETY: forwarded C contract.
+    // An explicit null test, as in `expanse_dnsmap_insert`.
+    if map.is_null() {
+        return false;
+    }
+    // SAFETY: `map` is non-null, so live per the C contract; the rest of the
+    // contract is forwarded.
     unsafe {
-        let (Some(m), Some(n)) = (map.as_mut(), self::name(name, len)) else {
+        let m = &mut *map;
+        let Some(n) = self::name(name, len) else {
             return false;
         };
         let Some(v) = m.remove(n) else {
