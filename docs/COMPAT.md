@@ -10,7 +10,7 @@
 |---|---|
 | Rust crate (core) | `expanse-trie` |
 | C library | `libexpanse.so` / `expanse.dll` / `libexpanse.a` |
-| Modern header | `expanse.h` — **shipped**: `expanse_set_t`, `expanse_map_t`, `expanse_bytesmap_t`, `expanse_strmap_t` (ordered NUL-terminated string keys, with truncation-aware `_ex` navigation), `expanse_ordered_bytesmap_t` (ordered arbitrary byte keys with caller-allocated buffer navigation returning required length), `ExpanseBlobMap` (`expanse_blob_map_*`), plus the concurrent `expanse_sync_set_t`/`expanse_sync_map_t` and their per-thread reader handles. Adds what classic Judy lacks: rank/select on ordered types (`count_below`/`count_range`/`by_count`), byte-exact `mem_used`, plain value returns instead of `JError_t` out-params, and optimistic concurrent readers. |
+| Modern header | `expanse.h` — **shipped**: `expanse_set_t`, `expanse_map_t`, `expanse_bytesmap_t`, `expanse_strmap_t` (ordered NUL-terminated string keys, with truncation-aware `_ex` navigation), `expanse_ordered_bytesmap_t` (ordered arbitrary byte keys with caller-allocated buffer navigation returning required length), `expanse_dnsmap_t` (DNS wire names, with closest-encloser and predecessor lookups), `ExpanseBlobMap` (`expanse_blob_map_*`), plus the concurrent `expanse_sync_set_t`/`expanse_sync_map_t` and their per-thread reader handles. Adds what classic Judy lacks: rank/select on ordered types (`count_below`/`count_range`/`by_count`), byte-exact `mem_used`, plain value returns instead of `JError_t` out-params, and optimistic concurrent readers. |
 | Compat header | `Judy.h` (source-compatible with classic libjudy) |
 | Distro packages  | `libexpanse1` (`libexpanse.so.1.0.0`, `DT_SONAME libexpanse.so.1`), `libexpanse-dev` (headers including `Judy.h`, `libexpanse.a`, and the dev links `libexpanse.so`, `libJudy.so`, `libJudy.a`), and `libjudy-compat` (the runtime link `libJudy.so.1` → `libexpanse.so.1`). RPM: `libexpanse`, `libexpanse-devel`, `libjudy-compat`, same split |
 
@@ -154,8 +154,8 @@ one that does not link, and a link error names the gap at build time.
 
 | Configuration | Cargo invocation | Exported C symbols |
 |---|---|---|
-| 64-bit, `std` (default) | `cargo build -p expanse-capi` | 278 |
-| 64-bit, `no_std` | `--no-default-features` | 164 |
+| 64-bit, `std` (default) | `cargo build -p expanse-capi` | 290 |
+| 64-bit, `no_std` | `--no-default-features` | 175 |
 | 32-bit (any) | `--no-default-features --target riscv32imc-unknown-none-elf` | 70 |
 
 (Counts measured from `llvm-nm --defined-only` on the built artifacts — the
@@ -198,7 +198,14 @@ took it from 249 to 269 (`nm -gU` on an arm64 macOS release dylib; 249 on
 their parent, `589356af`, by the same method). The nine read-modify-write
 entry points of those four maps (#1538) took it from 269 to 278 (`nm -gU` on
 an arm64 macOS release dylib; 269 on their parent, `41f1dcfc`, by the same
-method).
+method). `expanse_sync_blob_map_mem_held_estimate` (#1634) took it to 279, a
+step this paragraph did not record when it landed. The eleven
+`expanse_dnsmap_*` entry points took the 64-bit `std` row from 279 to 290
+(`nm -gU` on an arm64 macOS release dylib; 279 is that build's count less the
+eleven, the parent was not built) and the 64-bit `no_std` row from 164 to 175
+(`llvm-nm --defined-only --extern-only` on the `x86_64-unknown-none` staticlib
+built with `--features embedded-panic-handler`); the 32-bit row is unchanged
+by construction, because the DNS map compiles only on 64-bit targets.
 Reproduce with the invocations above; the 32-bit row needs
 `--features embedded-panic-handler`, as the CI job does.)
 
@@ -352,6 +359,38 @@ stay `uint64_t` at both widths — they are populations, not keys.
 ## New capabilities
 
 Modern features (optimistic concurrent reads, iterators, arena controls) are exposed through the native Rust API and through the `expanse_*` C API in `expanse.h`. Existing `Judy*` symbols never change semantics. Swapping in libexpanse must be a pure substitution.
+
+### DNS name map C handle (`expanse_dnsmap_*`)
+
+`expanse_dnsmap_t` is the C handle of `ExpanseDnsMap`
+(`crates/expanse-capi/src/dnsmap.rs`, `expanse_dnsmap(3)`): eleven entry
+points, 64-bit builds only, with and without `std`. It is single-threaded
+and has no shared form.
+
+- **Names** are `(const void *name, size_t len)`: an absolute, uncompressed
+  wire name, its root label included, at most `EXPANSE_DNS_WIRE_NAME_MAX`
+  (255) octets with labels of at most `EXPANSE_DNS_LABEL_MAX` (63). ASCII
+  case is folded and order is canonical (RFC 4034 §6.1).
+- **`expanse_dnsmap_insert` returns a status, not a bool.** A byte string
+  can fail to be a name, which the other maps' keys cannot, so the call
+  reports `EXPANSE_DNS_INSERT_INSERTED`, `_REPLACED` (old value through
+  `old_out`), or why nothing was stored: `_TRUNCATED`, `_BAD_LABEL`,
+  `_TOO_LONG`, or `_INVALID` for a null handle or unreadable argument.
+  `_get`, `_remove`, `_closest_encloser`, `_predecessor` and
+  `_predecessor_name` treat such a byte string as an absent name and return
+  false, as the Rust methods return `None`.
+- **No `_contains`, `_clear`, `_mem_held`, `_slot` or `_ins_slot`.** The Rust
+  type has none of them. `expanse_dnsmap_get` with a null `value_out` is the
+  membership test.
+- **`expanse_dnsmap_predecessor_name` writes into a caller buffer of fixed
+  size** (`AGENTS.md` §2.4: no library-owned buffer). `name_out` must
+  be writable for `EXPANSE_DNS_WIRE_NAME_MAX` bytes whatever the length of
+  the name found, because the engine rebuilds the name in place there; the
+  length comes back through `name_len_out`. A null `name_out` returns false.
+- **Bindings.** Python wraps it as `ExpanseDnsMap`
+  (`crates/expanse-py/src/dnsmap.rs`, `docs/bindings/python.md` §3.7). Java,
+  .NET, Node.js and Go do not yet: the eleven symbols are stated deferrals
+  in `scripts/check_abi_parity.py` citing #1800.
 
 ### `expanse_blob_map_get_into` refuses a short buffer (`expanse.h` behaviour change)
 
@@ -769,7 +808,7 @@ Status: **all four families exported** — Judy1, JudyL, JudySL, JudyHS — with
 
 ## Cross-Language Feature & Container Parity
 
-`scripts/check_abi_parity.py` checks C ABI symbol coverage in CI for the Java, .NET, Python, Node.js and Go bindings (the 64-bit surface; the `!EXPANSE_WIDE_SURFACE` block is excluded). Java, .NET and Go are checked by symbol name; Python and Node, which bind the Rust API, by a per-symbol `// abi-parity:` marker at the implementing site. For the five hand-written FFI SDKs (Go purego, Java Panama, .NET P/Invoke, Ruby Fiddle and the PHP FFI cdef) it also compares every declaration's signature with the header: the parameter count, and for the return and each parameter the category (void, bool, integer, pointer), integer width and signedness, plus the width of a scalar pointee, under the per-language type-equivalence tables in the script (64-bit host model; Java has no unsigned types, so only width is compared there). The per-family function counts below are the declarations in `include/expanse.h`, and the parity row is `check_abi_parity.py --check` output: 234 symbols on the 64-bit surface, 234/234 for Go, Java, .NET, Python and Node.js (no stated deferrals remain; the `expanse_sync_strmap_*`, `expanse_sync_bytesmap_*`, `expanse_sync_ordered_bytesmap_*` and `expanse_sync_blob_map_*` ones, #1538, were the last); the 35 declarations of the `!EXPANSE_WIDE_SURFACE` block are listed separately. The PHP and Ruby bindings bind a subset of the surface, so their symbol coverage is not checked (their signatures are), and the Rust column is the implementation, not a binding:
+`scripts/check_abi_parity.py` checks C ABI symbol coverage in CI for the Java, .NET, Python, Node.js and Go bindings (the 64-bit surface; the `!EXPANSE_WIDE_SURFACE` block is excluded). Java, .NET and Go are checked by symbol name; Python and Node, which bind the Rust API, by a per-symbol `// abi-parity:` marker at the implementing site. For the five hand-written FFI SDKs (Go purego, Java Panama, .NET P/Invoke, Ruby Fiddle and the PHP FFI cdef) it also compares every declaration's signature with the header: the parameter count, and for the return and each parameter the category (void, bool, integer, pointer), integer width and signedness, plus the width of a scalar pointee, under the per-language type-equivalence tables in the script (64-bit host model; Java has no unsigned types, so only width is compared there). The per-family function counts below are the declarations in `include/expanse.h`, and the parity row is `check_abi_parity.py --check` output: 246 symbols on the 64-bit surface, 246/246 for Python and 235/246 for Go, Java, .NET and Node.js, whose eleven missing symbols are the `expanse_dnsmap_*` family, stated deferrals citing #1800 (the `expanse_sync_strmap_*`, `expanse_sync_bytesmap_*`, `expanse_sync_ordered_bytesmap_*` and `expanse_sync_blob_map_*` deferrals, #1538, are all resolved); the 35 declarations of the `!EXPANSE_WIDE_SURFACE` block are listed separately. The PHP and Ruby bindings bind a subset of the surface, so their symbol coverage is not checked (their signatures are), and the Rust column is the implementation, not a binding:
 
 | Container / Feature | C ABI (`expanse.h`) | Rust (`expanse-trie`) | Java 22+ (`expanse-java`) | .NET 9 (`Orieg.Expanse`) | Python (`expanse-trie`) | Node.js (`@orieg/expanse`) | PHP (`orieg/expanse`) | Ruby (`expanse`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -778,6 +817,7 @@ Status: **all four families exported** — Judy1, JudyL, JudySL, JudyHS — with
 | **`ExpanseBytesMap` (JudyHS)** | `expanse_bytesmap_*` (12 fns) | `ExpanseBytesMap` | `ExpanseBytesMap` | `ExpanseBytesMap` | `ExpanseBytesMap` | `ExpanseBytesMap` | `BytesMap` / `ExpanseBytesMap` | `Expanse::BytesMap` |
 | **`ExpanseStrMap` (JudySL)** | `expanse_strmap_*` (19 fns) | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `StrMap` / `ExpanseStrMap` | `Expanse::StrMap` |
 | **`ExpanseOrderedBytesMap` (#808)** | `expanse_ordered_bytesmap_*` (19 fns) | `ExpanseOrderedBytesMap` | Deferred (Stage 5(c) / #808) | Deferred (Stage 5(c) / #808) | Deferred (Stage 5(c) / #808) | Deferred (Stage 5(c) / #808) | Follow-up | Follow-up |
+| **`ExpanseDnsMap` (DNS names)** | `expanse_dnsmap_*` (11 fns) | `ExpanseDnsMap` | Deferred (#1800) | Deferred (#1800) | `ExpanseDnsMap` | Deferred (#1800) | Follow-up | Follow-up |
 | **StrMap truncation-aware nav** | `expanse_strmap_*_ex` (6 fns) | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `StrMap` | `Expanse::StrMap` |
 | **`SyncExpanseSet` (OCC Set)**| `expanse_sync_set_*` (11 fns; none is an ordered read: the Rust reader-handle ordered reads of #1194 have no C entry point, and the bindings none) | `SyncExpanseSet` | `SyncExpanseSet` | `SyncExpanseSet` | `SyncExpanseSet` | `SyncExpanseSet` | `SyncSet` | Via C ABI |
 | **`SyncExpanseMap` (OCC Map)**| `expanse_sync_map_*` (20 fns, 6 of them reader-handle ordered reads) | `SyncExpanseMap` | `SyncExpanseMap` | `SyncExpanseMap` | `SyncExpanseMap` | `SyncExpanseMap` | `SyncMap` | Via C ABI |
@@ -792,7 +832,7 @@ Status: **all four families exported** — Judy1, JudyL, JudySL, JudyHS — with
 | **Rank/Select (`by_count`)** | ✅ All ordered types | ✅ `count_below`/`by_count` | ✅ `rank`/`select` | ✅ `Rank`/`ByCount` | ✅ `count_below`/`by_count` | ✅ `countRange`/`byCount` | ✅ `rank`/`select` | ✅ `rank`/`select` |
 | **Metadata Filtering** | ✅ Predicate callbacks | ✅ Scalar per-entry predicate closure (`scan_filtered`) | ✅ Functional predicates | ✅ Delegated predicates | ✅ Predicate callbacks | ✅ Predicate callbacks | ✅ Callback predicates | ✅ Hot metadata |
 | **Optimistic Concurrency** | ✅ Epoch-based OCC | ✅ `SeqVersion` atomics | ✅ Read-coupling handles | ✅ Reader handles | ✅ GIL-free thread queries | ✅ Event-loop safe | ✅ Optimistic OCC | ✅ GVL-safe FFI |
-| **C ABI Symbol Parity** | **234 declared** | implementation (not checked) | **234 / 234** | **234 / 234** | **234 / 234** | **234 / 234** | not checked by `check_abi_parity.py` | not checked by `check_abi_parity.py` |
+| **C ABI Symbol Parity** | **246 declared** | implementation (not checked) | **235 / 246** (11 deferred) | **235 / 246** (11 deferred) | **246 / 246** | **235 / 246** (11 deferred) | not checked by `check_abi_parity.py` | not checked by `check_abi_parity.py` |
 
 **Atomic read-modify-write across the C boundary (#1194).** The C ABI exports `compare_exchange` and `get_or_insert`; it does not export `update`. A callback form would cost an upcall per retry, and an exception or `longjmp` thrown inside the callback cannot unwind through C (D6). Each language binding instead implements `update` as a native retry loop over `compare_exchange`, as `SyncExpanseMap::update` does in Rust: read the key, compute the new word, `compare_exchange` against the word read, and on a mismatch retry with the observed word. The computation may therefore run several times and must be free of side effects. Absence is a flag on both sides (`expected_present`, `new_present`, `observed_present_out`), so every `u64` stays a legal value. `expanse_sync_map_compare_exchange` returns true when the store happened and reports the word the compare saw on both outcomes; `expanse_sync_map_get_or_insert` follows the `expanse_sync_map_insert` convention (true when stored, otherwise false with the existing value written through the out-pointer). The loop is written out in the `include/expanse.h` comment and in `expanse_sync(3)`. The string, bytes and ordered-bytes shared maps take the same C forms, and the blob map its status-returning forms ([shared-map read-modify-write](#shared-map-read-modify-write-_compare_exchange-_get_or_insert)); Go, Java, .NET, Node.js and Python also wrap those four maps' forms; the 32-bit `expanse_sync32_map_writer_*` block is a separate surface with its own forms. Python and Node.js wrap the two symbols through the Rust methods and write the loop as `update_with(key, fn)` and `update(key, fn)` (Python's `update(other)` is the bulk merge; Python's four shared maps carry `compare_exchange`, `get_or_insert` and `update_with` as well, and the blob map's forms return a status string and the observed value, with `compare_exchange_meta` beside them); Go wraps them as `CompareExchange` and `GetOrInsert` with an absent-capable `Word` and writes the loop as `Update`; Java wraps them as `compareExchange` (an `Exchange` record) and `getOrInsert` over `OptionalLong` and writes the loop as `update`; .NET wraps them as `CompareExchange` and `GetOrInsert` over `ulong?` and writes the loop as `Update`. The eighty-three `expanse_sync_strmap_*`, `expanse_sync_bytesmap_*`, `expanse_sync_ordered_bytesmap_*` and `expanse_sync_blob_map_*` symbols were stated deferrals in `scripts/check_abi_parity.py` citing #1538 and none remains; Python wraps them (the four `SyncExpanse*` classes, with `compare_exchange`, `get_or_insert` and `update_with`, and on the blob map status-string forms and `compare_exchange_meta`); Node.js wraps them (`SyncExpanseStrMap`, `SyncExpanseBytesMap`, `SyncExpanseOrderedBytesMap`, `SyncExpanseBlobMap`, with `compareExchange` and `getOrInsert` over a `bigint | null`, and `update` as the retry loop, on the word-valued maps, and on the blob map `compareExchange` and `getOrInsert` over a `{ payload, hotMeta }` value and `compareExchangeMeta`, an exchange or insert the map refuses throwing); .NET wraps them (`ExpanseSyncStrMap`, `ExpanseSyncBytesMap`, `ExpanseSyncOrderedBytesMap`, `ExpanseSyncBlobMap`, with `CompareExchange` and `GetOrInsert` over `ulong?` and `Update` as the C# loop on the word-valued maps, and on the blob map `CompareExchange`, `CompareExchangeMeta` and `GetOrInsert` over an `ExpanseBlobValue` and a status); Java wraps them (`SyncExpanseStrMap`, `SyncExpanseBytesMap`, `SyncExpanseOrderedBytesMap`, `SyncExpanseBlobMap`, with `compareExchange` and `getOrInsert` over `OptionalLong`, and on the blob map `Optional<Blob>` and a status-carrying `Exchange`); Go wraps them (`SyncStrMap`, `SyncBytesMap`, `SyncOrderedBytesMap`, `SyncBlobMap`), with `CompareExchange`, `GetOrInsert` and, on the word-valued maps, `Update` over an absent-capable `Word`, and on the blob map a `BlobValue` / `BlobMeta` that carries payload and metadata.
 

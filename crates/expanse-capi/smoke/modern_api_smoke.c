@@ -802,6 +802,41 @@ int main(void) {
     assert(memcmp(buf, "gamma", 5) == 0);
 
     expanse_ordered_bytesmap_free(ob);
-    printf("ordered_bytesmap: caller-buffer navigation & escape integrity ok\nok\n");
+    printf("ordered_bytesmap: caller-buffer navigation & escape integrity ok\n");
+
+    /* DNS name map. sizeof counts the terminating NUL, the root label. */
+    static const char apex[] = "\7example\3com";
+    static const char www[] = "\3www\7example\3com";
+    static const char www_upper[] = "\3WWW\7Example\3COM";
+    static const char deep[] = "\1a\1b\7example\3com";
+    static const char mail[] = "\4mail\7example\3com";
+    expanse_dnsmap_t *zone = expanse_dnsmap_new();
+    assert(expanse_dnsmap_len(zone) == 0);
+    assert(expanse_dnsmap_insert(zone, apex, sizeof apex, 1, NULL) == EXPANSE_DNS_INSERT_INSERTED);
+    assert(expanse_dnsmap_insert(zone, www, sizeof www, 2, NULL) == EXPANSE_DNS_INSERT_INSERTED);
+    v = 0;
+    assert(expanse_dnsmap_insert(zone, www_upper, sizeof www_upper, 3, &v) ==
+           EXPANSE_DNS_INSERT_REPLACED && v == 2);
+    /* Without its root label the byte string is not a name. */
+    assert(expanse_dnsmap_insert(zone, apex, sizeof apex - 1, 9, NULL) ==
+           EXPANSE_DNS_INSERT_TRUNCATED);
+    assert(expanse_dnsmap_len(zone) == 2);
+    assert(expanse_dnsmap_get(zone, www, sizeof www, &v) && v == 3);
+    assert(expanse_dnsmap_get(zone, apex, sizeof apex, NULL));
+    assert(!expanse_dnsmap_get(zone, mail, sizeof mail, &v));
+    size_t off = 99;
+    assert(expanse_dnsmap_closest_encloser(zone, deep, sizeof deep, &off, &v) && off == 4 && v == 1);
+    assert(expanse_dnsmap_predecessor(zone, mail, sizeof mail, &v) && v == 1);
+    uint8_t owner[EXPANSE_DNS_WIRE_NAME_MAX];
+    size_t owner_len = 0;
+    assert(expanse_dnsmap_predecessor_name(zone, www_upper, sizeof www_upper, owner, &owner_len, &v));
+    assert(owner_len == sizeof www && memcmp(owner, www, sizeof www) == 0 && v == 3);
+    assert(expanse_dnsmap_mem_used(zone) > 0);
+    (void) expanse_dnsmap_shrink_to_fit(zone);
+    assert(expanse_dnsmap_remove(zone, www, sizeof www, &v) && v == 3);
+    assert(!expanse_dnsmap_remove(zone, www, sizeof www, &v));
+    assert(expanse_dnsmap_len(zone) == 1);
+    expanse_dnsmap_free(zone);
+    printf("dnsmap: insert status, case folding, closest encloser, predecessor ok\nok\n");
     return 0;
 }

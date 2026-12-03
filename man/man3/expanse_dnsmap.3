@@ -1,0 +1,171 @@
+.TH EXPANSE_DNSMAP 3 "2026-12-03" "libexpanse" "Expanse Manual"
+.SH NAME
+expanse_dnsmap_new, \
+expanse_dnsmap_free, \
+expanse_dnsmap_insert, \
+expanse_dnsmap_get, \
+expanse_dnsmap_remove, \
+expanse_dnsmap_len, \
+expanse_dnsmap_mem_used, \
+expanse_dnsmap_shrink_to_fit, \
+expanse_dnsmap_closest_encloser, \
+expanse_dnsmap_predecessor, \
+expanse_dnsmap_predecessor_name \
+\- map from DNS wire names to uint64 values
+.SH SYNOPSIS
+.B #include <expanse.h>
+.PP
+.BI "expanse_dnsmap_t *expanse_dnsmap_new(void);"
+.br
+.BI "void expanse_dnsmap_free(expanse_dnsmap_t *" map ");"
+.PP
+.BI "expanse_dns_insert_status expanse_dnsmap_insert("
+.BI "    expanse_dnsmap_t *" map ", const void *" name ", size_t " len ","
+.BI "    uint64_t " value ", uint64_t *" old_out ");"
+.br
+.BI "bool expanse_dnsmap_get("
+.BI "    const expanse_dnsmap_t *" map ", const void *" name ","
+.BI "    size_t " len ", uint64_t *" value_out ");"
+.br
+.BI "bool expanse_dnsmap_remove("
+.BI "    expanse_dnsmap_t *" map ", const void *" name ","
+.BI "    size_t " len ", uint64_t *" old_out ");"
+.br
+.BI "uint64_t expanse_dnsmap_len(const expanse_dnsmap_t *" map ");"
+.br
+.BI "size_t expanse_dnsmap_mem_used(const expanse_dnsmap_t *" map ");"
+.br
+.BI "size_t expanse_dnsmap_shrink_to_fit(expanse_dnsmap_t *" map ");"
+.PP
+.BI "bool expanse_dnsmap_closest_encloser("
+.BI "    const expanse_dnsmap_t *" map ", const void *" name ","
+.BI "    size_t " len ", size_t *" offset_out ", uint64_t *" value_out ");"
+.br
+.BI "bool expanse_dnsmap_predecessor("
+.BI "    const expanse_dnsmap_t *" map ", const void *" name ","
+.BI "    size_t " len ", uint64_t *" value_out ");"
+.br
+.BI "bool expanse_dnsmap_predecessor_name("
+.BI "    const expanse_dnsmap_t *" map ", const void *" name ","
+.BI "    size_t " len ", uint8_t *" name_out ", size_t *" name_len_out ","
+.BI "    uint64_t *" value_out ");"
+.PP
+Link with \fI-lexpanse\fR. 64-bit builds only.
+.SH DESCRIPTION
+\fBexpanse_dnsmap_t\fR maps domain names to 64-bit values
+(\fBuint64_t\fR). A name is given in wire form (RFC 1035 section 3.1) as a
+pointer and a length: each label as a length octet followed by its octets,
+ending at the zero-length root label. It must be absolute and uncompressed,
+at most \fBEXPANSE_DNS_WIRE_NAME_MAX\fR (255) octets, with labels of at most
+\fBEXPANSE_DNS_LABEL_MAX\fR (63) octets.
+.PP
+ASCII letters are folded to lower case, so every call ignores case, and the
+names are ordered canonically (RFC 4034 section 6.1): labels compare from
+the rightmost, and a name sorts before the names below it.
+.PP
+\fBexpanse_dnsmap_insert\fR returns an \fBexpanse_dns_insert_status\fR:
+.TP
+.B EXPANSE_DNS_INSERT_INSERTED (0)
+The name was absent and is now stored.
+.TP
+.B EXPANSE_DNS_INSERT_REPLACED (1)
+The name was present. Its value is replaced and the old one written through
+\fBold_out\fR if that is non-null.
+.TP
+.B EXPANSE_DNS_INSERT_TRUNCATED (2)
+Not a wire name: empty, or it does not end at its root label.
+.TP
+.B EXPANSE_DNS_INSERT_BAD_LABEL (3)
+Not a wire name: a length octet above 63, which is a compression pointer or
+a reserved label type.
+.TP
+.B EXPANSE_DNS_INSERT_TOO_LONG (4)
+Not a wire name: longer than 255 octets.
+.TP
+.B EXPANSE_DNS_INSERT_INVALID (5)
+A null handle or an unreadable name argument.
+.PP
+Only the first two store the value. Every other call treats a byte string
+that is not a wire name as a name the map does not hold and returns false.
+.PP
+\fBexpanse_dnsmap_get\fR reads the value of an exact name; a null
+\fBvalue_out\fR makes it a membership test. \fBexpanse_dnsmap_remove\fR
+removes a name and reports its value.
+.SS Closest Encloser
+\fBexpanse_dnsmap_closest_encloser\fR finds the closest stored ancestor of
+\fBname\fR, the name itself included, in one descent of the map. On true,
+\fB*offset_out\fR is where the ancestor's wire name starts inside
+\fBname\fR, so an offset of 0 is an exact match, and \fB*value_out\fR is
+its value.
+.SS Predecessor
+\fBexpanse_dnsmap_predecessor\fR reports the value of the greatest stored
+name at or before \fBname\fR in canonical order, the name itself included.
+\fBexpanse_dnsmap_predecessor_name\fR also writes that name's wire form to
+\fBname_out\fR and its length to \fB*name_len_out\fR. The name is written
+in lower case whatever case it was inserted in.
+.PP
+\fBname_out\fR must be writable for \fBEXPANSE_DNS_WIRE_NAME_MAX\fR bytes
+whatever the length of the name found, and may not overlap \fBname\fR. Only
+the first \fB*name_len_out\fR bytes are meaningful afterwards.
+.SS Memory
+\fBexpanse_dnsmap_mem_used\fR returns the heap bytes the map's nodes and
+blocks hold. \fBexpanse_dnsmap_shrink_to_fit\fR returns to the system
+allocator every page that holds nothing live and reports the bytes given
+back; \fBexpanse_dnsmap_mem_used\fR is unchanged and nothing moves. Call it
+after a load or a burst of removals, not per update.
+.SS Threads
+A map is used by one thread at a time. There is no shared form.
+.SH EXAMPLES
+.nf
+#include <stdio.h>
+#include <inttypes.h>
+#include <expanse.h>
+
+int main(void) {
+    expanse_dnsmap_t *zone = expanse_dnsmap_new();
+
+    /* sizeof counts the terminating NUL, which is the root label. */
+    static const char apex[] = "\\7example\\3com";
+    static const char www[] = "\\3www\\7example\\3com";
+    expanse_dnsmap_insert(zone, apex, sizeof apex, 1, NULL);
+    expanse_dnsmap_insert(zone, www, sizeof www, 2, NULL);
+
+    /* Exact lookup folds case. */
+    static const char upper[] = "\\3WWW\\7Example\\3COM";
+    uint64_t val;
+    if (expanse_dnsmap_get(zone, upper, sizeof upper, &val)) {
+        printf("www: %" PRIu64 "\\n", val);
+    }
+
+    /* The closest stored ancestor of a.b.example.com. */
+    static const char deep[] = "\\1a\\1b\\7example\\3com";
+    size_t offset;
+    if (expanse_dnsmap_closest_encloser(zone, deep, sizeof deep,
+                                        &offset, &val)) {
+        printf("encloser at offset %zu: %" PRIu64 "\\n", offset, val);
+    }
+
+    /* The stored name at or before mail.example.com. */
+    static const char mail[] = "\\4mail\\7example\\3com";
+    uint8_t owner[EXPANSE_DNS_WIRE_NAME_MAX];
+    size_t owner_len;
+    if (expanse_dnsmap_predecessor_name(zone, mail, sizeof mail,
+                                        owner, &owner_len, &val)) {
+        printf("predecessor: %zu octets, value %" PRIu64 "\\n",
+               owner_len, val);
+    }
+
+    expanse_dnsmap_free(zone);
+    return 0;
+}
+.fi
+.SS Example Output
+.nf
+www: 2
+encloser at offset 4: 1
+predecessor: 13 octets, value 1
+.fi
+.SH SEE ALSO
+.BR expanse (3),
+.BR expanse_ordered_bytesmap (3),
+.BR expanse_strmap (3)

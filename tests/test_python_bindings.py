@@ -8,6 +8,7 @@ Tests:
 5. SyncExpanseSet & SyncExpanseMap: multithreaded GIL-free concurrent reads and writes.
 6. SyncExpanseStrMap, SyncExpanseBytesMap, SyncExpanseOrderedBytesMap, SyncExpanseBlobMap:
    the shared maps of the C `expanse_sync_*` handles (#1538).
+7. ExpanseDnsMap: DNS wire-name map, closest encloser and predecessor.
 """
 
 import threading
@@ -21,6 +22,7 @@ from expanse_trie import (
     ExpanseBytesMap,
     ExpanseBlobMap,
     ExpanseOrderedBytesMap,
+    ExpanseDnsMap,
     SyncExpanseSet,
     SyncExpanseMap,
     SyncExpanseStrMap,
@@ -1709,3 +1711,121 @@ def test_shared_maps_reader_cache_survives_map_lifecycle():
         assert fresh.get("a") is None
         fresh_blob = SyncExpanseBlobMap()
         assert fresh_blob.get(1) is None
+
+
+# ============================================================================
+# 7. ExpanseDnsMap Tests (C ABI expanse_dnsmap_*)
+# ============================================================================
+
+
+def _wire(dotted: str) -> bytes:
+    """Wire form of a dotted name whose labels hold no dot."""
+    out = bytearray()
+    for label in dotted.split("."):
+        if label:
+            out.append(len(label))
+            out += label.encode("ascii")
+    out.append(0)
+    return bytes(out)
+
+
+def test_dnsmap_roundtrip_and_case_folding():
+    zone = ExpanseDnsMap()
+    assert zone.is_empty() and zone.empty and not zone and len(zone) == 0
+    apex, www = _wire("example.com"), _wire("www.example.com")
+
+    assert zone.insert(apex, 1) is None
+    zone[www] = 2
+    assert zone.insert(_wire("WWW.Example.COM"), 3) == 2  # same name, other case
+    assert len(zone) == 2 and bool(zone)
+    assert zone[www] == 3
+    assert zone.get(_wire("Www.Example.Com")) == 3
+    assert www in zone and zone.contains(apex)
+    assert bytearray(www) in zone  # bytearray names are accepted
+    assert zone.get(_wire("mail.example.com")) is None
+    assert zone.get(_wire("mail.example.com"), 9) == 9
+    with pytest.raises(KeyError):
+        _ = zone[_wire("mail.example.com")]
+
+    assert zone.mem_used() > 0
+    used = zone.mem_used()
+    assert zone.shrink_to_fit() >= 0
+    assert zone.mem_used() == used
+
+    assert zone.remove(www) == 3
+    assert zone.remove(www) is None
+    with pytest.raises(KeyError):
+        del zone[www]
+    del zone[apex]
+    assert len(zone) == 0
+    assert repr(zone) == "ExpanseDnsMap(len=0)"
+
+
+def test_dnsmap_rejects_what_is_not_a_wire_name():
+    zone = ExpanseDnsMap()
+    apex = _wire("example.com")
+    too_long = (b"\x3f" + b"a" * 63) * 5 + b"\x00"
+    for bad in (b"", apex[:-1], b"\xc0\x0c", too_long):
+        with pytest.raises(ValueError):
+            zone.insert(bad, 1)
+        with pytest.raises(ValueError):
+            zone[bad] = 1
+        # Lookups treat the same byte string as an absent name.
+        assert zone.get(bad) is None
+        assert bad not in zone
+        assert zone.remove(bad) is None
+        assert zone.predecessor(bad) is None
+        assert zone.closest_encloser(bad) is None
+    assert len(zone) == 0
+    # Text has no single wire form, so a str is a type error, not a guess.
+    with pytest.raises(TypeError):
+        zone.insert("example.com", 1)
+    with pytest.raises(TypeError):
+        zone.get("example.com")
+
+
+def test_dnsmap_closest_encloser_and_predecessor():
+    zone = ExpanseDnsMap()
+    apex, www = _wire("example.com"), _wire("www.example.com")
+    zone[apex] = 1
+    zone[www] = 2
+
+    deep = _wire("a.b.example.com")
+    assert zone.closest_encloser(deep) == (4, 1)
+    assert deep[4:] == apex
+    assert zone.closest_encloser(www) == (0, 2)
+    assert zone.closest_encloser(_wire("example.org")) is None
+
+    # mail.example.com sorts after example.com and before www.example.com.
+    mail = _wire("mail.example.com")
+    assert zone.predecessor(mail) == 1
+    assert zone.predecessor_name(mail) == (apex, 1)
+    # The stored name comes back in lower case.
+    assert zone.predecessor_name(_wire("WWW.EXAMPLE.COM")) == (www, 2)
+    assert zone.predecessor(_wire("com")) is None
+    assert zone.predecessor_name(_wire("com")) is None
+
+
+def test_dnsmap_agrees_with_a_sorted_model():
+    def canonical(name: bytes):
+        labels, at = [], 0
+        while name[at]:
+            n = name[at]
+            labels.append(name[at + 1 : at + 1 + n].lower())
+            at += 1 + n
+        return labels[::-1]
+
+    zone = ExpanseDnsMap()
+    model = {}
+    for i in range(400):
+        name = _wire(f"h{(i * 7919) % 257}.z{i % 5}.example.com")
+        assert zone.insert(name, i) == model.get(name)
+        model[name] = i
+    assert len(zone) == len(model)
+    ordered = sorted(model, key=canonical)
+    for i in range(0, 257, 3):
+        probe = _wire(f"q{i}.z{i % 5}.example.com")
+        before = [n for n in ordered if canonical(n) <= canonical(probe)]
+        want = (before[-1], model[before[-1]]) if before else None
+        assert zone.predecessor_name(probe) == want
+        assert zone.predecessor(probe) == (want[1] if want else None)

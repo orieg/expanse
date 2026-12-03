@@ -12,6 +12,7 @@ mod iter;
 pub mod blobmap;
 pub mod buffer;
 pub mod bytesmap;
+pub mod dnsmap;
 pub mod map;
 pub mod ordered_bytesmap;
 pub(crate) mod reader_cache;
@@ -29,6 +30,7 @@ pub use blobmap::ExpanseBlobMap;
 pub use bytesmap::{
     ExpanseBytesMap, ExpanseBytesMapItemIter, ExpanseBytesMapKeyIter, ExpanseBytesMapValueIter,
 };
+pub use dnsmap::ExpanseDnsMap;
 pub use map::{
     ExpanseMap, ExpanseMapItemIter, ExpanseMapKeyIter, ExpanseMapRangeIter, ExpanseMapValueIter,
 };
@@ -68,6 +70,7 @@ fn _expanse(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ExpanseBytesMap>()?;
     m.add_class::<ExpanseBlobMap>()?;
     m.add_class::<ExpanseOrderedBytesMap>()?;
+    m.add_class::<ExpanseDnsMap>()?;
 
     // Iterator types for ExpanseMap
     m.add_class::<ExpanseMapKeyIter>()?;

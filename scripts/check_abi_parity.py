@@ -285,6 +285,19 @@ PYTHON_FEATURE_MAPPING: Dict[str, str] = {
     "expanse_ordered_bytesmap_next_after": "ordered_bytesmap.rs",
     "expanse_ordered_bytesmap_prev_at_or_before": "ordered_bytesmap.rs",
     "expanse_ordered_bytesmap_prev_before": "ordered_bytesmap.rs",
+
+    # DnsMap (11 functions)
+    "expanse_dnsmap_new": "dnsmap.rs",
+    "expanse_dnsmap_free": "dnsmap.rs",
+    "expanse_dnsmap_insert": "dnsmap.rs",
+    "expanse_dnsmap_get": "dnsmap.rs",
+    "expanse_dnsmap_remove": "dnsmap.rs",
+    "expanse_dnsmap_len": "dnsmap.rs",
+    "expanse_dnsmap_mem_used": "dnsmap.rs",
+    "expanse_dnsmap_shrink_to_fit": "dnsmap.rs",
+    "expanse_dnsmap_closest_encloser": "dnsmap.rs",
+    "expanse_dnsmap_predecessor": "dnsmap.rs",
+    "expanse_dnsmap_predecessor_name": "dnsmap.rs",
     # Shared string, bytes, ordered-bytes and blob maps (#1538)
     "expanse_sync_strmap_new": "sync_strmap.rs",
     "expanse_sync_strmap_free": "sync_strmap.rs",
@@ -645,9 +658,30 @@ NODE_FEATURE_MAPPING: Dict[str, str] = {
 #   - reason: A non-empty rationale explaining why the symbol is deferred.
 #   - ecosystems: Set of ecosystem identifiers where deferral applies
 #                 ('java', 'dotnet', 'python', 'node', 'go').
-# None pending: the shared string, bytes, ordered-bytes and blob maps (#1538) are
-# wrapped by every checked binding. A new entry must satisfy the rules above.
-STATED_DEFERRALS: Dict[str, Dict[str, Any]] = {}
+# The shared string, bytes, ordered-bytes and blob maps (#1538) are wrapped by
+# every checked binding. The DNS name map has a C surface and a Python class;
+# its other wrappers are pending. A new entry must satisfy the rules above.
+_DNSMAP_DEFERRAL: Dict[str, Any] = {
+    "issue": "#1800",
+    "reason": "expanse_dnsmap_* shipped for C and Python first; the other wrappers are not written",
+    "ecosystems": {"java", "dotnet", "node", "go"},
+}
+STATED_DEFERRALS: Dict[str, Dict[str, Any]] = {
+    f"expanse_dnsmap_{op}": _DNSMAP_DEFERRAL
+    for op in (
+        "new",
+        "free",
+        "insert",
+        "get",
+        "remove",
+        "len",
+        "mem_used",
+        "shrink_to_fit",
+        "closest_encloser",
+        "predecessor",
+        "predecessor_name",
+    )
+}
 
 
 def validate_stated_deferrals(

@@ -228,6 +228,40 @@ assert om.prev_before(b"user:42") == (b"\x00\xff", 1)
 - **`slot` and `ins_slot` return values, not pointers.** Python has no writable value pointer, so `slot(key)` returns the stored value or `None`, and `ins_slot(key)` inserts `0` when the key is absent (an existing value is kept) and returns the value. Store a new value with `map[key] = value`.
 - **Iteration** (`for key in map`, `keys()`, `values()`, `items()`) is in ascending key order over a snapshot taken when the iterator is created. Navigation methods read the map as it is at the call.
 
+### 3.7 `ExpanseDnsMap` (DNS Name Map / `expanse_dnsmap_*`)
+
+`ExpanseDnsMap` binds the `expanse_dnsmap_*` C surface for Python: a map from domain names to 64-bit values that also answers the two ordered questions a name server asks, the closest stored ancestor of a name and the stored name at or before one. A name is `bytes` (or `bytearray`) holding an absolute, uncompressed wire name, root label included. ASCII case is ignored and names are ordered canonically (RFC 4034 §6.1).
+
+| Python | C symbol |
+|---|---|
+| constructor / garbage collection | `_new` / `_free` |
+| `map[name]`, `get`, `in`, `contains` | `_get` |
+| `map[name] = val`, `insert` | `_insert` |
+| `del map[name]`, `remove` | `_remove` |
+| `closest_encloser` | `_closest_encloser` |
+| `predecessor`, `predecessor_name` | `_predecessor`, `_predecessor_name` |
+| `len`, `mem_used`, `shrink_to_fit` | `_len`, `_mem_used`, `_shrink_to_fit` |
+
+```python
+from expanse_trie import ExpanseDnsMap
+
+zone = ExpanseDnsMap()
+zone[b"\x07example\x03com\x00"] = 1
+zone[b"\x03www\x07example\x03com\x00"] = 2
+
+# Exact lookup ignores case.
+assert zone[b"\x03WWW\x07Example\x03COM\x00"] == 2
+# a.b.example.com: the closest stored ancestor starts 4 octets in.
+assert zone.closest_encloser(b"\x01a\x01b\x07example\x03com\x00") == (4, 1)
+# The stored name at or before mail.example.com, and its value.
+assert zone.predecessor_name(b"\x04mail\x07example\x03com\x00") == (b"\x07example\x03com\x00", 1)
+```
+
+- **Names are wire names, never text.** A `str` raises `TypeError`: text has no single wire form (escapes, internationalised labels), so the caller converts it, for example with `dns.name.from_text(...).to_wire()` from dnspython.
+- **Only storing validates.** `insert` and `map[name] = val` raise `ValueError` when the bytes are not a wire name (empty or missing the root label, a length octet above 63, longer than 255 octets). Every other call treats such bytes as an absent name: `get` returns `None`, `in` is false, `map[name]` raises `KeyError`.
+- **`predecessor_name` returns owned `bytes`**, in lower case whatever case the name was inserted in. The C call's fixed 255-byte buffer is internal to the binding.
+- **No iteration, `clear` or shared form.** The Rust type has none; the class is single-threaded like `ExpanseMap`.
+
 ---
 
 ## 4. Multithreaded GIL-Free Concurrency (`SyncExpanse*`)
