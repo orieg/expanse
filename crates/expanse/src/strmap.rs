@@ -2790,7 +2790,7 @@ impl ExpanseStrMap {
         loop {
             let (chunk, terminal) = chunk_at(key, off);
             if terminal {
-                // Increment B (#813): $O(1)$ len check before and after ins_slot_pathless
+                // Increment B (#813): $O(1)$ len check before and after ins_slot_pathless_dispatch
                 // eliminates redundant contains_key lookup. The `v == 0` sentinel
                 // MUST NOT be used here, as 0 is a valid terminal value.
                 let len_before = node.map.len();
