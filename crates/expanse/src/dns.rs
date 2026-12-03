@@ -1014,6 +1014,38 @@ impl ExpanseDnsMap {
         self.inner.mem_used()
     }
 
+    /// Returns to the system allocator every page and block of the map's
+    /// allocator that holds nothing live, and reports the bytes given back.
+    ///
+    /// The map takes memory from the system a 4 KiB page at a time, one page
+    /// per block size, and keeps a page it has emptied. A zone of a few
+    /// thousand names is spread over about twenty block sizes, some of which
+    /// only the map's growth passed through, so after a build this gives back
+    /// whole pages: [`mem_used`](Self::mem_used) does not change, what the
+    /// process holds does. Nothing moves, and it costs a walk of the
+    /// allocator's pages. Call it after a load or a burst of removals, not
+    /// per update.
+    ///
+    /// ```
+    /// use expanse_trie::dns::ExpanseDnsMap;
+    ///
+    /// let mut zone = ExpanseDnsMap::new();
+    /// for i in 0..2_000u64 {
+    ///     let host = format!("h{i}");
+    ///     let mut name = vec![host.len() as u8];
+    ///     name.extend_from_slice(host.as_bytes());
+    ///     name.extend_from_slice(b"\x07example\x03com\0");
+    ///     zone.insert(&name, i).unwrap();
+    /// }
+    /// let used = zone.mem_used();
+    /// zone.shrink_to_fit();
+    /// assert_eq!(zone.mem_used(), used);
+    /// assert_eq!(zone.get(b"\x02h7\x07example\x03com\0"), Some(7));
+    /// ```
+    pub fn shrink_to_fit(&mut self) -> usize {
+        self.inner.shrink_to_fit()
+    }
+
     /// Stores `value` under `name` and returns the value it replaces.
     ///
     /// # Errors
