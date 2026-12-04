@@ -3027,6 +3027,42 @@ The bounds L1b and L2 hold on these runs, and no cell breaks the `max-rss` bound
 
 **Against the published figures.** The N/S table in [the #1679 criterion on main](#the-1679-criterion-on-main) measured a default build at `5f4892932`: 0.927–0.962 at 4 Mi. This record measures hot-layout builds two sessions and several engine changes later, so the two are not a paired comparison (docs/BENCHMARKING.md rule 18), and no move between them is claimed. The default build's delete cells at the current engine are still pending re-measurement under [#1679](https://github.com/orieg/expanse/issues/1679).
 
+## Record: a `BranchU` slot bound in the parent edge, rejected ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+**A pre-registered record (METHODOLOGY.md §14). Verdict: FAIL. The change is not landed.** [#1883](https://github.com/orieg/expanse/pull/1883) kept a lower bound on a level-6-or-below `BranchU`'s non-null slots in the parent edge's spare aux byte, so a plain-tree removal could skip the branch's header line. On Callgrind it met P1 and P3: `map_remove_revgen` fell 0.15% (`gen_1k`), 0.53% (`gen_256k`) and 0.53% (`gen_4m`) in instructions, and no arm of 319 regressed (the PR's `instruction-counts` job at `4e5f65b62`). On wall clock it failed T1 and T2: every `sng_judy_*` delete cell is slower than its merge base, in both runs.
+
+**Design.** As §14 fixed it: `run.sh <run> ref increment`, every cell of METHODOLOGY.md §5, two runs of 12 rounds. Arms G `4e5f65b62` (the PR head), M `ebcdbbd9f` (its merge base) and S (stock). G and M were built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1`, as in the #1864 re-measure below. Analysis: `scripts/diag_increment_analyze.py --l1-separated --short-window=round` with the four 4 Mi delete cells as `--target`.
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, governor `powersave` as found, rustc 1.98.1, harness `4e5f65b62`; G `4e5f65b62` (libexpanse sha256 `906bae88…`), M `ebcdbbd9f` (`2c0baa0c…`), S `76f121a8…`, stress-ng `490c0595…`; artifacts `results/diagnostic_increment_edge_bound_1883_ref_run{1,2}.json`) (workloads: every cell of METHODOLOGY.md §5)
+
+**Hygiene.**
+- **Builds.** Run under the bench lock, 08:03–08:04 UTC on 2026-12-04, from commit-pinned `git archive` exports.
+- **Runs.** Run 1 ran 08:19–08:29 UTC and run 2 08:29–08:40, under the bench lock and between two of the host's hourly syncs. Each had 720 processes, none failed or discarded. Max load1 was 4.40 and 4.71, against a void limit of 12. No load window read foreign CPU time.
+- **Logins and other benchmarks.** No login was made to the host from the launch to the end of run 2; the launching session stayed connected and idle. No bench workflow run was queued or in progress.
+
+**The delete rate.** `judy-delete-operations-per-sec`, BCa 95%, run 1 | run 2:
+
+| 1k | 1 | 0.941 [0.938, 0.945] \| 0.945 [0.942, 0.947] | 1.031 [1.028, 1.034] \| 1.032 [1.030, 1.035] | 1.095 [1.092, 1.098] \| 1.093 [1.090, 1.095] |
+| 1k | 2 | 0.942 [0.936, 0.947] \| 0.944 [0.939, 0.949] | 1.032 [1.025, 1.038] \| 1.035 [1.029, 1.040] | 1.096 [1.090, 1.102] \| 1.096 [1.091, 1.102] |
+| 1k | 4 | 0.943 [0.937, 0.949] \| 0.944 [0.940, 0.949] | 1.025 [1.020, 1.032] \| 1.032 [1.028, 1.037] | 1.088 [1.082, 1.095] \| 1.093 [1.087, 1.099] |
+| 1k | 8 | 0.931 [0.889, 0.942] \| 0.943 [0.942, 0.943] | 1.024 [0.978, 1.036] \| 1.035 [1.034, 1.036] | 1.100 [1.098, 1.101] \| 1.098 [1.097, 1.099] |
+| 256k | 1 | 0.971 [0.950, 0.996] \| 0.959 [0.930, 0.992] | 1.213 [1.194, 1.230] \| 1.219 [1.190, 1.248] | 1.248 [1.219, 1.275] \| 1.271 [1.234, 1.300] |
+| 256k | 2 | 0.973 [0.957, 0.988] \| 0.963 [0.952, 0.974] | 1.223 [1.213, 1.235] \| 1.228 [1.215, 1.240] | 1.257 [1.239, 1.276] \| 1.275 [1.262, 1.288] |
+| 256k | 4 | 0.982 [0.966, 1.039] \| 0.966 [0.962, 0.971] | 1.236 [1.229, 1.243] \| 1.244 [1.238, 1.251] | 1.259 [1.192, 1.280] \| 1.288 [1.281, 1.295] |
+| 256k | 8 | 0.963 [0.961, 0.965] \| 0.964 [0.963, 0.966] | 1.248 [1.245, 1.250] \| 1.248 [1.246, 1.249] | 1.295 [1.293, 1.298] \| 1.294 [1.292, 1.295] |
+| 4m | 1 | 0.984 [0.976, 0.990] \| 0.988 [0.981, 0.996] | 0.979 [0.973, 0.985] \| 0.980 [0.976, 0.986] | 0.996 [0.991, 1.002] \| 0.992 [0.986, 0.998] |
+| 4m | 2 | 0.986 [0.979, 0.995] \| 0.986 [0.979, 0.993] | 0.987 [0.982, 0.995] \| 0.982 [0.977, 0.989] | 1.001 [0.996, 1.009] \| 0.996 [0.991, 1.003] |
+| 4m | 4 | 0.987 [0.981, 0.993] \| 0.989 [0.983, 0.994] | 0.992 [0.986, 0.997] \| 0.988 [0.981, 0.994] | 1.005 [1.000, 1.011] \| 0.999 [0.993, 1.005] |
+| 4m | 8 | 0.990 [0.989, 0.992] \| 0.989 [0.988, 0.991] | 1.025 [1.024, 1.027] \| 1.024 [1.023, 1.026] | 1.036 [1.034, 1.038] \| 1.035 [1.034, 1.037] |
+
+**Reading against the pre-registration.**
+- **T1 fails.** At 4 Mi, G/S has its upper end below 1.0 at W = 1 and W = 2 in both runs (0.979–0.987).
+- **T2 fails.** Thirteen of the 52 primary cell-metrics have their G/M upper end below 1.0 in both runs: all twelve `sng_judy_*` delete cells, and `sng_sm_hashjudy_big` gets and puts at W = 4. The 1 Ki delete rate falls most, 5.5–6.9% against the merge base. No primary cell-metric has both G/M lower ends above 1.0.
+- **Cause unknown.** The rate fell while instructions fell. Neither a counter nor a simulated cache was taken on G, so the cause is not attributed: code placement of the changed removal walks under the layout script's fixed offsets, the edge's aux-word store now carrying a dependency on the bound, and the count path's store are each unmeasured.
+- **The merge base against stock.** At 4 Mi, M/S reads 0.992–1.005 at W = 1, 2 and 4, an interval containing 1.0 in five of six cells. These are not compared with the #1864 record's M/S (rule 18: two sessions, different bases).
+
+**#1679's remaining 4 Mi delete gap stays open.** No engine change from this record is on main.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
