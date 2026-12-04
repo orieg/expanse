@@ -2838,6 +2838,7 @@ impl Default for ExpanseBlobMap {
 
 impl BlobMapFileHeader {
     /// Encodes this 64-byte header in explicit little-endian field order.
+    #[cfg(any(feature = "std", test))]
     #[inline]
     pub(crate) fn to_le_bytes(self) -> [u8; 64] {
         let mut out = [0u8; 64];
