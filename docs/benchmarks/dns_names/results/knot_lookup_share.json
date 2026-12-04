@@ -1,0 +1,278 @@
+{
+  "what": "Share of knotd's sampled CPU time spent in its zone-tree lookup, one perf profile per cell. A diagnostic, not a pre-registered experiment: no prediction, no verdict, one profile per cell, no interval.",
+  "knot": {
+    "version": "3.6.2",
+    "commit": "a6dada04",
+    "source": "third_party/knot",
+    "cflags": "-O2 -g -fno-omit-frame-pointer",
+    "configure": {
+      "udp": "--disable-xdp --disable-quic --disable-dnstap",
+      "signed": "--disable-xdp --disable-quic --disable-dnstap",
+      "xdp": "--enable-xdp=yes --disable-quic --disable-dnstap"
+    }
+  },
+  "host": {
+    "cpu": "2 x Intel(R) Xeon(R) CPU E5-2697 v4 @ 2.30GHz",
+    "threads": 72,
+    "l3": "90 MiB (2 instances)",
+    "kernel": "5.15.0-198-generic",
+    "container": "ubuntu:22.04, privileged",
+    "perf": "5.15.224",
+    "pinning": "none",
+    "quiet": "not a quiet host; 1-minute load average recorded per cell where the script read it"
+  },
+  "zone": "example. with N names h{i}.z{i mod 1000}, one A record each, loaded from a zone file",
+  "queries": "up to 1,000,000 A queries, half for stored h-names and half for absent x-names under the same 1,000 parents, shuffled with Python random.Random(1800)",
+  "profile": "perf record -F 1999 -g -p <knotd> for 20 s, started 10 s into the load; perf report --children --sort symbol,dso",
+  "modes": {
+    "udp": "4 UDP workers on loopback; dnsperf -c 64 -T 8 -l 40",
+    "signed": "as udp, zone signed by Knot (ecdsap256sha256, NSEC, dnssec-signing on); dnsperf -D",
+    "xdp": "1 XDP queue in native mode on one end of a veth pair, server end in a network namespace, offloads off; kxdpgun -Q 2000000 -t 35 from the other end"
+  },
+  "profiles": [
+    {
+      "mode": "udp",
+      "names": 10000,
+      "samples": "159K",
+      "lost_samples": 0,
+      "loadavg_1m_before_load": 2.4,
+      "load": {
+        "tool": "dnsperf",
+        "replies_per_s": 669811,
+        "lost": 0,
+        "noerror": 13396352,
+        "nxdomain": 13396339
+      },
+      "kernel_pct": 76.82,
+      "knotd_pct": 13.57,
+      "libknot_pct": 7.87,
+      "symbols": {
+        "zone_contents_find_dname": {
+          "inclusive_pct": 8.38,
+          "self_pct": 0.54
+        },
+        "zone_tree_get_less_or_equal": {
+          "inclusive_pct": 6.38,
+          "self_pct": 0.71
+        },
+        "trie_get_leq": {
+          "inclusive_pct": 5.5,
+          "self_pct": 0.12
+        },
+        "ns_find_branch.part.0": {
+          "inclusive_pct": 4.21,
+          "self_pct": 1.85
+        },
+        "trie_get_try": {
+          "inclusive_pct": 0.35,
+          "self_pct": 0.33
+        }
+      }
+    },
+    {
+      "mode": "udp",
+      "names": 1000000,
+      "samples": "159K",
+      "lost_samples": 0,
+      "loadavg_1m_before_load": 6.03,
+      "load": {
+        "tool": "dnsperf",
+        "replies_per_s": 731612,
+        "lost": 0,
+        "noerror": 14626606,
+        "nxdomain": 14638014
+      },
+      "kernel_pct": 70.39,
+      "knotd_pct": 19.68,
+      "libknot_pct": 8.29,
+      "symbols": {
+        "zone_contents_find_dname": {
+          "inclusive_pct": 14.48,
+          "self_pct": 0.58
+        },
+        "zone_tree_get_less_or_equal": {
+          "inclusive_pct": 12.33,
+          "self_pct": 2.65
+        },
+        "trie_get_leq": {
+          "inclusive_pct": 9.45,
+          "self_pct": 0.13
+        },
+        "ns_find_branch.part.0": {
+          "inclusive_pct": 7.37,
+          "self_pct": 4.23
+        },
+        "trie_get_try": {
+          "inclusive_pct": 0.4,
+          "self_pct": 0.37
+        }
+      }
+    },
+    {
+      "mode": "signed",
+      "names": 10000,
+      "samples": "159K",
+      "lost_samples": 0,
+      "loadavg_1m_before_load": 2.28,
+      "load": {
+        "tool": "dnsperf",
+        "replies_per_s": 548665,
+        "lost": 0,
+        "noerror": 10973404,
+        "nxdomain": 10973421
+      },
+      "kernel_pct": 62.25,
+      "knotd_pct": 18.37,
+      "libknot_pct": 17.17,
+      "symbols": {
+        "zone_contents_find_dname": {
+          "inclusive_pct": 9.75,
+          "self_pct": 0.56
+        },
+        "zone_tree_get_less_or_equal": {
+          "inclusive_pct": 7.46,
+          "self_pct": 0.75
+        },
+        "trie_get_leq": {
+          "inclusive_pct": 6.48,
+          "self_pct": 0.17
+        },
+        "ns_find_branch.part.0": {
+          "inclusive_pct": 4.8,
+          "self_pct": 2.03
+        },
+        "trie_get_try": {
+          "inclusive_pct": 0.31,
+          "self_pct": 0.3
+        },
+        "nsec_prove_nxdomain": {
+          "inclusive_pct": 7.16,
+          "self_pct": 0.16
+        }
+      }
+    },
+    {
+      "mode": "signed",
+      "names": 1000000,
+      "samples": "160K",
+      "lost_samples": 0,
+      "loadavg_1m_before_load": 2.66,
+      "load": {
+        "tool": "dnsperf",
+        "replies_per_s": 514042,
+        "lost": 0,
+        "noerror": 10277136,
+        "nxdomain": 10284729
+      },
+      "kernel_pct": 59.15,
+      "knotd_pct": 21.83,
+      "libknot_pct": 16.43,
+      "symbols": {
+        "zone_contents_find_dname": {
+          "inclusive_pct": 13.72,
+          "self_pct": 0.51
+        },
+        "zone_tree_get_less_or_equal": {
+          "inclusive_pct": 11.46,
+          "self_pct": 2.06
+        },
+        "trie_get_leq": {
+          "inclusive_pct": 9.07,
+          "self_pct": 0.15
+        },
+        "ns_find_branch.part.0": {
+          "inclusive_pct": 6.95,
+          "self_pct": 3.71
+        },
+        "trie_get_try": {
+          "inclusive_pct": 0.29,
+          "self_pct": 0.28
+        },
+        "nsec_prove_nxdomain": {
+          "inclusive_pct": 7.08,
+          "self_pct": 0.17
+        }
+      }
+    },
+    {
+      "mode": "xdp",
+      "names": 10000,
+      "samples": "22K",
+      "lost_samples": 0,
+      "loadavg_1m_before_load": null,
+      "load": {
+        "tool": "kxdpgun",
+        "queries_per_s": 406276,
+        "replies_per_s": 156886,
+        "answered_pct": 38.62,
+        "noerror": 2745842,
+        "nxdomain": 2745534
+      },
+      "kernel_pct": 59.02,
+      "knotd_pct": 22.08,
+      "libknot_pct": 15.5,
+      "symbols": {
+        "zone_contents_find_dname": {
+          "inclusive_pct": 14.34,
+          "self_pct": 0.85
+        },
+        "zone_tree_get_less_or_equal": {
+          "inclusive_pct": 10.85,
+          "self_pct": 1.47
+        },
+        "trie_get_leq": {
+          "inclusive_pct": 9.08,
+          "self_pct": 0.21
+        },
+        "ns_find_branch.part.0": {
+          "inclusive_pct": 7.07,
+          "self_pct": 3.16
+        },
+        "trie_get_try": {
+          "inclusive_pct": 0.48,
+          "self_pct": 0.46
+        }
+      }
+    },
+    {
+      "mode": "xdp",
+      "names": 1000000,
+      "samples": "21K",
+      "lost_samples": 0,
+      "loadavg_1m_before_load": null,
+      "load": {
+        "tool": "kxdpgun",
+        "queries_per_s": 424583,
+        "replies_per_s": 166320,
+        "answered_pct": 39.17,
+        "noerror": 2908837,
+        "nxdomain": 2912676
+      },
+      "kernel_pct": 49.4,
+      "knotd_pct": 32.31,
+      "libknot_pct": 15.24,
+      "symbols": {
+        "zone_contents_find_dname": {
+          "inclusive_pct": 25.67,
+          "self_pct": 0.91
+        },
+        "zone_tree_get_less_or_equal": {
+          "inclusive_pct": 22.28,
+          "self_pct": 4.93
+        },
+        "trie_get_leq": {
+          "inclusive_pct": 16.38,
+          "self_pct": 0.25
+        },
+        "ns_find_branch.part.0": {
+          "inclusive_pct": 13.16,
+          "self_pct": 7.31
+        },
+        "trie_get_try": {
+          "inclusive_pct": 0.65,
+          "self_pct": 0.62
+        }
+      }
+    }
+  ]
+}
