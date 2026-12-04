@@ -625,6 +625,27 @@ jobs:
       - name: Go module tags match the release tags
         run: python3 scripts/check_go_tags.py
 
+  # Tier-1 Miri shards in ci.yml grow as tests land and have hit their job
+  # timeout three times (#1641, #1651), cancelling `CI Gate` and blocking
+  # `release_ci_gate.py`. Checks the 10 most recent consecutive full `ci.yml`
+  # runs on `main` against `ci.yml`'s `timeout-minutes` less 180 s (docs/CI.md §5).
+  miri-tier1-margin:
+    name: Safety / Tier 1 Miri Shard Time Margin
+    if: inputs.only != 'bench'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tier 1 Miri shards stay inside their time margin on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/check_miri_shards.py --check-margin --repo "${{ github.repository }}"
+
   fuzz-long:
     if: inputs.only != 'bench'
     runs-on: ubuntu-26.04

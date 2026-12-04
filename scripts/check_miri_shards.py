@@ -33,12 +33,23 @@ Rules (each fatal):
 Tier 1 (per-PR, `ci.yml` job `miri`) is a matrix whose shards carry libtest
 *substring* filters, written out again in `scripts/gate.sh` and `AGENTS.md`
 §5 as one unsharded command. Rules (each fatal):
+- The `miri` job declares `name: <prefix> (${{ matrix.shard }})` and a positive
+  integer `timeout-minutes`.
 - The shards are named `1 of N` .. `N of N`, and no filter word is in two.
 - The union of the shards' filter words equals the `gate.sh` list and the
   `AGENTS.md` list.
 - Every lib test any filter word selects is selected by exactly one shard,
   every shard selects a test, and every filter word matches a test.
 - The `ablation_` step's `if: matrix.shard == '...'` names a shard.
+
+With `--check-margin`, queries the `N` most recent consecutive full `ci.yml`
+runs on `main` (default: 10 runs, skipping `push-verified` fast-lane-only push
+runs via `release_ci_gate.classify`) through `check-suites/{id}/check-runs` and
+fails closed if fewer than `N` full runs exist, if any Tier-1 Miri shard did
+not conclude `success` (including `cancelled` at the timeout), or if any shard's
+wall-clock duration (`completed_at - started_at`) leaves less than
+`--min-margin-seconds` (default: 180 s = 3 min) below `ci.yml`'s
+`timeout-minutes` (#1641).
 
 Usage:
   python3 scripts/check_miri_shards.py                 # census (runs cargo)
@@ -48,12 +59,17 @@ Usage:
                                                        # reading `--list` output
                                                        # on stdin (used by the
                                                        # workflow)
+  python3 scripts/check_miri_shards.py --check-margin [--repo OWNER/NAME]
+                                       [--branch main] [--runs 10]
+                                       [--min-margin-seconds 180]
   python3 scripts/check_miri_shards.py --self-test
 """
 
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
+import json
 import re
 import subprocess
 import sys
@@ -170,19 +186,57 @@ def census(tests: list[str], nightly_text: str, tests_dir: Path) -> list[str]:
 
 
 TIER1_JOB = re.compile(r"^  miri:\n(.*?)(?=^  \S)", re.M | re.S)
+TIER1_NAME = re.compile(r"^\s*name:\s*(.+?)\s*\(\$\{\{\s*matrix\.shard\s*\}\}\)\s*$", re.M)
+TIER1_TIMEOUT = re.compile(r"^\s*timeout-minutes:\s*(\d+)\s*$", re.M)
 TIER1_SHARD = re.compile(r'^\s*- shard:\s*(.+?)\s*\n\s*filter:\s*"([^"]*)"', re.M)
 TIER1_ABLATION_IF = re.compile(r"^\s*if:\s*matrix\.shard\s*==\s*'([^']*)'", re.M)
 # The unsharded Tier-1 command in gate.sh and AGENTS.md: the `--lib --` form
 # with no `--features`, continued over backslash-newlines.
 TIER1_CMD = re.compile(r"cargo miri test -p expanse-trie --lib -- ((?:[^\n\\]|\\\n)*)")
 
+DEFAULT_REPO = "orieg/expanse"
+DEFAULT_BRANCH = "main"
+# Ten consecutive full `ci.yml` runs on `main`: spans multiple slow-SKU
+# `ubuntu-26.04` placements (4 slow-SKU shard-3 runs > 900 s appeared in the
+# latest 10 full runs measured for #1641, docs/CI.md §5).
+DEFAULT_MARGIN_RUNS = 10
+# Three minutes (180 s = 15% of the 20-minute / 1,200 s job cap), leaving at
+# most 1,020 s per shard. Observed across 31 consecutive full `main` runs
+# (46132247236..47225471990): shard maxima 548 s, 729 s, 969 s, 846 s (worst
+# headroom 231 s on shard 3). Trips while > 2 minutes of headroom remain before
+# a shard hits the cancellation cliff.
+DEFAULT_MIN_MARGIN_S = 180
+RUNS_PER_PAGE = 30
+CHECK_RUNS_PER_PAGE = 100
+MAX_RUN_PAGES = 15
+SHARD_SUFFIX_RE = re.compile(r"^(\d+) of (\d+)$")
 
-def tier1_shards(ci_text: str) -> tuple[list[tuple[str, list[str]]], list[str]]:
-    """([(shard name, filter words)], ablation-step shard names) from ci.yml."""
+
+def _tier1_body(ci_text: str) -> str:
     m = TIER1_JOB.search(ci_text)
     if not m:
         raise RuntimeError("ci.yml: no `miri:` job found")
-    body = m.group(1)
+    return m.group(1)
+
+
+def tier1_job_spec(ci_text: str) -> tuple[str, int]:
+    """(check-run name prefix, timeout_minutes) from ci.yml's `miri` job."""
+    body = _tier1_body(ci_text)
+    nm = TIER1_NAME.search(body)
+    if not nm:
+        raise RuntimeError("ci.yml: `miri` job has no `name: <prefix> (${{ matrix.shard }})` line")
+    tm = TIER1_TIMEOUT.search(body)
+    if not tm:
+        raise RuntimeError("ci.yml: `miri` job has no integer `timeout-minutes:` line")
+    timeout_min = int(tm.group(1))
+    if timeout_min <= 0:
+        raise RuntimeError(f"ci.yml: `miri` job `timeout-minutes` must be positive, found {timeout_min}")
+    return nm.group(1), timeout_min
+
+
+def tier1_shards(ci_text: str) -> tuple[list[tuple[str, list[str]]], list[str]]:
+    """([(shard name, filter words)], ablation-step shard names) from ci.yml."""
+    body = _tier1_body(ci_text)
     shards = [(name, words.split()) for name, words in TIER1_SHARD.findall(body)]
     if not shards:
         raise RuntimeError("ci.yml: the `miri` job has no `- shard:` / `filter:` matrix entries")
@@ -198,6 +252,7 @@ def tier1_command_words(text: str, where: str) -> list[str]:
 
 def tier1_census(tests: list[str], ci_text: str, gate_text: str, agents_text: str) -> list[str]:
     errors: list[str] = []
+    tier1_job_spec(ci_text)
     shards, ablation_ifs = tier1_shards(ci_text)
     names = [n for n, _ in shards]
     n = len(shards)
@@ -242,6 +297,274 @@ def cargo_list() -> list[str]:
     if cp.returncode != 0:
         raise RuntimeError(f"cargo test --list failed ({cp.returncode}):\n{cp.stderr}")
     return parse_list_output(cp.stdout)
+
+
+def _parse_iso_utc(ts: str | None) -> tuple[datetime | None, str | None]:
+    if not ts or not isinstance(ts, str):
+        return None, f"missing timestamp ({ts!r})"
+    norm = ts[:-1] + "+00:00" if ts.endswith("Z") else ts
+    try:
+        dt = datetime.fromisoformat(norm)
+    except ValueError as exc:
+        return None, f"malformed ISO-8601 timestamp {ts!r}: {exc}"
+    if dt.tzinfo is None:
+        return None, f"timestamp lacks UTC offset ({ts!r})"
+    return dt, None
+
+
+def evaluate_tier1_margin(
+    classified_runs: list[tuple[dict, str, list[dict]]],
+    *,
+    name_prefix: str,
+    timeout_s: int,
+    required_runs: int,
+    min_margin_s: int,
+) -> tuple[list[str], list[dict]]:
+    """Pure margin gate over newest-first `(run, cls, check_runs)` records.
+
+    Returns `(errors, run_summaries)`. Fails closed when:
+      - `required_runs < 1` or `min_margin_s` is outside `[0, timeout_s)`,
+      - fewer than `required_runs` `"full"` runs are present (`"partial"` and
+        `"pending"` runs do not satisfy the window),
+      - a full run has no Tier-1 Miri check-runs or an incomplete `1 of k` ..
+        `k of k` shard partition,
+      - any shard did not complete with `conclusion == "success"`, or
+      - any shard's `completed_at - started_at` leaves `< min_margin_s` below
+        `timeout_s`.
+    """
+    if required_runs < 1:
+        return [f"--runs must be >= 1, got {required_runs}"], []
+    if timeout_s <= 0:
+        return [f"timeout_s must be > 0, got {timeout_s}"], []
+    if min_margin_s < 0 or min_margin_s >= timeout_s:
+        return [f"--min-margin-seconds must be in [0, {timeout_s}), got {min_margin_s}"], []
+
+    full = [(run, crs) for run, cls, crs in classified_runs if cls == "full"][:required_runs]
+    if len(full) < required_runs:
+        partial_n = sum(1 for _, cls, _ in classified_runs if cls == "partial")
+        pending_n = sum(1 for _, cls, _ in classified_runs if cls == "pending")
+        return [
+            f"need {required_runs} consecutive full ci.yml run(s), found {len(full)} "
+            f"(skipped {partial_n} partial fast-lane run(s) and {pending_n} pending run(s))"
+        ], []
+
+    errors: list[str] = []
+    summaries: list[dict] = []
+    prefix_open = f"{name_prefix} ("
+    ceiling_s = timeout_s - min_margin_s
+
+    for run, crs in full:
+        rid = run.get("id")
+        sha = str(run.get("head_sha") or "")[:8]
+        event = str(run.get("event") or "?")
+        ident = f"run {rid} ({sha}, {event})"
+
+        matched: list[tuple[str, dict]] = []
+        for cr in crs:
+            cname = str(cr.get("name") or "")
+            if cname.startswith(prefix_open) and cname.endswith(")"):
+                shard = cname[len(prefix_open) : -1]
+                matched.append((shard, cr))
+
+        if not matched:
+            errors.append(f"{ident}: full ci.yml run has no `{name_prefix} (...)` check-runs")
+            continue
+
+        seen_shards: dict[str, dict] = {}
+        totals: set[int] = set()
+        bad_names = False
+        for shard, cr in matched:
+            if shard in seen_shards:
+                errors.append(f"{ident}: duplicate check-run for shard `{shard}`")
+                bad_names = True
+                continue
+            seen_shards[shard] = cr
+            sm = SHARD_SUFFIX_RE.match(shard)
+            if not sm:
+                errors.append(f"{ident}: shard `{shard}` is not in `<i of k>` form")
+                bad_names = True
+            else:
+                totals.add(int(sm.group(2)))
+
+        if bad_names:
+            continue
+        if len(totals) != 1:
+            errors.append(f"{ident}: inconsistent shard denominators {sorted(totals)} in {sorted(seen_shards)}")
+            continue
+        k = next(iter(totals))
+        expected = [f"{i} of {k}" for i in range(1, k + 1)]
+        if sorted(seen_shards) != sorted(expected):
+            missing = [s for s in expected if s not in seen_shards]
+            extra = [s for s in seen_shards if s not in expected]
+            errors.append(f"{ident}: incomplete shard set (missing {missing}, unexpected {extra})")
+            continue
+
+        shard_rows: list[tuple[str, str, int | None, int | None]] = []
+        for shard in expected:
+            cr = seen_shards[shard]
+            status = cr.get("status")
+            conc = cr.get("conclusion")
+            t0, e0 = _parse_iso_utc(cr.get("started_at"))
+            t1, e1 = _parse_iso_utc(cr.get("completed_at"))
+            dur_s: int | None = None
+            margin_s: int | None = None
+            ts_err = e0 or e1
+            if t0 is not None and t1 is not None:
+                raw = int(round((t1 - t0).total_seconds()))
+                if raw >= 0:
+                    dur_s = raw
+                    margin_s = timeout_s - dur_s
+                else:
+                    ts_err = f"completed_at precedes started_at ({raw}s)"
+
+            if status != "completed" or conc != "success":
+                dur_note = f" after {dur_s}s" if dur_s is not None else ""
+                errors.append(
+                    f"{ident} shard `{shard}`: status={status!r}, conclusion={conc!r}{dur_note} "
+                    "(must complete with 'success'; a job hitting timeout-minutes ends 'cancelled')"
+                )
+            elif dur_s is None or margin_s is None:
+                errors.append(
+                    f"{ident} shard `{shard}`: missing or inverted timestamps ({ts_err}; "
+                    f"started_at={cr.get('started_at')!r}, completed_at={cr.get('completed_at')!r})"
+                )
+            elif margin_s < min_margin_s:
+                errors.append(
+                    f"{ident} shard `{shard}`: took {dur_s}s of {timeout_s}s limit "
+                    f"(margin {margin_s}s < required {min_margin_s}s; ceiling {ceiling_s}s)"
+                )
+            shard_rows.append((shard, str(conc), dur_s, margin_s))
+
+        summaries.append({"id": rid, "sha": sha, "event": event, "shards": shard_rows})
+
+    return errors, summaries
+
+
+def fetch_classified_main_runs(
+    repo: str,
+    branch: str,
+    required_runs: int,
+) -> tuple[list[tuple[dict, str, list[dict]]], int]:
+    """Fetch completed `ci.yml` runs on `branch` until `required_runs` full runs are collected.
+
+    Uses `release_ci_gate` for transient-5xx retry and `full`/`partial`
+    classification, and queries `check-suites/{id}/check-runs` rather than
+    `actions/runs/{id}/jobs`: on a 73-job `ci.yml` run, `/jobs` hydrates all
+    ~1,500 step records and returns HTTP 502 even at `per_page=10`, whereas
+    `check-runs` omits step arrays and returns byte-identical job conclusions
+    and timestamps in one page.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import release_ci_gate as rcg
+
+    collected: list[tuple[dict, str, list[dict]]] = []
+    full_count = 0
+    pages_read = 0
+    for page in range(1, MAX_RUN_PAGES + 1):
+        raw = rcg._gh([
+            "api",
+            f"repos/{repo}/actions/workflows/{rcg.WORKFLOW}/runs"
+            f"?branch={branch}&status=completed&per_page={RUNS_PER_PAGE}&page={page}",
+        ])
+        body = json.loads(raw)
+        runs = body.get("workflow_runs") or []
+        pages_read += 1
+        if not runs:
+            break
+        for run in runs:
+            cs_id = run.get("check_suite_id")
+            if not cs_id:
+                raise RuntimeError(f"run {run.get('id')} has no check_suite_id")
+            crs = [
+                cr
+                for p in rcg._pages(
+                    f"repos/{repo}/check-suites/{cs_id}/check-runs"
+                    f"?filter=latest&per_page={CHECK_RUNS_PER_PAGE}"
+                )
+                for cr in p.get("check_runs", [])
+            ]
+            cls = rcg.classify(run, crs)
+            collected.append((run, cls, crs))
+            if cls == "full":
+                full_count += 1
+                if full_count >= required_runs:
+                    return collected, pages_read
+        if len(runs) < RUNS_PER_PAGE:
+            break
+    return collected, pages_read
+
+
+def run_margin_check(
+    repo: str,
+    branch: str,
+    required_runs: int,
+    min_margin_s: int,
+    ci_text: str,
+) -> int:
+    try:
+        name_prefix, timeout_min = tier1_job_spec(ci_text)
+    except RuntimeError as exc:
+        print(f"::error::check_miri_shards.py: {exc}")
+        return 1
+    timeout_s = timeout_min * 60
+    ceiling_s = timeout_s - min_margin_s
+
+    try:
+        classified, pages_read = fetch_classified_main_runs(repo, branch, required_runs)
+    except (RuntimeError, json.JSONDecodeError, KeyError) as exc:
+        print(
+            f"::error::check_miri_shards.py: cannot read {branch} ci.yml runs from {repo} ({exc}) "
+            "-- failing closed"
+        )
+        return 1
+
+    errors, summaries = evaluate_tier1_margin(
+        classified,
+        name_prefix=name_prefix,
+        timeout_s=timeout_s,
+        required_runs=required_runs,
+        min_margin_s=min_margin_s,
+    )
+    partial_n = sum(1 for _, cls, _ in classified if cls == "partial")
+    print(
+        f"Tier-1 Miri shard margin check on {repo}@{branch}: "
+        f"limit={timeout_s}s ({timeout_min}m), required_margin={min_margin_s}s, "
+        f"ceiling={ceiling_s}s, window={len(summaries)}/{required_runs} full run(s) "
+        f"(scanned {len(classified)} completed run(s) across {pages_read} page(s), "
+        f"skipped {partial_n} partial fast-lane run(s))"
+    )
+    for row in summaries:
+        cells = ", ".join(
+            f"{sh}: {dur}s (margin {mg}s)" if dur is not None else f"{sh}: {conc}"
+            for sh, conc, dur, mg in row["shards"]
+        )
+        print(f"  run {row['id']} ({row['sha']}, {row['event']:<17}) -> {cells}")
+
+    if summaries:
+        by_shard: dict[str, list[int]] = {}
+        for row in summaries:
+            for sh, conc, dur, _mg in row["shards"]:
+                if conc == "success" and dur is not None:
+                    by_shard.setdefault(sh, []).append(dur)
+        for sh, durs in by_shard.items():
+            sd = sorted(durs)
+            med = sd[len(sd) // 2]
+            worst = max(sd)
+            print(
+                f"  summary {sh:<8}: n={len(sd)} min={min(sd)}s median={med}s "
+                f"max={worst}s worst_margin={timeout_s - worst}s"
+            )
+
+    if errors:
+        for e in errors:
+            print(f"::error::check_miri_shards.py: {e}")
+        print(f"check_miri_shards.py --check-margin: {len(errors)} fatal finding(s)")
+        return 1
+    print(
+        f"check_miri_shards.py --check-margin: all shards across {len(summaries)} consecutive "
+        f"full `{branch}` runs stayed >= {min_margin_s}s below the {timeout_s}s limit; ok"
+    )
+    return 0
 
 
 def self_test() -> None:
@@ -329,15 +652,22 @@ def self_test() -> None:
     assert select(tests, "lib-strmap") == ["strmap::tests::k"]
     assert select(tests, "lib-bytesmap") == ["bytesmap::tests::l"]
     # Tier 1. A test two shards select, a filter word the other lists lack,
-    # a stale word, a misnamed shard and a dangling ablation `if:` are each
-    # fatal on their own.
+    # a stale word, a misnamed shard, a dangling ablation `if:`, and a missing
+    # `name` or `timeout-minutes` on `miri:` are each fatal on their own.
     t1 = ["map::tests::compact_a", "map::tests::occ_engine_x", "blobmap::tests::deferred_y", "leaf::tests::z"]
     ci = (
-        "jobs:\n  miri:\n    strategy:\n      matrix:\n        include:\n"
+        "jobs:\n  miri:\n"
+        "    name: Safety / Tier 1 Miri Fast Smoke (${{ matrix.shard }})\n"
+        "    timeout-minutes: 20\n"
+        "    strategy:\n      matrix:\n        include:\n"
         '          - shard: 1 of 2\n            filter: "map::tests::compact_ leaf::"\n'
         '          - shard: 2 of 2\n            filter: "map::tests::occ_engine_x blobmap::tests::deferred"\n'
         "    steps:\n      - name: ab\n        if: matrix.shard == '2 of 2'\n  next:\n    x: 1\n"
     )
+    assert tier1_job_spec(ci) == ("Safety / Tier 1 Miri Fast Smoke", 20)
+    # Also check the real ci.yml resolves cleanly.
+    live_prefix, live_timeout = tier1_job_spec(CI.read_text(encoding="utf-8"))
+    assert live_prefix == "Safety / Tier 1 Miri Fast Smoke" and live_timeout > 0
     cmd = "cargo miri test -p expanse-trie --lib -- leaf:: map::tests::compact_ \\\n  map::tests::occ_engine_x blobmap::tests::deferred\n"
     assert tier1_census(t1, ci, cmd, cmd) == [], tier1_census(t1, ci, cmd, cmd)
     errs = tier1_census(t1, ci.replace('"map::tests::occ_engine_x blob', '"map:: blob'), cmd.replace("occ_engine_x", "occ_engine_x map::"), cmd.replace("occ_engine_x", "occ_engine_x map::"))
@@ -352,12 +682,141 @@ def self_test() -> None:
     assert any("must be named" in e for e in errs), errs
     errs = tier1_census(t1, ci.replace("== '2 of 2'", "== '3 of 3'"), cmd, cmd)
     assert any("shard `3 of 3`, which is not a Tier-1 shard" in e for e in errs), errs
+    for broken_ci, needle in (
+        ("jobs:\n  lint:\n    x: 1\n", "no `miri:` job"),
+        (ci.replace("    timeout-minutes: 20\n", ""), "no integer `timeout-minutes:`"),
+        (ci.replace("timeout-minutes: 20", "timeout-minutes: 0"), "must be positive"),
+        (ci.replace("    name: Safety / Tier 1 Miri Fast Smoke (${{ matrix.shard }})\n", ""), "no `name:"),
+    ):
+        try:
+            tier1_census(t1, broken_ci, cmd, cmd)
+        except RuntimeError as e:
+            assert needle in str(e), (needle, str(e))
+        else:
+            raise AssertionError(f"broken ci.yml ({needle}) must raise")
+
+    # Tier-1 margin check (#1641): pure evaluation + fail-closed cases.
+    pfx = "Safety / Tier 1 Miri Fast Smoke"
+
+    def mk_cr(shard: str, dur_s: int, conc: str = "success", status: str = "completed") -> dict:
+        mm, ss = divmod(dur_s, 60)
+        return {
+            "name": f"{pfx} ({shard})",
+            "status": status,
+            "conclusion": conc,
+            "started_at": "2026-12-03T10:00:00Z",
+            "completed_at": f"2026-12-03T10:{mm:02d}:{ss:02d}Z",
+        }
+
+    def mk_run(rid: int, cls: str, durs: tuple[int, int], conc_2: str = "success") -> tuple[dict, str, list[dict]]:
+        r = {"id": rid, "head_sha": f"{rid:08x}deadbeef", "event": "push"}
+        if cls == "partial":
+            return r, "partial", [mk_cr("1 of 2", 0, conc="skipped"), mk_cr("2 of 2", 0, conc="skipped")]
+        return r, cls, [mk_cr("1 of 2", durs[0]), mk_cr("2 of 2", durs[1], conc=conc_2)]
+
+    # 1. Partial fast-lane runs are skipped; 3 full runs within 1200 - 180 = 1020 s pass,
+    #    including exact boundary 1020 s (margin == 180 s).
+    window_ok = [
+        mk_run(105, "partial", (0, 0)),
+        mk_run(104, "full", (420, 1020)),
+        mk_run(103, "partial", (0, 0)),
+        mk_run(102, "full", (510, 890)),
+        mk_run(101, "full", (390, 760)),
+    ]
+    errs, sums = evaluate_tier1_margin(
+        window_ok, name_prefix=pfx, timeout_s=1200, required_runs=3, min_margin_s=180
+    )
+    assert errs == [] and [s["id"] for s in sums] == [104, 102, 101], (errs, sums)
+
+    # 2. 1 second over ceiling (1021 s -> margin 179 s < 180 s) fails.
+    errs, _ = evaluate_tier1_margin(
+        [mk_run(104, "full", (420, 1021)), mk_run(102, "full", (510, 890))],
+        name_prefix=pfx,
+        timeout_s=1200,
+        required_runs=2,
+        min_margin_s=180,
+    )
+    assert any("margin 179s < required 180s" in e for e in errs), errs
+
+    # 3. Cancelled shard (how Actions terminates a job at timeout-minutes) fails even if < ceiling.
+    errs, _ = evaluate_tier1_margin(
+        [mk_run(104, "full", (420, 900), conc_2="cancelled"), mk_run(102, "full", (510, 890))],
+        name_prefix=pfx,
+        timeout_s=1200,
+        required_runs=2,
+        min_margin_s=180,
+    )
+    assert any("conclusion='cancelled'" in e for e in errs), errs
+
+    # 4. Fewer than `required_runs` full runs (partial runs must NEVER count as passing) fails closed.
+    errs, _ = evaluate_tier1_margin(
+        [mk_run(105, "partial", (0, 0)), mk_run(104, "full", (420, 600))],
+        name_prefix=pfx,
+        timeout_s=1200,
+        required_runs=2,
+        min_margin_s=180,
+    )
+    assert any("need 2 consecutive full ci.yml run(s), found 1" in e for e in errs), errs
+
+    # 5. Incomplete shard partition (missing `2 of 2`) or zero Miri check-runs on a full run fails closed.
+    r_missing = ({"id": 201, "head_sha": "11112222", "event": "schedule"}, "full", [mk_cr("1 of 2", 400)])
+    errs, _ = evaluate_tier1_margin(
+        [r_missing], name_prefix=pfx, timeout_s=1200, required_runs=1, min_margin_s=180
+    )
+    assert any("incomplete shard set" in e for e in errs), errs
+    r_none = ({"id": 202, "head_sha": "33334444", "event": "schedule"}, "full", [])
+    errs, _ = evaluate_tier1_margin(
+        [r_none], name_prefix=pfx, timeout_s=1200, required_runs=1, min_margin_s=180
+    )
+    assert any("no `Safety / Tier 1 Miri Fast Smoke (...)` check-runs" in e for e in errs), errs
+
+    # 6. Historical shard-count transition (e.g. `1..3 of 3` followed by `1..4 of 4`) passes when each run's
+    #    own `1..k of k` partition is complete and within margin.
+    r_4 = (
+        {"id": 302, "head_sha": "aaaa1111", "event": "push"},
+        "full",
+        [mk_cr(f"{i} of 4", 500) for i in range(1, 5)],
+    )
+    r_3 = (
+        {"id": 301, "head_sha": "bbbb2222", "event": "push"},
+        "full",
+        [mk_cr(f"{i} of 3", 600) for i in range(1, 4)],
+    )
+    errs, _ = evaluate_tier1_margin(
+        [r_4, r_3], name_prefix=pfx, timeout_s=1200, required_runs=2, min_margin_s=180
+    )
+    assert errs == [], errs
+
+    # 7. Missing/inverted timestamps and invalid CLI bounds fail closed.
+    bad_ts = dict(mk_cr("1 of 2", 300), completed_at="2026-12-03T09:59:00Z")
+    errs, _ = evaluate_tier1_margin(
+        [({"id": 401, "head_sha": "cccc3333", "event": "push"}, "full", [bad_ts, mk_cr("2 of 2", 300)])],
+        name_prefix=pfx,
+        timeout_s=1200,
+        required_runs=1,
+        min_margin_s=180,
+    )
+    assert any("missing or inverted timestamps" in e for e in errs), errs
+    errs, _ = evaluate_tier1_margin([], name_prefix=pfx, timeout_s=1200, required_runs=0, min_margin_s=180)
+    assert errs and "--runs must be >= 1" in errs[0]
+    errs, _ = evaluate_tier1_margin([], name_prefix=pfx, timeout_s=1200, required_runs=1, min_margin_s=1200)
+    assert errs and "--min-margin-seconds must be in [0, 1200)" in errs[0]
+
+    # 8. `run_margin_check` fails closed (exit 1) when `fetch_classified_main_runs` raises an API error.
+    import contextlib
+    import io
+
+    _mod = sys.modules[__name__]
+    _orig_fetch = _mod.fetch_classified_main_runs
+    _mod.fetch_classified_main_runs = lambda repo, branch, n: (_ for _ in ()).throw(RuntimeError("HTTP 502"))
+    buf = io.StringIO()
     try:
-        tier1_census(t1, "jobs:\n  lint:\n    x: 1\n", cmd, cmd)
-    except RuntimeError as e:
-        assert "no `miri:` job" in str(e)
-    else:
-        raise AssertionError("missing Tier-1 job must raise")
+        with contextlib.redirect_stdout(buf):
+            assert run_margin_check("o/r", "main", 2, 180, ci) == 1
+    finally:
+        _mod.fetch_classified_main_runs = _orig_fetch
+    assert "::error::check_miri_shards.py:" in buf.getvalue() and "failing closed" in buf.getvalue(), buf.getvalue()
+
     print("check_miri_shards.py --self-test: ok")
 
 
@@ -372,11 +831,33 @@ def main() -> int:
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--list-file", type=Path, help="saved `cargo test -- --list` output instead of running cargo")
     ap.add_argument("--select", metavar="SHARD", help="print the exact test names of a lib shard; reads `--list` output on stdin")
+    ap.add_argument(
+        "--check-margin",
+        action="store_true",
+        help="verify Tier-1 Miri shard job times over consecutive full `main` runs stay below timeout-minutes by the required margin",
+    )
+    ap.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub repository OWNER/NAME (default: {DEFAULT_REPO})")
+    ap.add_argument("--branch", default=DEFAULT_BRANCH, help=f"branch whose full ci.yml runs are checked (default: {DEFAULT_BRANCH})")
+    ap.add_argument("--runs", type=int, default=DEFAULT_MARGIN_RUNS, help=f"consecutive full runs required (default: {DEFAULT_MARGIN_RUNS})")
+    ap.add_argument(
+        "--min-margin-seconds",
+        type=int,
+        default=DEFAULT_MIN_MARGIN_S,
+        help=f"minimum headroom below timeout-minutes required on every shard (default: {DEFAULT_MIN_MARGIN_S})",
+    )
     args = ap.parse_args()
 
     if args.self_test:
         self_test()
         return 0
+    if args.check_margin:
+        return run_margin_check(
+            args.repo,
+            args.branch,
+            args.runs,
+            args.min_margin_seconds,
+            CI.read_text(encoding="utf-8"),
+        )
     if args.select:
         # The census runs on the native list; the workflow feeds this the
         # Miri-visible list, which is smaller (`sync::tests` is
