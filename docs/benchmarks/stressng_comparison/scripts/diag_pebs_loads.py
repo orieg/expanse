@@ -15,6 +15,7 @@ to <out_dir>/provenance.json for diag_pebs_loads_analyze.py to attach. Run it
 under the host bench lock. It changes no host setting and needs no privilege
 beyond perf_event_paranoid <= 1.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -30,7 +31,8 @@ EVENTS = ("cpu_core/mem_load_retired.l1_miss/upp", "cpu_core/mem_load_retired.fb
 
 
 def sha256(path):
-    return subprocess.check_output(["sha256sum", "-L", path], text=True).split()[0]
+    with open(os.path.realpath(path), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def main():
