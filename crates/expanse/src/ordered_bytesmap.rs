@@ -206,10 +206,32 @@ fn first_word_is_dense(key: &[u8]) -> bool {
     m & m.wrapping_sub(1) != 0
 }
 
+/// Encodes a short key (at most [`WORD_ENCODE_MAX`] bytes) into `out`,
+/// returning the encoded length in bytes: byte by byte when
+/// [`first_word_is_dense`], otherwise with [`encode_into_words`].
+///
+/// Out of line so that the caller, which is inlined into every lookup, keeps
+/// one buffer and one call on its escaped path whichever encoder runs.
+#[inline(never)]
+fn encode_short(key: &[u8], out: &mut [u64; WORD_ENCODE_MAX / 4]) -> usize {
+    debug_assert!(key.len() <= WORD_ENCODE_MAX);
+    if first_word_is_dense(key) {
+        // SAFETY: `out` is `2 * WORD_ENCODE_MAX` initialised bytes borrowed
+        // exclusively for this call, and `u8` has alignment 1 and no invalid
+        // values.
+        let bytes = unsafe {
+            core::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), 2 * WORD_ENCODE_MAX)
+        };
+        encode_into_slice(key, bytes)
+    } else {
+        encode_into_words(key, out)
+    }
+}
+
 /// Executes closure `f` with an encoded [`NulFreeStr`] view of `key`.
 ///
 /// - **Clean key**: if `key` contains no byte $\le 1$, borrows `key` directly with zero allocation.
-/// - **Short key ($\le 32$ B)**: encodes into a 64-byte stack buffer with zero heap allocation, written in whole 8-byte words unless the first 8 bytes are dense in escaped bytes ([`first_word_is_dense`]), in which case byte by byte.
+/// - **Short key ($\le 32$ B)**: encodes into a 64-byte stack buffer with zero heap allocation ([`encode_short`]), written in whole 8-byte words unless the first 8 bytes are dense in escaped bytes ([`first_word_is_dense`]), in which case byte by byte.
 /// - **Long key**: falls back to [`escape_encode`].
 #[inline]
 pub(crate) fn with_encoded_key<R>(key: &[u8], f: impl FnOnce(&NulFreeStr) -> R) -> R {
@@ -221,26 +243,16 @@ pub(crate) fn with_encoded_key<R>(key: &[u8], f: impl FnOnce(&NulFreeStr) -> R) 
         // - Therefore `key` is strictly NUL-free and valid for `NulFreeStr`.
         let nul_free = unsafe { NulFreeStr::new_unchecked(key) };
         f(nul_free)
-    } else if key.len() <= WORD_ENCODE_MAX && first_word_is_dense(key) {
-        let mut buf = [0u8; 2 * WORD_ENCODE_MAX];
-        let len = encode_into_slice(key, &mut buf);
-        let slice = &buf[..len];
-        debug_assert!(!slice.contains(&0));
-        // SAFETY: `encode_into_slice` maps 0x00 -> [0x01, 0x01] and
-        // 0x01 -> [0x01, 0x02] and keeps 0x02..=0xFF, so every byte it writes
-        // is >= 1; `len <= 2 * key.len() <= 64` fits `buf`.
-        let nul_free = unsafe { NulFreeStr::new_unchecked(slice) };
-        f(nul_free)
     } else if key.len() <= WORD_ENCODE_MAX {
         let mut words = [0u64; WORD_ENCODE_MAX / 4];
-        let len = encode_into_words(key, &mut words);
+        let len = encode_short(key, &mut words);
         // SAFETY: `words` is 64 initialised bytes, `u8` has alignment 1, and
         // `len <= 2 * key.len() <= 64`. `words` is not written again while
         // `slice` is live.
         let slice = unsafe { core::slice::from_raw_parts(words.as_ptr().cast::<u8>(), len) };
         debug_assert!(!slice.contains(&0));
-        // SAFETY: `encode_into_words` maps 0x00 -> [0x01, 0x01] and
-        // 0x01 -> [0x01, 0x02] and keeps 0x02..=0xFF, so no byte below
+        // SAFETY: both encoders behind `encode_short` map 0x00 -> [0x01, 0x01]
+        // and 0x01 -> [0x01, 0x02] and keep 0x02..=0xFF, so no byte below
         // `len` is 0x00 (NUL).
         let nul_free = unsafe { NulFreeStr::new_unchecked(slice) };
         f(nul_free)
