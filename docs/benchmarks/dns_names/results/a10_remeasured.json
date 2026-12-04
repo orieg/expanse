@@ -1,13 +1,650 @@
 {
-  "replaced_commit": "dcab72fc",
-  "replaced_runs": [
-    "https://github.com/orieg/expanse/actions/runs/46950430719",
-    "https://github.com/orieg/expanse/actions/runs/46954484151"
-  ],
-  "changes_since": [
-    "the engine's slot predecessor walk reads a leaf's largest remainder correctly (#1854)",
-    "the closest-encloser walk no longer clears its table of levels (481f6ef1)",
-    "`DnsTrie::insert` checks the key length in every build"
-  ],
-  "replaced_verdicts": {"L2": "PASS", "L3": "PASS", "L4": "PASS"}
+ "replaced_commit": "4d43a139",
+ "replaced_runs": [
+  "https://github.com/orieg/expanse/actions/runs/47021339317",
+  "https://github.com/orieg/expanse/actions/runs/47026722828"
+ ],
+ "changes_label": "No lookup on the measured paths changed after it; the changes nearest them are",
+ "changes_since": [
+  "the map gained `shrink_to_fit` (#1857)",
+  "`OlcEngine` and five retired feature stubs were removed from the engine (#1863)"
+ ],
+ "replaced_verdicts": {
+  "L2": "PASS",
+  "L3": "PASS",
+  "L4": "PASS"
+ },
+ "replaced_medians_source": "`cells[].ns_per_op` of `baseline_c_dns_a10_*.json` at `replaced_commit`, dispatch 1 then dispatch 2",
+ "replaced_medians": {
+  "dns_c_get": {
+   "1000|sorted|hit+miss_new_sld": {
+    "expanse_dns": [
+     22.13,
+     22.101
+    ],
+    "knot_qp": [
+     35.884,
+     35.101
+    ],
+    "bind_qp": [
+     52.06,
+     52.454
+    ]
+   },
+   "1000|sorted|hit+miss_under_sld": {
+    "expanse_dns": [
+     24.798,
+     24.908
+    ],
+    "knot_qp": [
+     40.543,
+     41.447
+    ],
+    "bind_qp": [
+     61.743,
+     61.305
+    ]
+   },
+   "1000|shuffled|hit+miss_new_sld": {
+    "expanse_dns": [
+     23.014,
+     22.301
+    ],
+    "knot_qp": [
+     35.523,
+     35.602
+    ],
+    "bind_qp": [
+     52.022,
+     52.097
+    ]
+   },
+   "1000|shuffled|hit+miss_under_sld": {
+    "expanse_dns": [
+     26.036,
+     26.259
+    ],
+    "knot_qp": [
+     41.003,
+     39.604
+    ],
+    "bind_qp": [
+     60.86,
+     61.112
+    ]
+   },
+   "10000|sorted|hit+miss_new_sld": {
+    "expanse_dns": [
+     52.718,
+     52.694
+    ],
+    "knot_qp": [
+     60.9,
+     60.796
+    ],
+    "bind_qp": [
+     77.06,
+     77.074
+    ]
+   },
+   "10000|sorted|hit+miss_under_sld": {
+    "expanse_dns": [
+     57.223,
+     56.918
+    ],
+    "knot_qp": [
+     68.381,
+     68.66
+    ],
+    "bind_qp": [
+     84.094,
+     84.525
+    ]
+   },
+   "10000|shuffled|hit+miss_new_sld": {
+    "expanse_dns": [
+     52.929,
+     52.824
+    ],
+    "knot_qp": [
+     61.186,
+     61.178
+    ],
+    "bind_qp": [
+     77.156,
+     77.203
+    ]
+   },
+   "10000|shuffled|hit+miss_under_sld": {
+    "expanse_dns": [
+     57.818,
+     57.262
+    ],
+    "knot_qp": [
+     69.043,
+     69.098
+    ],
+    "bind_qp": [
+     84.531,
+     84.51
+    ]
+   },
+   "100000|sorted|hit+miss_new_sld": {
+    "expanse_dns": [
+     64.03,
+     63.754
+    ],
+    "knot_qp": [
+     83.73,
+     83.881
+    ],
+    "bind_qp": [
+     88.277,
+     88.657
+    ]
+   },
+   "100000|sorted|hit+miss_under_sld": {
+    "expanse_dns": [
+     73.944,
+     73.549
+    ],
+    "knot_qp": [
+     93.614,
+     93.887
+    ],
+    "bind_qp": [
+     98.135,
+     97.969
+    ]
+   },
+   "100000|shuffled|hit+miss_new_sld": {
+    "expanse_dns": [
+     64.008,
+     63.937
+    ],
+    "knot_qp": [
+     86.082,
+     86.415
+    ],
+    "bind_qp": [
+     88.538,
+     88.468
+    ]
+   },
+   "100000|shuffled|hit+miss_under_sld": {
+    "expanse_dns": [
+     74.116,
+     74.085
+    ],
+    "knot_qp": [
+     98.647,
+     98.676
+    ],
+    "bind_qp": [
+     98.084,
+     98.18
+    ]
+   },
+   "1000000|sorted|hit+miss_new_sld": {
+    "expanse_dns": [
+     91.131,
+     90.687
+    ],
+    "knot_qp": [
+     172.403,
+     171.607
+    ],
+    "bind_qp": [
+     171.969,
+     171.66
+    ]
+   },
+   "1000000|sorted|hit+miss_under_sld": {
+    "expanse_dns": [
+     111.698,
+     111.922
+    ],
+    "knot_qp": [
+     203.268,
+     203.037
+    ],
+    "bind_qp": [
+     185.643,
+     186.157
+    ]
+   },
+   "1000000|shuffled|hit+miss_new_sld": {
+    "expanse_dns": [
+     92.104,
+     91.359
+    ],
+    "knot_qp": [
+     193.632,
+     192.618
+    ],
+    "bind_qp": [
+     172.02,
+     172.719
+    ]
+   },
+   "1000000|shuffled|hit+miss_under_sld": {
+    "expanse_dns": [
+     114.059,
+     113.71
+    ],
+    "knot_qp": [
+     231.959,
+     229.731
+    ],
+    "bind_qp": [
+     186.035,
+     186.887
+    ]
+   }
+  },
+  "dns_c_predecessor": {
+   "1000|sorted|miss_new_sld": {
+    "expanse_dns": [
+     27.843,
+     27.68
+    ],
+    "expanse_dns_name": [
+     48.647,
+     48.486
+    ],
+    "knot_qp": [
+     49.282,
+     47.797
+    ],
+    "bind_qp": [
+     112.271,
+     111.799
+    ]
+   },
+   "1000|sorted|miss_under_sld": {
+    "expanse_dns": [
+     33.518,
+     33.782
+    ],
+    "expanse_dns_name": [
+     48.182,
+     48.378
+    ],
+    "knot_qp": [
+     58.717,
+     59.231
+    ],
+    "bind_qp": [
+     127.953,
+     128.823
+    ]
+   },
+   "1000|shuffled|miss_new_sld": {
+    "expanse_dns": [
+     27.486,
+     27.701
+    ],
+    "expanse_dns_name": [
+     48.528,
+     48.617
+    ],
+    "knot_qp": [
+     47.491,
+     47.703
+    ],
+    "bind_qp": [
+     109.912,
+     111.11
+    ]
+   },
+   "1000|shuffled|miss_under_sld": {
+    "expanse_dns": [
+     33.833,
+     33.879
+    ],
+    "expanse_dns_name": [
+     48.115,
+     48.34
+    ],
+    "knot_qp": [
+     58.986,
+     58.813
+    ],
+    "bind_qp": [
+     128.877,
+     129.566
+    ]
+   },
+   "10000|sorted|miss_new_sld": {
+    "expanse_dns": [
+     55.711,
+     55.763
+    ],
+    "expanse_dns_name": [
+     79.621,
+     79.737
+    ],
+    "knot_qp": [
+     85.247,
+     85.507
+    ],
+    "bind_qp": [
+     162.482,
+     163.094
+    ]
+   },
+   "10000|sorted|miss_under_sld": {
+    "expanse_dns": [
+     67.135,
+     66.695
+    ],
+    "expanse_dns_name": [
+     82.442,
+     82.153
+    ],
+    "knot_qp": [
+     94.11,
+     94.13
+    ],
+    "bind_qp": [
+     159.624,
+     159.786
+    ]
+   },
+   "10000|shuffled|miss_new_sld": {
+    "expanse_dns": [
+     55.603,
+     55.634
+    ],
+    "expanse_dns_name": [
+     79.698,
+     79.539
+    ],
+    "knot_qp": [
+     86.05,
+     85.906
+    ],
+    "bind_qp": [
+     164.399,
+     164.347
+    ]
+   },
+   "10000|shuffled|miss_under_sld": {
+    "expanse_dns": [
+     66.63,
+     66.266
+    ],
+    "expanse_dns_name": [
+     82.419,
+     82.423
+    ],
+    "knot_qp": [
+     95.429,
+     95.582
+    ],
+    "bind_qp": [
+     159.965,
+     160.677
+    ]
+   },
+   "100000|sorted|miss_new_sld": {
+    "expanse_dns": [
+     70.812,
+     71.046
+    ],
+    "expanse_dns_name": [
+     103.387,
+     103.39
+    ],
+    "knot_qp": [
+     128.062,
+     128.164
+    ],
+    "bind_qp": [
+     197.584,
+     197.642
+    ]
+   },
+   "100000|sorted|miss_under_sld": {
+    "expanse_dns": [
+     87.032,
+     86.844
+    ],
+    "expanse_dns_name": [
+     101.151,
+     100.985
+    ],
+    "knot_qp": [
+     131.26,
+     131.052
+    ],
+    "bind_qp": [
+     191.93,
+     192.26
+    ]
+   },
+   "100000|shuffled|miss_new_sld": {
+    "expanse_dns": [
+     70.956,
+     70.969
+    ],
+    "expanse_dns_name": [
+     104.221,
+     104.185
+    ],
+    "knot_qp": [
+     139.048,
+     139.418
+    ],
+    "bind_qp": [
+     206.049,
+     206.263
+    ]
+   },
+   "100000|shuffled|miss_under_sld": {
+    "expanse_dns": [
+     87.532,
+     86.873
+    ],
+    "expanse_dns_name": [
+     101.198,
+     101.304
+    ],
+    "knot_qp": [
+     141.583,
+     141.4
+    ],
+    "bind_qp": [
+     195.023,
+     196.169
+    ]
+   },
+   "1000000|sorted|miss_new_sld": {
+    "expanse_dns": [
+     187.986,
+     187.888
+    ],
+    "expanse_dns_name": [
+     159.243,
+     159.601
+    ],
+    "knot_qp": [
+     345.803,
+     346.547
+    ],
+    "bind_qp": [
+     451.352,
+     454.293
+    ]
+   },
+   "1000000|sorted|miss_under_sld": {
+    "expanse_dns": [
+     234.244,
+     234.783
+    ],
+    "expanse_dns_name": [
+     160.994,
+     160.88
+    ],
+    "knot_qp": [
+     400.612,
+     399.253
+    ],
+    "bind_qp": [
+     437.457,
+     437.878
+    ]
+   },
+   "1000000|shuffled|miss_new_sld": {
+    "expanse_dns": [
+     189.579,
+     190.605
+    ],
+    "expanse_dns_name": [
+     160.464,
+     160.233
+    ],
+    "knot_qp": [
+     389.726,
+     391.796
+    ],
+    "bind_qp": [
+     484.007,
+     483.658
+    ]
+   },
+   "1000000|shuffled|miss_under_sld": {
+    "expanse_dns": [
+     239.681,
+     241.031
+    ],
+    "expanse_dns_name": [
+     164.656,
+     164.61
+    ],
+    "knot_qp": [
+     444.758,
+     445.729
+    ],
+    "bind_qp": [
+     445.686,
+     446.259
+    ]
+   }
+  },
+  "dns_c_closest_encloser": {
+   "1000|sorted|encloser": {
+    "expanse_dns": [
+     33.274,
+     33.953
+    ],
+    "knot_qp": [
+     111.282,
+     111.05
+    ],
+    "bind_qp": [
+     175.919,
+     175.223
+    ]
+   },
+   "1000|shuffled|encloser": {
+    "expanse_dns": [
+     32.721,
+     32.841
+    ],
+    "knot_qp": [
+     108.379,
+     108.544
+    ],
+    "bind_qp": [
+     172.084,
+     175.097
+    ]
+   },
+   "10000|sorted|encloser": {
+    "expanse_dns": [
+     68.898,
+     68.649
+    ],
+    "knot_qp": [
+     162.045,
+     162.032
+    ],
+    "bind_qp": [
+     235.537,
+     238.418
+    ]
+   },
+   "10000|shuffled|encloser": {
+    "expanse_dns": [
+     68.988,
+     68.601
+    ],
+    "knot_qp": [
+     162.127,
+     162.154
+    ],
+    "bind_qp": [
+     235.107,
+     236.581
+    ]
+   },
+   "100000|sorted|encloser": {
+    "expanse_dns": [
+     90.729,
+     90.232
+    ],
+    "knot_qp": [
+     211.692,
+     211.748
+    ],
+    "bind_qp": [
+     247.127,
+     247.25
+    ]
+   },
+   "100000|shuffled|encloser": {
+    "expanse_dns": [
+     91.223,
+     91.309
+    ],
+    "knot_qp": [
+     215.776,
+     216.161
+    ],
+    "bind_qp": [
+     247.401,
+     247.351
+    ]
+   },
+   "1000000|sorted|encloser": {
+    "expanse_dns": [
+     150.94,
+     151.301
+    ],
+    "knot_qp": [
+     326.322,
+     326.311
+    ],
+    "bind_qp": [
+     378.29,
+     378.329
+    ]
+   },
+   "1000000|shuffled|encloser": {
+    "expanse_dns": [
+     154.605,
+     154.461
+    ],
+    "knot_qp": [
+     368.571,
+     363.961
+    ],
+    "bind_qp": [
+     382.33,
+     382.366
+    ]
+   }
+  }
+ }
 }

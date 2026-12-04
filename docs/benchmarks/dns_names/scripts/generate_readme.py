@@ -811,7 +811,7 @@ def decode_line(results: Path) -> str:
             "`results/callgrind_a10_decode.json`; no other arm differs between the steps.")
 
 
-def remeasured_line(results: Path, V: dict) -> str:
+def remeasured_line(results: Path, V: dict, H: dict) -> str:
     """The correction beside A10's figures: which pair of runs they replace, and why."""
     path = results / "a10_remeasured.json"
     if not path.is_file():
@@ -822,10 +822,51 @@ def remeasured_line(results: Path, V: dict) -> str:
     verdicts = ("The verdicts read on the earlier pair are the same on this one."
                 if not moved else "Verdicts that differ from the earlier pair: "
                 + "; ".join(moved) + ".")
+    label = d.get("changes_label", "Lookups on the measured paths changed after it")
     return ("Correction: the figures of this section replace a pair of runs at "
             f"`{d['replaced_commit']}` ({', '.join(d['replaced_runs'])}), whose artifacts are "
-            "in the repository's history at that commit. Lookups on the measured paths "
-            "changed after it: " + "; ".join(d["changes_since"]) + ". " + verdicts)
+            f"in the repository's history at that commit. {label}: "
+            + "; ".join(d["changes_since"]) + ". " + verdicts
+            + moved_medians(d, H))
+
+
+#: A cell counts as moved when both dispatches of this pair sit this far beyond both
+#: dispatches of the replaced pair, on the same side.
+MOVED_BY = 0.02
+
+
+def moved_medians(d: dict, H: dict) -> str:
+    """Which arms' median times differ from the replaced pair's, counted from both pairs."""
+    before = d.get("replaced_medians")
+    if not before:
+        return ""
+    parts = []
+    for wid, stem in H_FILES.items():
+        arts = H[wid]
+        if any(a is None for a in arts):
+            continue
+        for arm in (DNS, NAME, KNOT, BIND):
+            faster = slower = total = 0
+            for key in keys_of(arts):
+                old = before.get(wid, {}).get("|".join(str(k) for k in key), {}).get(arm)
+                now = [cells_of(a)[key]["ns_per_op"].get(arm) for a in arts]
+                if not old or None in now:
+                    continue
+                total += 1
+                faster += max(now) < min(old) * (1 - MOVED_BY)
+                slower += min(now) > max(old) * (1 + MOVED_BY)
+            if faster or slower:
+                what = " and ".join(f"{n} {word}" for n, word in ((faster, "lower"),
+                                                                  (slower, "higher")) if n)
+                parts.append(f"`{arm}` on `{wid}` reads {what} of {total} cells")
+    lead = (" Median time per operation against the replaced pair, a comparison between runs "
+            f"and not a paired one, counting a cell only where both dispatches here sit more "
+            f"than {MOVED_BY:.0%} beyond both dispatches there on the same side: ")
+    if not parts:
+        return lead + "no arm moved on any cell."
+    return (lead + "; ".join(parts) + "; no other arm moved on any cell. The suite does not "
+            "measure why an arm's time differs between two commits (cause unknown), and a "
+            "ratio over an arm that moved differs from the replaced one for that reason too.")
 
 
 def l1_line(results: Path) -> tuple[str, str]:
@@ -1595,7 +1636,7 @@ def render(results: Path = RESULTS) -> str:
     if h_any:
         out += d_section(H, V, "A10", g_mem=h_mem, l1=l1_text, walk=walk_line(results),
                          decode=" ".join(x for x in (decode_line(results),
-                                                     remeasured_line(results, V)) if x))
+                                                     remeasured_line(results, V, H)) if x))
     if i_any:
         out += a11_section(i_mem, V)
     out += a12_section(results)
