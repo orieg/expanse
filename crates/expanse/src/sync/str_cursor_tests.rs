@@ -1094,3 +1094,707 @@ fn scan_under_writers_returns_every_stable_key() {
         }
     });
 }
+
+// ---- Reverse string batch cursor & OrderedBytesReader (#1801) --------------
+
+fn drain_rev(mut cur: crate::sync_str_cursor::SyncStrMapRevCursor<'_, '_>) -> Entries {
+    let mut out = Vec::new();
+    while let Some((k, v)) = cur.next() {
+        out.push((k.to_vec(), v));
+    }
+    assert_eq!(cur.next(), None);
+    assert_eq!(cur.current(), None);
+    out
+}
+
+fn drain_ob(mut cur: crate::sync_str_cursor::SyncOrderedBytesCursor<'_, '_>) -> Entries {
+    let mut out = Vec::new();
+    while let Some((k, v)) = cur.next() {
+        out.push((k.to_vec(), v));
+    }
+    assert_eq!(cur.next(), None);
+    assert_eq!(cur.current(), None);
+    out
+}
+
+fn drain_ob_rev(mut cur: crate::sync_str_cursor::SyncOrderedBytesRevCursor<'_, '_>) -> Entries {
+    let mut out = Vec::new();
+    while let Some((k, v)) = cur.next() {
+        out.push((k.to_vec(), v));
+    }
+    assert_eq!(cur.next(), None);
+    assert_eq!(cur.current(), None);
+    out
+}
+
+fn model_rev_range(model: &BTreeMap<Vec<u8>, u64>, lo: &[u8], hi: Option<&[u8]>) -> Entries {
+    let mut v = model_range(model, lo, hi);
+    v.reverse();
+    v
+}
+
+#[test]
+fn tier1_rev_cursor_covers_root_leaf_branches_suffixes_and_bounds() {
+    // Empty map.
+    let empty = SyncExpanseStrMap::new();
+    assert_eq!(drain_rev(empty.reader().rev_cursor()), Entries::new());
+
+    // Root leaf + multi-form tree + exact 8B/9B/0xFF boundaries + oversized spill key.
+    // 66 entries under `'p'` already crosses `MAP_BITMAP_ENTER` into `LeafBitmapL`,
+    // keeping Tier-1 Miri fast while reaching every leaf and branch arm.
+    let mut keys = boundary_keys();
+    let p_max = if cfg!(miri) { 66u8 } else { 255u8 };
+    for b in 1u8..=p_max {
+        keys.push(vec![b'p', b]);
+    }
+    let long_key = vec![b'x'; STR_KEY_ARENA + 37];
+    keys.push(long_key);
+    let (map, model) = build(&keys);
+    let rd = map.reader();
+    let want_all: Entries = model.iter().rev().map(|(k, &v)| (k.clone(), v)).collect();
+
+    assert_eq!(drain_rev(rd.rev_cursor()), want_all);
+
+    let mut capped = rd.rev_cursor();
+    capped.set_batch_cap(3);
+    assert_eq!(drain_rev(capped), want_all);
+
+    // Owned and detached reader handles.
+    let arc = Arc::new(map);
+    let owned = arc.owned_reader();
+    let det = arc.detached_reader();
+    if !cfg!(miri) {
+        assert_eq!(drain_rev(owned.rev_cursor()), want_all);
+        assert_eq!(drain_rev(det.rev_cursor(&arc)), want_all);
+    } else {
+        assert_eq!(
+            owned.rev_cursor().next(),
+            want_all.first().map(|(k, v)| (k.as_slice(), *v))
+        );
+        assert_eq!(
+            det.rev_cursor(&arc).next(),
+            want_all.first().map(|(k, v)| (k.as_slice(), *v))
+        );
+    }
+
+    // Selected ranges and prefixes across 8-byte and 0xFF boundaries.
+    let rd = arc.reader();
+    for (idx, (lo, hi)) in [
+        (&b"abc"[..], &b"abd"[..]),
+        (&b"abcdefg"[..], &b"abcdefghi"[..]),
+        (&b"abcdefgh"[..], &b"abcdefghi"[..]),
+        (&b"abd"[..], &b"abc"[..]),
+        (&b"abc"[..], &b"abc"[..]),
+        (&b""[..], &b"\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF"[..]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut rc = rd.rev_range_cursor(nf(lo), nf(hi));
+        assert_eq!(rc.end_bound(), lo);
+        assert_eq!(rc.upper_bound(), Some(hi));
+        rc.set_batch_cap(2);
+        let want_r = model_rev_range(&model, lo, Some(hi));
+        assert_eq!(drain_rev(rc), want_r);
+        if !cfg!(miri) || idx == 0 {
+            assert_eq!(drain_rev(owned.rev_range_cursor(nf(lo), nf(hi))), want_r);
+            assert_eq!(
+                drain_rev(det.rev_range_cursor(&arc, nf(lo), nf(hi))),
+                want_r
+            );
+        }
+    }
+
+    for (idx, p) in [
+        &b""[..],
+        b"abc",
+        b"abcdefgh",
+        b"p",
+        b"\xFF",
+        b"\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if cfg!(miri) && p.is_empty() {
+            continue;
+        }
+        let want: Entries = model
+            .iter()
+            .filter(|(k, _)| k.starts_with(p))
+            .rev()
+            .map(|(k, &v)| (k.clone(), v))
+            .collect();
+        assert_eq!(drain_rev(rd.rev_prefix_cursor(nf(p))), want);
+        if !cfg!(miri) || idx == 1 {
+            assert_eq!(drain_rev(owned.rev_prefix_cursor(nf(p))), want);
+            assert_eq!(drain_rev(det.rev_prefix_cursor(&arc, nf(p))), want);
+        }
+    }
+
+    // `advance_to`: never rewinds upwards, stops below `lo`.
+    let mut cur = rd.rev_range_cursor(nf(b"abc"), nf(b"p\x10"));
+    cur.set_batch_cap(4);
+    let first = cur.current().map(|(k, v)| (k.to_vec(), v)).unwrap();
+    // Target above upper bound keeps current entry.
+    assert_eq!(
+        cur.advance_to(nf(b"z")).map(|(k, v)| (k.to_vec(), v)),
+        Some(first.clone())
+    );
+    // Target inside buffered or later batch jumps downward.
+    let jumped = cur
+        .advance_to(nf(b"abcdefghi"))
+        .map(|(k, v)| (k.to_vec(), v));
+    assert_eq!(
+        jumped,
+        Some((b"abcdefghi".to_vec(), model[&b"abcdefghi".to_vec()]))
+    );
+    // Target above current after jump does not rewind.
+    assert_eq!(
+        cur.advance_to(nf(b"p\x05")).map(|(k, v)| (k.to_vec(), v)),
+        jumped
+    );
+    let _ = cur.next();
+    // Target equal to just-consumed key does not re-emit it.
+    let after_step = cur
+        .advance_to(nf(b"abcdefghi"))
+        .map(|(k, v)| (k.to_vec(), v));
+    assert_eq!(
+        after_step,
+        Some((b"abcdefgh\x01".to_vec(), model[&b"abcdefgh\x01".to_vec()]))
+    );
+    // Target strictly below `lo` exhausts the cursor.
+    assert_eq!(cur.advance_to(nf(b"ab")), None);
+    assert_eq!(cur.next(), None);
+}
+
+#[test]
+fn tier1_ordered_bytes_readers_and_cursors_cover_escaped_boundaries() {
+    use crate::domain::EscapeDecodeError;
+
+    let empty = Arc::new(SyncExpanseOrderedBytesMap::new());
+    let erd = empty.reader();
+    assert_eq!(erd.first(), None);
+    assert_eq!(erd.last(), None);
+    assert_eq!(erd.next_at_or_after(b""), None);
+    assert_eq!(erd.next_after(b""), None);
+    assert_eq!(erd.prev_at_or_before(b"\xFF"), None);
+    assert_eq!(erd.prev_before(b"\xFF"), None);
+    assert_eq!(drain_ob(erd.cursor()), Entries::new());
+    assert_eq!(drain_ob_rev(erd.rev_cursor()), Entries::new());
+
+    let raw_keys: Vec<Vec<u8>> = vec![
+        vec![],
+        vec![0x00],
+        vec![0x00, 0x00],
+        vec![0x00, 0x01],
+        vec![0x00, 0xFF],
+        vec![0x01],
+        vec![0x01, 0x00],
+        vec![0x01, 0x01],
+        vec![0x01, 0x02],
+        vec![0x01, 0xFF],
+        vec![0x02],
+        b"alpha\x00beta".to_vec(),
+        b"alpha\x01beta".to_vec(),
+        b"alpha\x02beta".to_vec(),
+        b"clean_eight".to_vec(),
+        vec![0x00; 20],
+        vec![0x01; 36],
+        vec![0xFF],
+        vec![0xFF, 0x00],
+        vec![0xFF, 0xFF],
+    ];
+    let map = Arc::new(SyncExpanseOrderedBytesMap::new());
+    let mut model = BTreeMap::new();
+    for (i, k) in raw_keys.iter().enumerate() {
+        let v = (i as u64) * 7 + 3;
+        map.insert(k, v);
+        model.insert(k.clone(), v);
+    }
+
+    let rd = map.reader();
+    let owned = map.owned_reader();
+    let det = map.detached_reader();
+
+    let mut probes = if cfg!(miri) {
+        vec![
+            vec![],
+            vec![0x00],
+            vec![0x01],
+            vec![0x01, 0xFF],
+            b"alpha\x00".to_vec(),
+            vec![0xFF, 0x01],
+        ]
+    } else {
+        let mut v = raw_keys.clone();
+        v.extend([
+            vec![0x00, 0x02],
+            vec![0x01, 0x03],
+            vec![0x03],
+            b"alpha".to_vec(),
+            b"alpha\x00".to_vec(),
+            b"alpha\x01".to_vec(),
+            vec![0xFF, 0x01],
+            vec![0xFF; 12],
+        ]);
+        v
+    };
+    let _ = &mut probes;
+
+    let want_first = model.first_key_value().map(|(k, &v)| (k.clone(), v));
+    let want_last = model.last_key_value().map(|(k, &v)| (k.clone(), v));
+    assert_eq!(rd.first(), want_first);
+    assert_eq!(owned.first(), want_first);
+    assert_eq!(det.first(&map), want_first);
+    assert_eq!(rd.last(), want_last);
+    assert_eq!(owned.last(), want_last);
+    assert_eq!(det.last(&map), want_last);
+
+    let mut buf = [0u8; 64];
+    assert_eq!(
+        rd.first_decode_into(&mut buf),
+        Ok(Some((0, model[&vec![]])))
+    );
+    let (lk, lv) = want_last.as_ref().unwrap();
+    assert_eq!(rd.last_decode_into(&mut buf), Ok(Some((lk.len(), *lv))));
+    assert_eq!(&buf[..lk.len()], lk.as_slice());
+    assert_eq!(owned.last_decode_into(&mut buf), Ok(Some((lk.len(), *lv))));
+    assert_eq!(
+        det.last_decode_into(&map, &mut buf),
+        Ok(Some((lk.len(), *lv)))
+    );
+    let mut tiny = [0u8; 1];
+    assert_eq!(
+        rd.last_decode_into(&mut tiny),
+        Err(EscapeDecodeError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+
+    for p in &probes {
+        use core::ops::Bound::{Excluded, Included, Unbounded};
+        let ge = model
+            .range((Included(p.clone()), Unbounded))
+            .next()
+            .map(|(k, &v)| (k.clone(), v));
+        let gt = model
+            .range((Excluded(p.clone()), Unbounded))
+            .next()
+            .map(|(k, &v)| (k.clone(), v));
+        let le = model
+            .range((Unbounded, Included(p.clone())))
+            .next_back()
+            .map(|(k, &v)| (k.clone(), v));
+        let lt = model
+            .range((Unbounded, Excluded(p.clone())))
+            .next_back()
+            .map(|(k, &v)| (k.clone(), v));
+
+        assert_eq!(rd.next_at_or_after(p), ge, "ge {p:?}");
+        assert_eq!(owned.next_at_or_after(p), ge);
+        assert_eq!(det.next_at_or_after(&map, p), ge);
+
+        assert_eq!(rd.next_after(p), gt, "gt {p:?}");
+        assert_eq!(owned.next_after(p), gt);
+        assert_eq!(det.next_after(&map, p), gt);
+
+        assert_eq!(rd.prev_at_or_before(p), le, "le {p:?}");
+        assert_eq!(owned.prev_at_or_before(p), le);
+        assert_eq!(det.prev_at_or_before(&map, p), le);
+
+        assert_eq!(rd.prev_before(p), lt, "lt {p:?}");
+        assert_eq!(owned.prev_before(p), lt);
+        assert_eq!(det.prev_before(&map, p), lt);
+
+        let check_into = |got: Result<Option<(usize, u64)>, EscapeDecodeError>,
+                          buf: &[u8],
+                          want: &Option<(Vec<u8>, u64)>| {
+            match want {
+                None => assert_eq!(got, Ok(None)),
+                Some((wk, wv)) => {
+                    let (n, gv) = got.expect("ok").expect("some");
+                    assert_eq!((&buf[..n], gv), (wk.as_slice(), *wv));
+                }
+            }
+        };
+        let r = rd.next_at_or_after_decode_into(p, &mut buf);
+        check_into(r, &buf, &ge);
+        let r = owned.next_after_decode_into(p, &mut buf);
+        check_into(r, &buf, &gt);
+        let r = det.prev_at_or_before_decode_into(&map, p, &mut buf);
+        check_into(r, &buf, &le);
+        let r = rd.prev_before_decode_into(p, &mut buf);
+        check_into(r, &buf, &lt);
+    }
+
+    // Full forward and reverse batch cursors + small batch cap.
+    let all_asc: Entries = model.iter().map(|(k, &v)| (k.clone(), v)).collect();
+    let all_desc: Entries = model.iter().rev().map(|(k, &v)| (k.clone(), v)).collect();
+    let mut fc = rd.cursor();
+    fc.set_batch_cap(2);
+    assert_eq!(drain_ob(fc), all_asc);
+    assert_eq!(drain_ob(owned.cursor()), all_asc);
+    assert_eq!(drain_ob(det.cursor(&map)), all_asc);
+
+    let mut rc = rd.rev_cursor();
+    rc.set_batch_cap(2);
+    assert_eq!(drain_ob_rev(rc), all_desc);
+    assert_eq!(drain_ob_rev(owned.rev_cursor()), all_desc);
+    assert_eq!(drain_ob_rev(det.rev_cursor(&map)), all_desc);
+
+    // `next_decode_into` does NOT consume an entry on `BufferTooSmall`.
+    let mut dc = rd.cursor();
+    let _ = dc.advance_to(b"alpha");
+    assert_eq!(
+        dc.next_decode_into(&mut tiny),
+        Err(EscapeDecodeError::BufferTooSmall {
+            required: 10,
+            provided: 1,
+        })
+    );
+    let (n, v) = dc.next_decode_into(&mut buf).unwrap().unwrap();
+    assert_eq!(
+        (&buf[..n], v),
+        (&b"alpha\x00beta"[..], model[&b"alpha\x00beta".to_vec()])
+    );
+
+    let mut rdc = rd.rev_cursor();
+    let _ = rdc.advance_to(b"alpha\xFF");
+    assert_eq!(
+        rdc.next_decode_into(&mut tiny),
+        Err(EscapeDecodeError::BufferTooSmall {
+            required: 10,
+            provided: 1,
+        })
+    );
+    let (n, v) = rdc.next_decode_into(&mut buf).unwrap().unwrap();
+    assert_eq!(
+        (&buf[..n], v),
+        (&b"alpha\x02beta"[..], model[&b"alpha\x02beta".to_vec()])
+    );
+
+    // Prefix cursors on tricky `0x00`, `0x01`, `0xFF`, and `[0x00, 0xFF]` prefixes.
+    for p in [
+        &b""[..],
+        &[0x00],
+        &[0x01],
+        &[0x00, 0xFF],
+        &[0x01, 0xFF],
+        b"alpha",
+        b"alpha\x00",
+        b"alpha\x01",
+        &[0xFF],
+    ] {
+        let want_f: Entries = model
+            .iter()
+            .filter(|(k, _)| k.starts_with(p))
+            .map(|(k, &v)| (k.clone(), v))
+            .collect();
+        let mut want_r = want_f.clone();
+        want_r.reverse();
+        assert_eq!(drain_ob(rd.prefix_cursor(p)), want_f, "fwd prefix {p:?}");
+        assert_eq!(
+            drain_ob_rev(rd.rev_prefix_cursor(p)),
+            want_r,
+            "rev prefix {p:?}"
+        );
+        assert_eq!(drain_ob(owned.prefix_cursor(p)), want_f);
+        assert_eq!(drain_ob_rev(det.rev_prefix_cursor(&map, p)), want_r);
+    }
+
+    // Range cursors across escaped endpoints.
+    for (lo, hi) in [
+        (&[0x00][..], &[0x01][..]),
+        (&[0x01][..], &[0x02][..]),
+        (&[0x00, 0x01][..], &[0x01, 0xFF][..]),
+        (&b"alpha\x00beta"[..], &b"clean_eight"[..]),
+        (&[0x02][..], &[0x01][..]),
+    ] {
+        let want_f = model_range(&model, lo, Some(hi));
+        let want_r = model_rev_range(&model, lo, Some(hi));
+        assert_eq!(drain_ob(rd.range_cursor(lo, hi)), want_f);
+        assert_eq!(drain_ob_rev(rd.rev_range_cursor(lo, hi)), want_r);
+        assert_eq!(drain_ob(det.range_cursor(&map, lo, hi)), want_f);
+        assert_eq!(drain_ob_rev(owned.rev_range_cursor(lo, hi)), want_r);
+    }
+}
+
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "combinatorial probe sweep; tier1_rev_cursor covers every walk route"
+)]
+fn rev_boundary_and_generated_differential_against_model() {
+    let keys = boundary_keys();
+    let (map, model) = build(&keys);
+    let probes = probes_around(&keys);
+    let rd = map.reader();
+
+    for lo in &probes {
+        for hi in &probes {
+            assert_eq!(
+                drain_rev(rd.rev_range_cursor(nf(lo), nf(hi))),
+                model_rev_range(&model, lo, Some(hi)),
+                "lo={lo:?} hi={hi:?}"
+            );
+        }
+        let want_p: Entries = model
+            .iter()
+            .filter(|(k, _)| k.starts_with(lo.as_slice()))
+            .rev()
+            .map(|(k, &v)| (k.clone(), v))
+            .collect();
+        assert_eq!(
+            drain_rev(rd.rev_prefix_cursor(nf(lo))),
+            want_p,
+            "prefix={lo:?}"
+        );
+    }
+
+    for dense in [false, true] {
+        let gkeys = generated_keys(1_200, dense);
+        let (gmap, gmodel) = build(&gkeys);
+        let grd = gmap.reader();
+        let want: Entries = gmodel.iter().rev().map(|(k, &v)| (k.clone(), v)).collect();
+        assert_eq!(drain_rev(grd.rev_cursor()), want);
+        let mut c1 = grd.rev_cursor();
+        c1.set_batch_cap(1);
+        assert_eq!(drain_rev(c1), want);
+        let mut c17 = grd.rev_cursor();
+        c17.set_batch_cap(17);
+        assert_eq!(drain_rev(c17), want);
+    }
+}
+
+#[test]
+fn rev_refused_admission_restarts_and_all_ff_chain_terminates() {
+    // 1. Normal multi-level keys: refused admission restarts optimistically without fallback.
+    let mut normal = Vec::new();
+    for a in *b"amz" {
+        for b in 1u8..=6 {
+            let mut k = vec![a; 16];
+            k.push(b);
+            normal.push(k);
+        }
+    }
+    let (nmap, nmodel) = build(&normal);
+    let want_n: Entries = nmodel.iter().rev().map(|(k, &v)| (k.clone(), v)).collect();
+    let (got_n, cn) = on_thread(&[Control::RefuseAdmission], || {
+        drain_rev(nmap.reader().rev_cursor())
+    });
+    assert_eq!(got_n, want_n);
+    assert!(count(cn, Count::Restarts) >= 1, "{cn:?}");
+    assert_eq!(count(cn, Count::Fallbacks), 0, "{cn:?}");
+
+    // 2. Adversarial all-`0xFF` and `0xFE, 0xFF*7` chains under `RefuseAdmission`:
+    //    `increment_prefix_in_place` either overflows all-`0xFF` or lands on `start`,
+    //    and `ScanEnd::Overflow` routes that batch through `read_locked` without looping.
+    let mut ff_keys = Vec::new();
+    for tail in [1u8, 2, 0xFE, 0xFF] {
+        let mut k1 = vec![0xFF; 24];
+        k1.push(tail);
+        ff_keys.push(k1);
+
+        let mut k2 = b"abcdefgh\xFE\xFF\xFF\xFF\xFF\xFF\xFF\xFF".to_vec();
+        k2.push(tail);
+        ff_keys.push(k2);
+    }
+    ff_keys.push(b"abcdefgh\xFF".to_vec());
+    let (fmap, fmodel) = build(&ff_keys);
+    let want_f: Entries = fmodel.iter().rev().map(|(k, &v)| (k.clone(), v)).collect();
+    let (got_f, cf) = on_thread(&[Control::RefuseAdmission], || {
+        drain_rev(fmap.reader().rev_cursor())
+    });
+    assert_eq!(got_f, want_f);
+    assert!(count(cf, Count::Overflows) >= 1, "{cf:?}");
+
+    // Also hit the `Before("abcdefgh\xFF")` -> `0xFE\xFF*7` exact ceiling-collapse case.
+    let want_sub = model_rev_range(&fmodel, b"", Some(b"abcdefgh\xFF"));
+    let (got_sub, csub) = on_thread(&[Control::RefuseAdmission], || {
+        drain_rev(fmap.reader().rev_range_cursor(nf(b""), nf(b"abcdefgh\xFF")))
+    });
+    assert_eq!(got_sub, want_sub);
+    assert!(count(csub, Count::Overflows) >= 1, "{csub:?}");
+}
+
+fn rev_park_suffix_split(controls: &[Control]) -> (Entries, [u64; th::COUNTS]) {
+    let keys = [&b"a"[..], b"kkkkkkkkSUFFIX1", b"z"];
+    let keys: Vec<Vec<u8>> = keys.iter().map(|k| k.to_vec()).collect();
+    let map = Arc::new(build(&keys).0);
+    on_thread(controls, || {
+        let w = Arc::clone(&map);
+        let fired = arm(Site::Drained, move || {
+            assert_eq!(w.insert(nf(b"kkkkkkkkSUFFIX2"), 7), None);
+        });
+        let got = drain_rev(map.reader().rev_cursor());
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
+        got
+    })
+}
+
+#[test]
+fn tier1_rev_park_suffix_split_retries_before_the_dereference() {
+    let (got, c) = rev_park_suffix_split(&[]);
+    assert!(got.iter().any(|(k, _)| k == b"kkkkkkkkSUFFIX2"), "{got:?}");
+    assert!(count(c, Count::HolderRetries) >= 1, "{c:?}");
+    assert_eq!(count(c, Count::UnvalidatedDerefs), 0, "{c:?}");
+}
+
+#[test]
+fn rev_park_suffix_split_without_the_holder_check_reads_a_retired_suffix() {
+    let (got, c) = rev_park_suffix_split(&[Control::SkipHolderCheck]);
+    assert!(got.iter().any(|(k, _)| k == b"kkkkkkkkSUFFIX2"), "{got:?}");
+    assert_eq!(count(c, Count::UnvalidatedDerefs), 1, "{c:?}");
+    assert_eq!(count(c, Count::HolderRetries), 0, "{c:?}");
+}
+
+fn rev_park_prune(controls: &[Control]) -> (Entries, [u64; th::COUNTS]) {
+    let gone = [&b"ccccccccA"[..], b"ccccccccB"];
+    let keys = [&b"a"[..], gone[0], gone[1], b"z"];
+    let keys: Vec<Vec<u8>> = keys.iter().map(|k| k.to_vec()).collect();
+    let map = Arc::new(build(&keys).0);
+    on_thread(controls, || {
+        let w = Arc::clone(&map);
+        let fired = arm_nth(Site::LevelEntry, 2, move || {
+            for k in gone {
+                assert!(w.remove(nf(k)).is_some());
+            }
+        });
+        let got = drain_rev(map.reader().rev_range_cursor(nf(b"cccccccc"), nf(b"d")));
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
+        got
+    })
+}
+
+#[test]
+fn tier1_rev_park_pruned_child_is_retried() {
+    let (got, c) = rev_park_prune(&[]);
+    assert_eq!(got, Entries::new());
+    assert!(count(c, Count::Attempts) >= 2, "{c:?}");
+    assert_eq!(count(c, Count::UnvalidatedDerefs), 0, "{c:?}");
+}
+
+#[test]
+fn rev_park_pruned_child_without_the_cover_check_returns_removed_keys() {
+    let (got, c) = rev_park_prune(&[Control::SkipCoverCheck, Control::SkipFinalValidation]);
+    assert_eq!(
+        got,
+        vec![(b"ccccccccB".to_vec(), 2), (b"ccccccccA".to_vec(), 1)]
+    );
+    assert_eq!(count(c, Count::UnvalidatedDerefs), 1, "{c:?}");
+}
+
+#[test]
+#[should_panic(expected = "different collector")]
+fn detached_str_rev_cursor_rejects_foreign_collector() {
+    let m1 = SyncExpanseStrMap::new();
+    let m2 = SyncExpanseStrMap::new();
+    let det = m1.detached_reader();
+    let _ = det.rev_cursor(&m2);
+}
+
+#[test]
+#[should_panic(expected = "different collector")]
+fn detached_ordered_bytes_first_rejects_foreign_collector() {
+    let m1 = SyncExpanseOrderedBytesMap::new();
+    let m2 = SyncExpanseOrderedBytesMap::new();
+    let det = m1.detached_reader();
+    let _ = det.first(&m2);
+}
+
+#[test]
+#[should_panic(expected = "different collector")]
+fn detached_ordered_bytes_rev_cursor_rejects_foreign_collector() {
+    let m1 = SyncExpanseOrderedBytesMap::new();
+    let m2 = SyncExpanseOrderedBytesMap::new();
+    let det = m1.detached_reader();
+    let _ = det.rev_cursor(&m2);
+}
+
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "concurrent; covered by deterministic park points under Miri"
+)]
+fn rev_scan_and_ordered_bytes_under_writers_return_every_stable_key() {
+    let mut stable = Vec::new();
+    for i in 0..800u32 {
+        let mut k = format!("/stable/{:02}/{:04}", i % 13, i).into_bytes();
+        if i % 5 == 0 {
+            k.push(0x00);
+            k.push((i & 0xFF) as u8);
+        } else if i % 5 == 1 {
+            k.push(0x01);
+            k.push(0xFF);
+        }
+        stable.push(k);
+    }
+    stable.sort();
+    stable.dedup();
+    let map = Arc::new(SyncExpanseOrderedBytesMap::new());
+    for (i, k) in stable.iter().enumerate() {
+        map.insert(k, i as u64);
+    }
+    let stable_desc: Vec<Vec<u8>> = stable.iter().rev().cloned().collect();
+    let done = std::sync::atomic::AtomicBool::new(false);
+
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for round in 0..15u64 {
+                for i in 0..160u64 {
+                    let mut k = format!("/churn/{}/{}/{}", i % 7, i, round).into_bytes();
+                    k.push((i % 3) as u8);
+                    map.insert(&k, i);
+                    if i % 2 == 0 {
+                        map.remove(&k);
+                    }
+                }
+            }
+            done.store(true, Ordering::Release);
+        });
+        s.spawn(|| {
+            let rd = map.reader();
+            loop {
+                let finished = done.load(Ordering::Acquire);
+                let got = drain_ob_rev(rd.rev_cursor());
+                assert!(
+                    got.windows(2).all(|w| w[0].0 > w[1].0),
+                    "strictly descending"
+                );
+                let mut it = got.iter().peekable();
+                for k in &stable_desc {
+                    while it.peek().is_some_and(|(g, _)| g > k) {
+                        it.next();
+                    }
+                    assert_eq!(
+                        it.peek().map(|(g, _)| g),
+                        Some(k),
+                        "missing stable key {k:?}"
+                    );
+                }
+                if finished {
+                    break;
+                }
+            }
+        });
+        s.spawn(|| {
+            let owned = map.owned_reader();
+            loop {
+                let finished = done.load(Ordering::Acquire);
+                let got = drain_ob(owned.prefix_cursor(b"/stable/"));
+                assert!(
+                    got.windows(2).all(|w| w[0].0 < w[1].0),
+                    "strictly ascending"
+                );
+                assert_eq!(got.len(), stable.len());
+                assert!(owned.first().is_some());
+                assert!(owned.last().is_some());
+                if finished {
+                    break;
+                }
+            }
+        });
+    });
+}
