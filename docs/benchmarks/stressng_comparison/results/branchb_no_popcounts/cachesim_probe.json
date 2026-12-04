@@ -1,0 +1,155 @@
+{
+ "provenance": {
+  "instrument": "Callgrind cache simulator, no prefetcher, virtual addresses",
+  "geometry": {
+   "D1": "49152,12,64",
+   "LL": "1310720,10,64",
+   "I1": "32768,8,64"
+  },
+  "probe": "docs/benchmarks/stressng_comparison/scripts/phase_probe.c `<shape> 1 - -`, --toggle-collect=JudyLDel (del_4m) or JudyLIns (judy_4m)",
+  "base": "2c654f4e4",
+  "head": "56884b927",
+  "build": "cargo build --release -p expanse-capi, EXPANSE_LINK_SONAME=1, CARGO_PROFILE_RELEASE_DEBUG=1, one target dir per tree; probe compiled against the head's Judy.h",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "valgrind": "valgrind-3.22.0",
+  "container": "Ubuntu 24.04 on an x86-64 host",
+  "sha256": {
+   "lib-base/libexpanse.so.1.0.0": "2f9dc56a8c50aea978dd965df02fdda09ebcd81336b5e053fa453c4209fafdcb",
+   "lib-head/libexpanse.so.1.0.0": "fb6333489da2bb99046d843f1205621f4dbe11a0cbe3d1a035a4c0f16d4c25a5",
+   "probe": "24ccbc5726f89252b43821f4342e740a5f835572ac3147ef4473ae89aa4a68a9",
+   "head/docs/benchmarks/stressng_comparison/scripts/phase_probe.c": "c6602ebeccd7f8f708c15bcefc7bfab4efe976fcbc55cb28ec2537cf24bf8ce9"
+  },
+  "per_load_rows": "self D1mr per source line from the Callgrind out files, per operation"
+ },
+ "ops": 4194304,
+ "totals": {
+  "base del_4m": {
+   "Ir": 2915402555,
+   "Dr": 568927042,
+   "Dw": 353305479,
+   "I1mr": 194,
+   "D1mr": 28238122,
+   "D1mw": 1479505,
+   "ILmr": 194,
+   "DLmr": 2125935,
+   "DLmw": 619764
+  },
+  "base judy_4m": {
+   "Ir": 2674431941,
+   "Dr": 528862720,
+   "Dw": 391452631,
+   "I1mr": 102929,
+   "D1mr": 22297298,
+   "D1mw": 4592654,
+   "ILmr": 4227,
+   "DLmr": 674720,
+   "DLmw": 1663840
+  },
+  "head del_4m": {
+   "Ir": 2946363084,
+   "Dr": 565075020,
+   "Dw": 335481078,
+   "I1mr": 8867,
+   "D1mr": 22434391,
+   "D1mw": 1489095,
+   "ILmr": 642,
+   "DLmr": 2087347,
+   "DLmw": 612571
+  },
+  "head judy_4m": {
+   "Ir": 2731934856,
+   "Dr": 515654378,
+   "Dw": 391808769,
+   "I1mr": 5566,
+   "D1mr": 16580075,
+   "D1mw": 4608905,
+   "ILmr": 5522,
+   "DLmr": 648783,
+   "DLmw": 1657794
+  }
+ },
+ "per_op": {
+  "base del_4m": {
+   "Ir": 695.0861346721649,
+   "Dr": 135.64277696609497,
+   "Dw": 84.23459029197693,
+   "I1mr": 4.6253204345703125e-05,
+   "D1mr": 6.732492923736572,
+   "D1mw": 0.3527414798736572,
+   "ILmr": 4.6253204345703125e-05,
+   "DLmr": 0.5068624019622803,
+   "DLmw": 0.14776325225830078
+  },
+  "base judy_4m": {
+   "Ir": 637.6342632770538,
+   "Dr": 126.0906982421875,
+   "Dw": 93.32958006858826,
+   "I1mr": 0.024540185928344727,
+   "D1mr": 5.316090106964111,
+   "D1mw": 1.0949740409851074,
+   "ILmr": 0.0010077953338623047,
+   "DLmr": 0.16086578369140625,
+   "DLmw": 0.39669036865234375
+  },
+  "head del_4m": {
+   "Ir": 702.4677000045776,
+   "Dr": 134.724383354187,
+   "Dw": 79.98492193222046,
+   "I1mr": 0.0021140575408935547,
+   "D1mr": 5.348775625228882,
+   "D1mw": 0.3550279140472412,
+   "ILmr": 0.00015306472778320312,
+   "DLmr": 0.4976623058319092,
+   "DLmw": 0.14604830741882324
+  },
+  "head judy_4m": {
+   "Ir": 651.3440265655518,
+   "Dr": 122.94158411026001,
+   "Dw": 93.41448998451233,
+   "I1mr": 0.0013270378112792969,
+   "D1mr": 3.952997922897339,
+   "D1mw": 1.098848581314087,
+   "ILmr": 0.0013165473937988281,
+   "DLmr": 0.15468192100524902,
+   "DLmw": 0.3952488899230957
+  }
+ },
+ "per_load_d1mr_per_op": {
+  "del_4m": {
+   "BranchB level, branch_form_level (mutate.rs:438)": {
+    "base": 1.5023765563964844,
+    "head": 1.4459927082061768
+   },
+   "BranchB bitmap word, test_and_subexpanse_rank (bits.rs:872 at base, 885 at head)": {
+    "base": 1.5006165504455566,
+    "head": 0.0
+   },
+   "BranchB subarray pointer add (core ptr/mut_ptr.rs:970)": {
+    "base": 0.0,
+    "head": 0.24991869926452637
+   }
+  },
+  "judy_4m": {
+   "BranchB level, branch_form_level (mutate.rs:438)": {
+    "base": 1.4967732429504395,
+    "head": 1.40175461769104
+   },
+   "BranchB bitmap word, test_and_subexpanse_rank (bits.rs:872 at base, 885 at head)": {
+    "base": 1.496715784072876,
+    "head": 0.0
+   },
+   "BranchB subarray pointer, digit absent (mutate_map.rs:554 at head)": {
+    "head": 0.28026747703552246
+   },
+   "BranchB subarray pointer, realloc (mutate_map.rs:565 at head)": {
+    "head": 0.08186149597167969
+   }
+  }
+ },
+ "screens": {
+  "S1_del_4m_d1mr_fall_per_op": 1.3837172985076904,
+  "S1_floor": 1.132031,
+  "S2_judy_4m_d1mr_fall_per_op": 1.3630921840667725,
+  "S2_floor": 1.026508
+ }
+}
