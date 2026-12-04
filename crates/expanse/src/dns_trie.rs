@@ -1013,10 +1013,24 @@ mod tests {
         t
     }
 
-    /// METHODOLOGY.md A9, J1: the engine's structure is the one
-    /// `scripts/dns_name_bounds.py::dns_trie_census` derives, at the two
-    /// populations its `DNS_PINS` hold, and `mem_used()` is the derived
-    /// figure where the derivation is exact.
+    /// Builds a trie backed by slab pooling under Miri too (`NodeAlloc::new()`
+    /// defaults to `exact_size` there and carves no slab pages; see `alloc`
+    /// module docs).
+    fn build_pooled(keys: &[Vec<u8>]) -> DnsTrie {
+        let mut t = DnsTrie {
+            root: MapCore::new(),
+            #[cfg(miri)]
+            alloc: NodeAlloc::with_pooling(),
+            #[cfg(not(miri))]
+            alloc: NodeAlloc::new(),
+            len: 0,
+        };
+        for (i, k) in keys.iter().enumerate() {
+            assert_eq!(t.insert(k, i as u64), None);
+        }
+        t
+    }
+
     /// `shrink_to_fit` gives back the pages the build left empty and nothing
     /// else: the bytes held fall by what it reports, every key still reads
     /// back, the map's own count is unchanged, a second call finds nothing,
@@ -1024,7 +1038,7 @@ mod tests {
     #[test]
     fn shrink_to_fit_returns_empty_pages_and_moves_nothing() {
         let keys = suite_keys(1_000);
-        let mut t = build(&keys);
+        let mut t = build_pooled(&keys);
         let (held, used) = (t.alloc.bytes_held(), t.mem_used());
         let empty: usize = t.alloc.census().slab.iter().map(|c| c.pages_free).sum();
         assert!(
@@ -1050,6 +1064,10 @@ mod tests {
         assert_eq!(t.len(), keys.len() as u64);
     }
 
+    /// METHODOLOGY.md A9, J1: the engine's structure is the one
+    /// `scripts/dns_name_bounds.py::dns_trie_census` derives, at the two
+    /// populations its `DNS_PINS` hold, and `mem_used()` is the derived
+    /// figure where the derivation is exact.
     #[test]
     fn census_matches_the_bounds_script() {
         let t = build(&suite_keys(24));
