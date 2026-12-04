@@ -15456,7 +15456,9 @@ macro_rules! str_ordered_walk {
     }};
 }
 
-pub use crate::sync_str_cursor::SyncStrMapCursor;
+pub use crate::sync_str_cursor::{
+    SyncOrderedBytesCursor, SyncOrderedBytesRevCursor, SyncStrMapCursor, SyncStrMapRevCursor,
+};
 
 /// A per-thread reader handle for [`SyncExpanseStrMap`].
 ///
@@ -15611,6 +15613,35 @@ impl<'a> StrReader<'a> {
     ) -> crate::sync_str_cursor::SyncStrMapCursor<'a, '_> {
         crate::sync_str_cursor::SyncStrMapCursor::prefix(self.map, &self.reader, prefix)
     }
+
+    /// A validated batch cursor over every entry, in descending order, that
+    /// does not exclude writers (#1801). See [`crate::sync_str_cursor::SyncStrMapRevCursor`].
+    #[must_use]
+    pub fn rev_cursor(&self) -> crate::sync_str_cursor::SyncStrMapRevCursor<'a, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::new(self.map, &self.reader)
+    }
+
+    /// A validated descending batch cursor over the entries with keys in
+    /// `[lo, hi)` (`lo` inclusive, `hi` exclusive; #1801).
+    #[must_use]
+    pub fn rev_range_cursor(
+        &self,
+        lo: &NulFreeStr,
+        hi: &NulFreeStr,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'a, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::range(self.map, &self.reader, lo, hi)
+    }
+
+    /// A validated descending batch cursor over the entries whose keys start
+    /// with `prefix` (#1801). The empty prefix scans the whole map in
+    /// descending order.
+    #[must_use]
+    pub fn rev_prefix_cursor(
+        &self,
+        prefix: &NulFreeStr,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'a, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::prefix(self.map, &self.reader, prefix)
+    }
 }
 
 /// A reader that **owns** its map handle instead of borrowing it.
@@ -15723,6 +15754,34 @@ impl OwnedStrReader {
         prefix: &NulFreeStr,
     ) -> crate::sync_str_cursor::SyncStrMapCursor<'_, '_> {
         crate::sync_str_cursor::SyncStrMapCursor::prefix(&self.map, &self.reader, prefix)
+    }
+
+    /// A validated batch cursor over every entry, in descending order, that
+    /// does not exclude writers (#1801). See [`crate::sync_str_cursor::SyncStrMapRevCursor`].
+    #[must_use]
+    pub fn rev_cursor(&self) -> crate::sync_str_cursor::SyncStrMapRevCursor<'_, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::new(&self.map, &self.reader)
+    }
+
+    /// A validated descending batch cursor over the entries with keys in
+    /// `[lo, hi)` (`lo` inclusive, `hi` exclusive; #1801).
+    #[must_use]
+    pub fn rev_range_cursor(
+        &self,
+        lo: &NulFreeStr,
+        hi: &NulFreeStr,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'_, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::range(&self.map, &self.reader, lo, hi)
+    }
+
+    /// A validated descending batch cursor over the entries whose keys start
+    /// with `prefix` (#1801).
+    #[must_use]
+    pub fn rev_prefix_cursor(
+        &self,
+        prefix: &NulFreeStr,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'_, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::prefix(&self.map, &self.reader, prefix)
     }
 }
 
@@ -15916,6 +15975,50 @@ impl DetachedStrReader {
     ) -> crate::sync_str_cursor::SyncStrMapCursor<'m, '_> {
         crate::sync_str_cursor::SyncStrMapCursor::prefix(map, &self.reader, prefix)
     }
+
+    /// A validated descending batch cursor over every entry of `map` (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::cursor`].
+    #[must_use]
+    pub fn rev_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseStrMap,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'m, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::new(map, &self.reader)
+    }
+
+    /// A validated descending batch cursor over the entries of `map` with keys
+    /// in `[lo, hi)` (`lo` inclusive, `hi` exclusive; #1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::cursor`].
+    #[must_use]
+    pub fn rev_range_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseStrMap,
+        lo: &NulFreeStr,
+        hi: &NulFreeStr,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'m, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::range(map, &self.reader, lo, hi)
+    }
+
+    /// A validated descending batch cursor over the entries of `map` whose
+    /// keys start with `prefix` (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::cursor`].
+    #[must_use]
+    pub fn rev_prefix_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseStrMap,
+        prefix: &NulFreeStr,
+    ) -> crate::sync_str_cursor::SyncStrMapRevCursor<'m, '_> {
+        crate::sync_str_cursor::SyncStrMapRevCursor::prefix(map, &self.reader, prefix)
+    }
 }
 
 /// Versions one validated string ordered read may retain before it falls
@@ -15981,6 +16084,11 @@ impl SyncExpanseStrMap {
             match attempt {
                 Ok(ScanEnd::Batch { last }) => return last,
                 Ok(ScanEnd::Exhausted) => return true,
+                Ok(ScanEnd::Overflow) => {
+                    #[cfg(test)]
+                    th::count(Count::Overflows);
+                    break;
+                }
                 Ok(ScanEnd::Restart) => {
                     // The fallback below reads `search` as NUL-free, and
                     // the loop ends only because every restart moves
@@ -16024,6 +16132,115 @@ impl SyncExpanseStrMap {
                 if !batch.push(k, &[], &[], v) {
                     return false;
                 }
+            }
+            true
+        })
+    }
+
+    /// Descending twin of [`Self::fill_scan_batch`] for
+    /// [`crate::sync_str_cursor::SyncStrMapRevCursor`] (#1801). Fills `batch`
+    /// in descending order with entries satisfying `bound` and `>= lo`; returns
+    /// `true` when nothing within `lo` precedes the batch.
+    pub(crate) fn fill_rev_scan_batch(
+        &self,
+        reader: &Reader,
+        bound: &mut crate::strmap::RevBound,
+        lo: &[u8],
+        batch: &mut crate::sync_str_cursor::StrBatch,
+        prefix: &mut Vec<u8>,
+        restart: &mut crate::strmap::RevBound,
+    ) -> bool {
+        use crate::strmap::{RevKind, ScanEnd};
+        #[cfg(test)]
+        use crate::sync_str_cursor::test_hooks::{self as th, Count};
+        let shared = &self.shared;
+        crate::occ_stats::bump(crate::occ_stats::Stat::ReadOps);
+        let mut retries = 0;
+        while retries < MAX_RETRIES {
+            crate::occ_stats::bump(crate::occ_stats::Stat::ReadAttempts);
+            #[cfg(test)]
+            th::count(Count::Attempts);
+            let _pin = reader.pin();
+            let snap = shared.version().sample();
+            let mut rs = crate::sync_nav::ReadSet::<STR_READ_SET_CAP>::new();
+            // SAFETY: pinned and freshly sampled; `rev_scan_validated`
+            // validates every load it acts on.
+            let attempt = unsafe {
+                ExpanseStrMap::rev_scan_validated(
+                    str_root_of(shared.published().load()),
+                    bound,
+                    lo,
+                    (shared.version(), snap),
+                    &mut rs,
+                    (prefix, restart),
+                    batch,
+                )
+            };
+            #[cfg(test)]
+            th::add(Count::Samples, rs.len() as u64);
+            match attempt {
+                Ok(ScanEnd::Batch { last }) => return last,
+                Ok(ScanEnd::Exhausted) => return true,
+                Ok(ScanEnd::Overflow) => {
+                    #[cfg(test)]
+                    th::count(Count::Overflows);
+                    break;
+                }
+                Ok(ScanEnd::Restart) => {
+                    debug_assert!(
+                        restart.kind == RevKind::Unbounded || !restart.key.contains(&0),
+                        "reverse restart key holds a NUL"
+                    );
+                    debug_assert!(
+                        restart.strictly_below(bound),
+                        "reverse restart bound does not tighten"
+                    );
+                    core::mem::swap(bound, restart);
+                }
+                Err(Retry)
+                    if rs.is_full()
+                        // SAFETY: still pinned; every entry was sampled under
+                        // the pin.
+                        && unsafe { rs.validate_all() }
+                        && shared.version().validate(snap) =>
+                {
+                    #[cfg(test)]
+                    th::count(Count::Overflows);
+                    break;
+                }
+                Err(Retry) => retries += 1,
+            }
+        }
+        crate::occ_stats::bump(crate::occ_stats::Stat::ReadFallbacks);
+        #[cfg(test)]
+        th::count(Count::Fallbacks);
+        batch.clear();
+        shared.read_locked(|m| {
+            let mut next = match bound.kind {
+                RevKind::Unbounded => m.last(),
+                RevKind::AtOrBefore => {
+                    // SAFETY: `bound.key` is constructed from `NulFreeStr`, an
+                    // emitted NUL-free key, or `increment_prefix_in_place` over
+                    // non-NUL bytes.
+                    m.prev_at_or_before(unsafe { NulFreeStr::new_unchecked(&bound.key) })
+                }
+                RevKind::Before => {
+                    // SAFETY: as above.
+                    m.prev_before(unsafe { NulFreeStr::new_unchecked(&bound.key) })
+                }
+            };
+            while let Some((k, slot)) = next {
+                if k.as_slice() < lo {
+                    return true;
+                }
+                // SAFETY: valid aligned slot while `read_locked` holds the
+                // writer lock.
+                let v = unsafe { *slot.as_ptr() };
+                if !batch.push(&k, &[], &[], v) {
+                    return false;
+                }
+                // SAFETY: `k` came from `ExpanseStrMap` and is NUL-free.
+                next = m.prev_before(unsafe { NulFreeStr::new_unchecked(&k) });
             }
             true
         })
@@ -18113,6 +18330,26 @@ impl From<SyncExpanseStrMap> for SyncExpanseOrderedBytesMap {
     }
 }
 
+#[inline]
+fn decode_ordered_entry(found: Option<(Vec<u8>, u64)>) -> Option<(Vec<u8>, u64)> {
+    let (mut k, v) = found?;
+    let len = crate::domain::escape_decode_in_place(&mut k).expect("valid escaped key in trie");
+    k.truncate(len);
+    Some((k, v))
+}
+
+#[inline]
+fn decode_ordered_entry_into(
+    found: Option<(Vec<u8>, u64)>,
+    buf: &mut [u8],
+) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+    let Some((k, v)) = found else {
+        return Ok(None);
+    };
+    let len = crate::domain::escape_decode_into(&k, buf)?;
+    Ok(Some((len, v)))
+}
+
 /// A per-thread reader handle for [`SyncExpanseOrderedBytesMap`].
 ///
 /// One handle per thread. The handle is `Send`, not `Sync`.
@@ -18120,7 +18357,7 @@ pub struct OrderedBytesReader<'a> {
     inner: StrReader<'a>,
 }
 
-impl OrderedBytesReader<'_> {
+impl<'a> OrderedBytesReader<'a> {
     /// Optimistic lookup with clean-key zero-allocation fast path.
     #[must_use]
     pub fn get(&self, key: &[u8]) -> Option<u64> {
@@ -18132,6 +18369,165 @@ impl OrderedBytesReader<'_> {
     pub fn contains(&self, key: &[u8]) -> bool {
         with_encoded_key(key, |nul_free| self.inner.contains(nul_free))
     }
+
+    /// Smallest entry `(key, value)` in byte-lexicographic order, without
+    /// excluding writers (#1801).
+    #[must_use]
+    pub fn first(&self) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.inner.first())
+    }
+
+    /// Largest entry `(key, value)` in byte-lexicographic order, without
+    /// excluding writers (#1801).
+    #[must_use]
+    pub fn last(&self) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.inner.last())
+    }
+
+    /// Smallest entry with key `>= key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn next_at_or_after(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| self.inner.next_at_or_after(nf)))
+    }
+
+    /// Smallest entry with key `> key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn next_after(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| self.inner.next_after(nf)))
+    }
+
+    /// Largest entry with key `<= key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn prev_at_or_before(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| self.inner.prev_at_or_before(nf)))
+    }
+
+    /// Largest entry with key `< key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn prev_before(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| self.inner.prev_before(nf)))
+    }
+
+    /// Decodes the smallest entry's key into `buf`, without excluding writers
+    /// (#1801).
+    pub fn first_decode_into(
+        &self,
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(self.inner.first(), buf)
+    }
+
+    /// Decodes the largest entry's key into `buf`, without excluding writers
+    /// (#1801).
+    pub fn last_decode_into(
+        &self,
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(self.inner.last(), buf)
+    }
+
+    /// Decodes the key of the smallest entry `>= key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn next_at_or_after_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| self.inner.next_at_or_after(nf)),
+            buf,
+        )
+    }
+
+    /// Decodes the key of the smallest entry `> key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn next_after_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(with_encoded_key(key, |nf| self.inner.next_after(nf)), buf)
+    }
+
+    /// Decodes the key of the largest entry `<= key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn prev_at_or_before_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| self.inner.prev_at_or_before(nf)),
+            buf,
+        )
+    }
+
+    /// Decodes the key of the largest entry `< key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn prev_before_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(with_encoded_key(key, |nf| self.inner.prev_before(nf)), buf)
+    }
+
+    /// A validated ascending batch cursor over every entry, without excluding
+    /// writers (#1801).
+    #[must_use]
+    pub fn cursor(&self) -> SyncOrderedBytesCursor<'a, '_> {
+        // Reconstruct through `self.inner`'s map and reader slot.
+        SyncOrderedBytesCursor::from_str_cursor(self.inner.cursor())
+    }
+
+    /// A validated ascending batch cursor over `[lo, hi)` (`lo` inclusive,
+    /// `hi` exclusive; #1801).
+    #[must_use]
+    pub fn range_cursor(&self, lo: &[u8], hi: &[u8]) -> SyncOrderedBytesCursor<'a, '_> {
+        with_encoded_key(lo, |lo_nf| {
+            with_encoded_key(hi, |hi_nf| {
+                SyncOrderedBytesCursor::from_str_cursor(self.inner.range_cursor(lo_nf, hi_nf))
+            })
+        })
+    }
+
+    /// A validated ascending batch cursor over entries starting with `prefix`
+    /// (#1801).
+    #[must_use]
+    pub fn prefix_cursor(&self, prefix: &[u8]) -> SyncOrderedBytesCursor<'a, '_> {
+        with_encoded_key(prefix, |p_nf| {
+            SyncOrderedBytesCursor::from_str_cursor(self.inner.prefix_cursor(p_nf))
+        })
+    }
+
+    /// A validated descending batch cursor over every entry, without excluding
+    /// writers (#1801).
+    #[must_use]
+    pub fn rev_cursor(&self) -> SyncOrderedBytesRevCursor<'a, '_> {
+        SyncOrderedBytesRevCursor::from_str_cursor(self.inner.rev_cursor())
+    }
+
+    /// A validated descending batch cursor over `[lo, hi)` (`lo` inclusive,
+    /// `hi` exclusive; #1801).
+    #[must_use]
+    pub fn rev_range_cursor(&self, lo: &[u8], hi: &[u8]) -> SyncOrderedBytesRevCursor<'a, '_> {
+        with_encoded_key(lo, |lo_nf| {
+            with_encoded_key(hi, |hi_nf| {
+                SyncOrderedBytesRevCursor::from_str_cursor(
+                    self.inner.rev_range_cursor(lo_nf, hi_nf),
+                )
+            })
+        })
+    }
+
+    /// A validated descending batch cursor over entries starting with `prefix`
+    /// (#1801).
+    #[must_use]
+    pub fn rev_prefix_cursor(&self, prefix: &[u8]) -> SyncOrderedBytesRevCursor<'a, '_> {
+        with_encoded_key(prefix, |p_nf| {
+            SyncOrderedBytesRevCursor::from_str_cursor(self.inner.rev_prefix_cursor(p_nf))
+        })
+    }
 }
 
 /// A reader that **owns** its map handle instead of borrowing it.
@@ -18139,8 +18535,8 @@ impl OrderedBytesReader<'_> {
 /// [`OrderedBytesReader`] borrows, which makes it impossible to cache: a
 /// `#[pyclass]`, a thread-local, or any struct outliving the call cannot hold
 /// it. This is the ordered bytes map's counterpart of [`OwnedBytesReader`]
-/// (#1194), with the point lookups of [`OrderedBytesReader`]. Ordered reads
-/// stay on [`SyncExpanseOrderedBytesMap`], under the writer lock.
+/// (#1194), with the point lookups, optimistic ordered reads and validated
+/// forward/reverse batch cursors of [`OrderedBytesReader`] (#1801).
 ///
 /// One [`Reader`] owns a single epoch slot and its pins are not reentrant, so
 /// an `OwnedOrderedBytesReader` is `Send`, not `Sync`: give each thread its
@@ -18170,6 +18566,177 @@ impl OwnedOrderedBytesReader {
     #[must_use]
     pub fn contains(&self, key: &[u8]) -> bool {
         self.get(key).is_some()
+    }
+
+    fn ordered(&self, seek: StrSeek<'_>) -> Option<(Vec<u8>, u64)> {
+        str_ordered_walk!(self.map.inner, &self.reader, seek)
+    }
+
+    fn raw_next_after(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        with_encoded_key(key, |nf| {
+            let mut succ = Vec::with_capacity(nf.len() + 1);
+            succ.extend_from_slice(nf.as_bytes());
+            succ.push(1);
+            // SAFETY: `nf` is NUL-free and the appended byte is `1`.
+            let probe = unsafe { NulFreeStr::new_unchecked(&succ) };
+            self.ordered(StrSeek::AtOrAfter(probe))
+        })
+    }
+
+    /// Smallest entry `(key, value)`, without excluding writers (#1801).
+    #[must_use]
+    pub fn first(&self) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.ordered(StrSeek::AtOrAfter(
+            // SAFETY: the empty key contains no NUL.
+            unsafe { NulFreeStr::new_unchecked(&[]) },
+        )))
+    }
+
+    /// Largest entry `(key, value)`, without excluding writers (#1801).
+    #[must_use]
+    pub fn last(&self) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.ordered(StrSeek::Last))
+    }
+
+    /// Smallest entry with key `>= key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn next_at_or_after(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| {
+            self.ordered(StrSeek::AtOrAfter(nf))
+        }))
+    }
+
+    /// Smallest entry with key `> key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn next_after(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.raw_next_after(key))
+    }
+
+    /// Largest entry with key `<= key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn prev_at_or_before(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| {
+            self.ordered(StrSeek::AtOrBefore(nf))
+        }))
+    }
+
+    /// Largest entry with key `< key`, without excluding writers (#1801).
+    #[must_use]
+    pub fn prev_before(&self, key: &[u8]) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(with_encoded_key(key, |nf| {
+            self.ordered(StrSeek::Before(nf))
+        }))
+    }
+
+    /// Decodes the smallest entry's key into `buf`, without excluding writers
+    /// (#1801).
+    pub fn first_decode_into(
+        &self,
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            self.ordered(StrSeek::AtOrAfter(
+                // SAFETY: the empty key contains no NUL.
+                unsafe { NulFreeStr::new_unchecked(&[]) },
+            )),
+            buf,
+        )
+    }
+
+    /// Decodes the largest entry's key into `buf`, without excluding writers
+    /// (#1801).
+    pub fn last_decode_into(
+        &self,
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(self.ordered(StrSeek::Last), buf)
+    }
+
+    /// Decodes the key of the smallest entry `>= key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn next_at_or_after_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| self.ordered(StrSeek::AtOrAfter(nf))),
+            buf,
+        )
+    }
+
+    /// Decodes the key of the smallest entry `> key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn next_after_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(self.raw_next_after(key), buf)
+    }
+
+    /// Decodes the key of the largest entry `<= key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn prev_at_or_before_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| self.ordered(StrSeek::AtOrBefore(nf))),
+            buf,
+        )
+    }
+
+    /// Decodes the key of the largest entry `< key` into `buf`, without
+    /// excluding writers (#1801).
+    pub fn prev_before_decode_into(
+        &self,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| self.ordered(StrSeek::Before(nf))),
+            buf,
+        )
+    }
+
+    /// A validated ascending batch cursor over every entry (#1801).
+    #[must_use]
+    pub fn cursor(&self) -> SyncOrderedBytesCursor<'_, '_> {
+        SyncOrderedBytesCursor::new(&self.map, &self.reader)
+    }
+
+    /// A validated ascending batch cursor over `[lo, hi)` (#1801).
+    #[must_use]
+    pub fn range_cursor(&self, lo: &[u8], hi: &[u8]) -> SyncOrderedBytesCursor<'_, '_> {
+        SyncOrderedBytesCursor::range(&self.map, &self.reader, lo, hi)
+    }
+
+    /// A validated ascending batch cursor over entries starting with `prefix`
+    /// (#1801).
+    #[must_use]
+    pub fn prefix_cursor(&self, prefix: &[u8]) -> SyncOrderedBytesCursor<'_, '_> {
+        SyncOrderedBytesCursor::prefix(&self.map, &self.reader, prefix)
+    }
+
+    /// A validated descending batch cursor over every entry (#1801).
+    #[must_use]
+    pub fn rev_cursor(&self) -> SyncOrderedBytesRevCursor<'_, '_> {
+        SyncOrderedBytesRevCursor::new(&self.map, &self.reader)
+    }
+
+    /// A validated descending batch cursor over `[lo, hi)` (#1801).
+    #[must_use]
+    pub fn rev_range_cursor(&self, lo: &[u8], hi: &[u8]) -> SyncOrderedBytesRevCursor<'_, '_> {
+        SyncOrderedBytesRevCursor::range(&self.map, &self.reader, lo, hi)
+    }
+
+    /// A validated descending batch cursor over entries starting with `prefix`
+    /// (#1801).
+    #[must_use]
+    pub fn rev_prefix_cursor(&self, prefix: &[u8]) -> SyncOrderedBytesRevCursor<'_, '_> {
+        SyncOrderedBytesRevCursor::prefix(&self.map, &self.reader, prefix)
     }
 }
 
@@ -18218,6 +18785,323 @@ impl DetachedOrderedBytesReader {
     #[must_use]
     pub fn contains(&self, map: &SyncExpanseOrderedBytesMap, key: &[u8]) -> bool {
         self.get(map, key).is_some()
+    }
+
+    fn ordered(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        seek: StrSeek<'_>,
+    ) -> Option<(Vec<u8>, u64)> {
+        str_ordered_walk!(map.inner, map.inner.registered(&self.reader), seek)
+    }
+
+    fn raw_next_after(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+    ) -> Option<(Vec<u8>, u64)> {
+        let reader = map.inner.registered(&self.reader);
+        with_encoded_key(key, |nf| {
+            let mut succ = Vec::with_capacity(nf.len() + 1);
+            succ.extend_from_slice(nf.as_bytes());
+            succ.push(1);
+            // SAFETY: `nf` is NUL-free and the appended byte is `1`.
+            let probe = unsafe { NulFreeStr::new_unchecked(&succ) };
+            str_ordered_walk!(map.inner, reader, StrSeek::AtOrAfter(probe))
+        })
+    }
+
+    /// Smallest entry `(key, value)`, without excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `map` does not share this reader's collector, before any node
+    /// of `map` is read.
+    #[must_use]
+    pub fn first(&self, map: &SyncExpanseOrderedBytesMap) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.ordered(
+            map,
+            StrSeek::AtOrAfter(
+                // SAFETY: the empty key contains no NUL.
+                unsafe { NulFreeStr::new_unchecked(&[]) },
+            ),
+        ))
+    }
+
+    /// Largest entry `(key, value)`, without excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn last(&self, map: &SyncExpanseOrderedBytesMap) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.ordered(map, StrSeek::Last))
+    }
+
+    /// Smallest entry with key `>= key`, without excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn next_at_or_after(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+    ) -> Option<(Vec<u8>, u64)> {
+        let reader = map.inner.registered(&self.reader);
+        decode_ordered_entry(with_encoded_key(key, |nf| {
+            str_ordered_walk!(map.inner, reader, StrSeek::AtOrAfter(nf))
+        }))
+    }
+
+    /// Smallest entry with key `> key`, without excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn next_after(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+    ) -> Option<(Vec<u8>, u64)> {
+        decode_ordered_entry(self.raw_next_after(map, key))
+    }
+
+    /// Largest entry with key `<= key`, without excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn prev_at_or_before(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+    ) -> Option<(Vec<u8>, u64)> {
+        let reader = map.inner.registered(&self.reader);
+        decode_ordered_entry(with_encoded_key(key, |nf| {
+            str_ordered_walk!(map.inner, reader, StrSeek::AtOrBefore(nf))
+        }))
+    }
+
+    /// Largest entry with key `< key`, without excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn prev_before(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+    ) -> Option<(Vec<u8>, u64)> {
+        let reader = map.inner.registered(&self.reader);
+        decode_ordered_entry(with_encoded_key(key, |nf| {
+            str_ordered_walk!(map.inner, reader, StrSeek::Before(nf))
+        }))
+    }
+
+    /// Decodes the smallest entry's key into `buf`, without excluding writers
+    /// (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    pub fn first_decode_into(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(
+            self.ordered(
+                map,
+                StrSeek::AtOrAfter(
+                    // SAFETY: the empty key contains no NUL.
+                    unsafe { NulFreeStr::new_unchecked(&[]) },
+                ),
+            ),
+            buf,
+        )
+    }
+
+    /// Decodes the largest entry's key into `buf`, without excluding writers
+    /// (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    pub fn last_decode_into(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(self.ordered(map, StrSeek::Last), buf)
+    }
+
+    /// Decodes the key of the smallest entry `>= key` into `buf`, without
+    /// excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    pub fn next_at_or_after_decode_into(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        let reader = map.inner.registered(&self.reader);
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| {
+                str_ordered_walk!(map.inner, reader, StrSeek::AtOrAfter(nf))
+            }),
+            buf,
+        )
+    }
+
+    /// Decodes the key of the smallest entry `> key` into `buf`, without
+    /// excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    pub fn next_after_decode_into(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        decode_ordered_entry_into(self.raw_next_after(map, key), buf)
+    }
+
+    /// Decodes the key of the largest entry `<= key` into `buf`, without
+    /// excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    pub fn prev_at_or_before_decode_into(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        let reader = map.inner.registered(&self.reader);
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| {
+                str_ordered_walk!(map.inner, reader, StrSeek::AtOrBefore(nf))
+            }),
+            buf,
+        )
+    }
+
+    /// Decodes the key of the largest entry `< key` into `buf`, without
+    /// excluding writers (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    pub fn prev_before_decode_into(
+        &self,
+        map: &SyncExpanseOrderedBytesMap,
+        key: &[u8],
+        buf: &mut [u8],
+    ) -> Result<Option<(usize, u64)>, EscapeDecodeError> {
+        let reader = map.inner.registered(&self.reader);
+        decode_ordered_entry_into(
+            with_encoded_key(key, |nf| {
+                str_ordered_walk!(map.inner, reader, StrSeek::Before(nf))
+            }),
+            buf,
+        )
+    }
+
+    /// A validated ascending batch cursor over every entry of `map` (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn cursor<'m>(
+        &self,
+        map: &'m SyncExpanseOrderedBytesMap,
+    ) -> SyncOrderedBytesCursor<'m, '_> {
+        SyncOrderedBytesCursor::new(map, &self.reader)
+    }
+
+    /// A validated ascending batch cursor over `[lo, hi)` (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn range_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseOrderedBytesMap,
+        lo: &[u8],
+        hi: &[u8],
+    ) -> SyncOrderedBytesCursor<'m, '_> {
+        SyncOrderedBytesCursor::range(map, &self.reader, lo, hi)
+    }
+
+    /// A validated ascending batch cursor over entries starting with `prefix`
+    /// (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn prefix_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseOrderedBytesMap,
+        prefix: &[u8],
+    ) -> SyncOrderedBytesCursor<'m, '_> {
+        SyncOrderedBytesCursor::prefix(map, &self.reader, prefix)
+    }
+
+    /// A validated descending batch cursor over every entry of `map` (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn rev_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseOrderedBytesMap,
+    ) -> SyncOrderedBytesRevCursor<'m, '_> {
+        SyncOrderedBytesRevCursor::new(map, &self.reader)
+    }
+
+    /// A validated descending batch cursor over `[lo, hi)` (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn rev_range_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseOrderedBytesMap,
+        lo: &[u8],
+        hi: &[u8],
+    ) -> SyncOrderedBytesRevCursor<'m, '_> {
+        SyncOrderedBytesRevCursor::range(map, &self.reader, lo, hi)
+    }
+
+    /// A validated descending batch cursor over entries starting with `prefix`
+    /// (#1801).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[must_use]
+    pub fn rev_prefix_cursor<'m>(
+        &self,
+        map: &'m SyncExpanseOrderedBytesMap,
+        prefix: &[u8],
+    ) -> SyncOrderedBytesRevCursor<'m, '_> {
+        SyncOrderedBytesRevCursor::prefix(map, &self.reader, prefix)
     }
 }
 

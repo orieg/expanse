@@ -2564,7 +2564,25 @@ impl core::panic::unwind_safe::UnwindSafe for expanse_trie::sync::DetachedMapRea
 pub struct expanse_trie::sync::DetachedOrderedBytesReader
 impl expanse_trie::sync::DetachedOrderedBytesReader
 pub fn expanse_trie::sync::DetachedOrderedBytesReader::contains(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> bool
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseOrderedBytesMap) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::first(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::first_decode_into(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
 pub fn expanse_trie::sync::DetachedOrderedBytesReader::get(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::last(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::last_decode_into(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::next_after(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::next_after_decode_into(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::next_at_or_after(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::next_at_or_after_decode_into(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::prefix_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::prev_at_or_before(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::prev_at_or_before_decode_into(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::prev_before(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::prev_before_decode_into(&self, &expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::range_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8], &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::rev_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseOrderedBytesMap) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::rev_prefix_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedOrderedBytesReader::rev_range_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &[u8], &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, '_>
 impl core::marker::Freeze for expanse_trie::sync::DetachedOrderedBytesReader
 impl core::marker::Send for expanse_trie::sync::DetachedOrderedBytesReader
 impl !core::marker::Sync for expanse_trie::sync::DetachedOrderedBytesReader
@@ -2601,6 +2619,9 @@ pub fn expanse_trie::sync::DetachedStrReader::prefix_cursor<'m>(&self, &'m expan
 pub fn expanse_trie::sync::DetachedStrReader::prev_at_or_before(&self, &expanse_trie::sync::SyncExpanseStrMap, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
 pub fn expanse_trie::sync::DetachedStrReader::prev_before(&self, &expanse_trie::sync::SyncExpanseStrMap, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
 pub fn expanse_trie::sync::DetachedStrReader::range_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseStrMap, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedStrReader::rev_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseStrMap) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedStrReader::rev_prefix_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseStrMap, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, '_>
+pub fn expanse_trie::sync::DetachedStrReader::rev_range_cursor<'m>(&self, &'m expanse_trie::sync::SyncExpanseStrMap, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, '_>
 impl core::marker::Freeze for expanse_trie::sync::DetachedStrReader
 impl core::marker::Send for expanse_trie::sync::DetachedStrReader
 impl !core::marker::Sync for expanse_trie::sync::DetachedStrReader
@@ -2646,9 +2667,27 @@ impl<'a> core::marker::UnsafeUnpin for expanse_trie::sync::OrderedBytesExclusive
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync::OrderedBytesExclusive<'a>
 impl<'a> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync::OrderedBytesExclusive<'a>
 pub struct expanse_trie::sync::OrderedBytesReader<'a>
-impl expanse_trie::sync::OrderedBytesReader<'_>
-pub fn expanse_trie::sync::OrderedBytesReader<'_>::contains(&self, &[u8]) -> bool
-pub fn expanse_trie::sync::OrderedBytesReader<'_>::get(&self, &[u8]) -> core::option::Option<u64>
+impl<'a> expanse_trie::sync::OrderedBytesReader<'a>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::contains(&self, &[u8]) -> bool
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::cursor(&self) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'a, '_>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::first(&self) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::first_decode_into(&self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::get(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::last(&self) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::last_decode_into(&self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::next_after(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::next_after_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::next_at_or_after(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::next_at_or_after_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::prefix_cursor(&self, &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'a, '_>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::prev_at_or_before(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::prev_at_or_before_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::prev_before(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::prev_before_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::range_cursor(&self, &[u8], &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'a, '_>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::rev_cursor(&self) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'a, '_>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::rev_prefix_cursor(&self, &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'a, '_>
+pub fn expanse_trie::sync::OrderedBytesReader<'a>::rev_range_cursor(&self, &[u8], &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'a, '_>
 impl<'a> core::marker::Freeze for expanse_trie::sync::OrderedBytesReader<'a>
 impl<'a> core::marker::Send for expanse_trie::sync::OrderedBytesReader<'a>
 impl<'a> !core::marker::Sync for expanse_trie::sync::OrderedBytesReader<'a>
@@ -2702,7 +2741,25 @@ impl !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync::OwnedMapReade
 pub struct expanse_trie::sync::OwnedOrderedBytesReader
 impl expanse_trie::sync::OwnedOrderedBytesReader
 pub fn expanse_trie::sync::OwnedOrderedBytesReader::contains(&self, &[u8]) -> bool
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::cursor(&self) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::first(&self) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::first_decode_into(&self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
 pub fn expanse_trie::sync::OwnedOrderedBytesReader::get(&self, &[u8]) -> core::option::Option<u64>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::last(&self) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::last_decode_into(&self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::next_after(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::next_after_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::next_at_or_after(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::next_at_or_after_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::prefix_cursor(&self, &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::prev_at_or_before(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::prev_at_or_before_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::prev_before(&self, &[u8]) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::prev_before_decode_into(&self, &[u8], &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::range_cursor(&self, &[u8], &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::rev_cursor(&self) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::rev_prefix_cursor(&self, &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedOrderedBytesReader::rev_range_cursor(&self, &[u8], &[u8]) -> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'_, '_>
 impl core::marker::Freeze for expanse_trie::sync::OwnedOrderedBytesReader
 impl core::marker::Send for expanse_trie::sync::OwnedOrderedBytesReader
 impl !core::marker::Sync for expanse_trie::sync::OwnedOrderedBytesReader
@@ -2739,6 +2796,9 @@ pub fn expanse_trie::sync::OwnedStrReader::prefix_cursor(&self, &expanse_trie::s
 pub fn expanse_trie::sync::OwnedStrReader::prev_at_or_before(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
 pub fn expanse_trie::sync::OwnedStrReader::prev_before(&self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(alloc::vec::Vec<u8>, u64)>
 pub fn expanse_trie::sync::OwnedStrReader::range_cursor(&self, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedStrReader::rev_cursor(&self) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedStrReader::rev_prefix_cursor(&self, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'_, '_>
+pub fn expanse_trie::sync::OwnedStrReader::rev_range_cursor(&self, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'_, '_>
 impl core::marker::Freeze for expanse_trie::sync::OwnedStrReader
 impl core::marker::Send for expanse_trie::sync::OwnedStrReader
 impl !core::marker::Sync for expanse_trie::sync::OwnedStrReader
@@ -2793,6 +2853,9 @@ impl<'a> expanse_trie::sync::StrReader<'a>
 pub fn expanse_trie::sync::StrReader<'a>::cursor(&self) -> expanse_trie::sync_str_cursor::SyncStrMapCursor<'a, '_>
 pub fn expanse_trie::sync::StrReader<'a>::prefix_cursor(&self, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapCursor<'a, '_>
 pub fn expanse_trie::sync::StrReader<'a>::range_cursor(&self, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapCursor<'a, '_>
+pub fn expanse_trie::sync::StrReader<'a>::rev_cursor(&self) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'a, '_>
+pub fn expanse_trie::sync::StrReader<'a>::rev_prefix_cursor(&self, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'a, '_>
+pub fn expanse_trie::sync::StrReader<'a>::rev_range_cursor(&self, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'a, '_>
 impl<'a> core::marker::Freeze for expanse_trie::sync::StrReader<'a>
 impl<'a> core::marker::Send for expanse_trie::sync::StrReader<'a>
 impl<'a> !core::marker::Sync for expanse_trie::sync::StrReader<'a>
@@ -3045,6 +3108,40 @@ impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_cursor::SyncMapCursor<'m
 impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_cursor::SyncMapCursor<'m, 'r>
 impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_cursor::SyncMapCursor<'m, 'r>
 impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_cursor::SyncMapCursor<'m, 'r>
+pub struct expanse_trie::sync::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::advance_to(&mut self, &[u8]) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::current(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::new(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::next(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::next_decode_into(&mut self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::prefix(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::range(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8], &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::set_batch_cap(&mut self, usize)
+impl<'m, 'r> core::marker::Freeze for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Send for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Sync for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+pub struct expanse_trie::sync::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::advance_to(&mut self, &[u8]) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::current(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::new(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::next(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::next_decode_into(&mut self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::prefix(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::range(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8], &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::set_batch_cap(&mut self, usize)
+impl<'m, 'r> core::marker::Freeze for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Send for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Sync for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
 pub struct expanse_trie::sync::SyncStrMapCursor<'m, 'r>
 impl<'m, 'r> expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 pub fn expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>::advance_to(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(&[u8], u64)>
@@ -3062,6 +3159,24 @@ impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncStrMapCu
 impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
+pub struct expanse_trie::sync::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::advance_to(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::current(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::end_bound(&self) -> &[u8]
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::new(&'m expanse_trie::sync::SyncExpanseStrMap, &'r expanse_trie::occ::Reader) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::next(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::prefix(&'m expanse_trie::sync::SyncExpanseStrMap, &'r expanse_trie::occ::Reader, &expanse_trie::strmap::NulFreeStr) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::range(&'m expanse_trie::sync::SyncExpanseStrMap, &'r expanse_trie::occ::Reader, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::set_batch_cap(&mut self, usize)
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::upper_bound(&self) -> core::option::Option<&[u8]>
+impl<'m, 'r> core::marker::Freeze for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Send for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Sync for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
 pub mod expanse_trie::sync32
 pub enum expanse_trie::sync32::WriteError
 pub expanse_trie::sync32::WriteError::ArenaFull
@@ -3191,6 +3306,40 @@ impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_cur
 impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_cursor::SyncMapCursor<'m, 'r>
 pub const expanse_trie::sync_cursor::BATCH_CAP: usize
 pub mod expanse_trie::sync_str_cursor
+pub struct expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::advance_to(&mut self, &[u8]) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::current(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::new(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::next(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::next_decode_into(&mut self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::prefix(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::range(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8], &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>::set_batch_cap(&mut self, usize)
+impl<'m, 'r> core::marker::Freeze for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Send for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Sync for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesCursor<'m, 'r>
+pub struct expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::advance_to(&mut self, &[u8]) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::current(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::new(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::next(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::next_decode_into(&mut self, &mut [u8]) -> core::result::Result<core::option::Option<(usize, u64)>, expanse_trie::domain::EscapeDecodeError>
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::prefix(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::range(&'m expanse_trie::sync::SyncExpanseOrderedBytesMap, &'r expanse_trie::occ::Reader, &[u8], &[u8]) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>::set_batch_cap(&mut self, usize)
+impl<'m, 'r> core::marker::Freeze for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Send for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Sync for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncOrderedBytesRevCursor<'m, 'r>
 pub struct expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 impl<'m, 'r> expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 pub fn expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>::advance_to(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(&[u8], u64)>
@@ -3208,6 +3357,24 @@ impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncStrMapCu
 impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
 impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapCursor<'m, 'r>
+pub struct expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::advance_to(&mut self, &expanse_trie::strmap::NulFreeStr) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::current(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::end_bound(&self) -> &[u8]
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::new(&'m expanse_trie::sync::SyncExpanseStrMap, &'r expanse_trie::occ::Reader) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::next(&mut self) -> core::option::Option<(&[u8], u64)>
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::prefix(&'m expanse_trie::sync::SyncExpanseStrMap, &'r expanse_trie::occ::Reader, &expanse_trie::strmap::NulFreeStr) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::range(&'m expanse_trie::sync::SyncExpanseStrMap, &'r expanse_trie::occ::Reader, &expanse_trie::strmap::NulFreeStr, &expanse_trie::strmap::NulFreeStr) -> Self
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::set_batch_cap(&mut self, usize)
+pub fn expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>::upper_bound(&self) -> core::option::Option<&[u8]>
+impl<'m, 'r> core::marker::Freeze for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Send for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::marker::Sync for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::Unpin for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> core::marker::UnsafeUnpin for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
+impl<'m, 'r> !core::panic::unwind_safe::UnwindSafe for expanse_trie::sync_str_cursor::SyncStrMapRevCursor<'m, 'r>
 pub const expanse_trie::sync_str_cursor::STR_BATCH_CAP: usize
 pub const expanse_trie::sync_str_cursor::STR_KEY_ARENA: usize
 pub mod expanse_trie::types

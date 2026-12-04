@@ -1094,11 +1094,56 @@ pub(crate) enum ScanEnd {
         /// No entry within the bound follows the batch.
         last: bool,
     },
-    /// Nothing at or after the probe within the bound.
+    /// Nothing within the bound.
     Exhausted,
-    /// Nothing copied, and nothing between the probe and the restart key:
+    /// Nothing copied, and nothing between the probe and the restart bound:
     /// the next attempt starts there.
     Restart,
+    /// Validated depth / `0xFF`-ceiling overflow: fill this batch under the
+    /// writer lock at once.
+    Overflow,
+}
+
+/// Direction and inclusivity of [`ExpanseStrMap::rev_scan_validated`]'s upper
+/// starting bound (#1801).
+#[cfg(feature = "std")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RevKind {
+    /// Unbounded above: start at the largest entry of the map.
+    Unbounded,
+    /// Inclusive upper bound (`<= key`).
+    AtOrBefore,
+    /// Exclusive upper bound (`< key`).
+    Before,
+}
+
+/// Reusable upper-bound bookmark for [`ExpanseStrMap::rev_scan_validated`]
+/// (#1801). `key` is NUL-free when `kind != RevKind::Unbounded`.
+#[cfg(feature = "std")]
+#[derive(Clone, Debug)]
+pub(crate) struct RevBound {
+    pub(crate) kind: RevKind,
+    pub(crate) key: Vec<u8>,
+}
+
+#[cfg(feature = "std")]
+impl RevBound {
+    /// True when `self` admits a strictly smaller subset of keys than `prev`,
+    /// guaranteeing every validated restart makes progress.
+    #[inline]
+    pub(crate) fn strictly_below(&self, prev: &Self) -> bool {
+        match (self.kind, prev.kind) {
+            (RevKind::Unbounded, _) => false,
+            (_, RevKind::Unbounded) => true,
+            _ => match self.key.as_slice().cmp(prev.key.as_slice()) {
+                core::cmp::Ordering::Less => true,
+                core::cmp::Ordering::Greater => false,
+                core::cmp::Ordering::Equal => {
+                    self.kind == RevKind::Before && prev.kind == RevKind::AtOrBefore
+                }
+            },
+        }
+    }
 }
 
 /// One level the scan walk holds within an attempt (§33.11.2): what a
@@ -1136,6 +1181,61 @@ fn concat_below(mid: &[u8], tail: &[u8], h: &[u8]) -> bool {
         core::cmp::Ordering::Equal if m < mid.len() => false,
         core::cmp::Ordering::Equal => tail < &h[m..],
         o => o.is_lt(),
+    }
+}
+
+/// True when `mid ++ tail` sorts at or above `l`, byte-lexicographically.
+#[cfg(feature = "std")]
+#[inline]
+fn concat_at_or_above(mid: &[u8], tail: &[u8], l: &[u8]) -> bool {
+    let m = mid.len().min(l.len());
+    match mid[..m].cmp(&l[..m]) {
+        core::cmp::Ordering::Equal if m < mid.len() => true,
+        core::cmp::Ordering::Equal => tail >= &l[m..],
+        o => o.is_gt(),
+    }
+}
+
+/// How a level's initial `upto` chunk relates to `start` in
+/// [`ExpanseStrMap::rev_scan_validated`] (#1801).
+#[cfg(feature = "std")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RevProbeStep {
+    /// Ordinary drain from `upto`; `admit` turns on after this level.
+    Plain,
+    /// `upto == target` and `start.key.len() >= off + CHUNK`: follow a child at
+    /// `upto` with `probe = true, admit = false`, or filter a suffix leaf at
+    /// `upto` against `&start.key[off + CHUNK..]`.
+    ExactSuffix,
+    /// `exclusive && start.key.len() == off + CHUNK` (`upto = target - 1`): a
+    /// child at `upto` is the exact subtree `Before(start.key)` restarts into,
+    /// entered with `probe = false, admit = false` (retaining <= 8 versions at
+    /// this level); a suffix leaf at `upto` is already `< start.key` and needs
+    /// no filter.
+    ChildExact,
+}
+
+/// Initial `(upto_chunk, step)` at byte offset `off` for a bounded reverse scan
+/// (`start.kind != RevKind::Unbounded`). Returns `None` when no chunk at `off`
+/// can precede `start` (`Before(b"")` at `off == 0`).
+#[cfg(feature = "std")]
+#[inline]
+fn rev_probe_upto(start: &RevBound, off: usize) -> Option<(u64, RevProbeStep)> {
+    let exclusive = start.kind == RevKind::Before;
+    let s = start.key.as_slice();
+    let (target, target_terminal) = chunk_at(s, off);
+    if target_terminal {
+        if exclusive {
+            target.checked_sub(1).map(|u| (u, RevProbeStep::Plain))
+        } else {
+            Some((target, RevProbeStep::Plain))
+        }
+    } else if exclusive && s.len() == off + CHUNK {
+        // Every entry under `target` starts with all of `s`, so none is `< s`;
+        // `target - 1` is the exact predecessor subtree.
+        target.checked_sub(1).map(|u| (u, RevProbeStep::ChildExact))
+    } else {
+        Some((target, RevProbeStep::ExactSuffix))
     }
 }
 
@@ -3439,6 +3539,369 @@ impl ExpanseStrMap {
                     break;
                 }
             }
+        }
+    }
+
+    /// Descending twin of [`Self::scan_validated`] (#1801): fills `batch` in
+    /// strictly descending byte-lexicographic order with entries satisfying
+    /// `start` (`Unbounded`, `<= key`, or `< key`) and `>= lo`.
+    ///
+    /// Preserves the exact read-set bounds (`8d + 6` for the exact descent and
+    /// first drained level, `NESTED_ENTER_COST = 14` and `NESTED_RESUME_COST = 13`
+    /// for admitted nested drains) and memory-safety discipline of
+    /// [`Self::scan_validated`]. When a refused drain on an empty batch hits a
+    /// trailing `0xFF` run whose `prefix_end` cannot tighten `start` strictly,
+    /// returns [`ScanEnd::Overflow`] (after validating `rs` and `ver`) so the
+    /// caller fills that single batch under the writer lock without looping.
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::get_validated`].
+    #[cfg(feature = "std")]
+    pub(crate) unsafe fn rev_scan_validated<const CAP: usize>(
+        root: Option<NonNull<u8>>,
+        start: &RevBound,
+        lo: &[u8],
+        (ver, snap): (&crate::occ::SeqVersion, u64),
+        rs: &mut crate::sync_nav::ReadSet<CAP>,
+        (prefix, restart): (&mut Vec<u8>, &mut RevBound),
+        batch: &mut crate::sync_str_cursor::StrBatch,
+    ) -> Result<ScanEnd, crate::sync::Retry> {
+        use crate::occ::{node_validate, version_cell};
+        use crate::sync::Retry;
+        #[cfg(test)]
+        use crate::sync_str_cursor::test_hooks::{self as th, Control, Count, Site};
+
+        let finish = |end: ScanEnd, rs: &crate::sync_nav::ReadSet<CAP>| {
+            #[cfg(test)]
+            th::at(Site::Final);
+            #[cfg(test)]
+            let skip = th::control(Control::SkipFinalValidation);
+            #[cfg(not(test))]
+            let skip = false;
+            // SAFETY: same pin as every sample.
+            if (!skip && !unsafe { rs.validate_all() }) || !ver.validate(snap) {
+                return Err(Retry);
+            }
+            Ok(end)
+        };
+
+        batch.clear();
+        prefix.clear();
+        batch.levels.clear();
+        let Some(mut node) = root.map(|p| p.as_ptr().cast::<StrNode>().cast_const()) else {
+            return finish(ScanEnd::Exhausted, rs);
+        };
+
+        let refuse = |upto: Option<u64>,
+                      prefix: &[u8],
+                      batch: &crate::sync_str_cursor::StrBatch,
+                      restart: &mut RevBound,
+                      rs: &crate::sync_nav::ReadSet<CAP>| {
+            if batch.count > 0 {
+                return finish(ScanEnd::Batch { last: false }, rs);
+            }
+            restart.key.clear();
+            restart.key.extend_from_slice(prefix);
+            match upto {
+                Some(u) if is_terminal(u) => {
+                    let cb = u.to_be_bytes();
+                    let len = CHUNK - (u.trailing_zeros() / 8) as usize;
+                    restart.key.extend_from_slice(&cb[..len]);
+                    restart.kind = RevKind::AtOrBefore;
+                }
+                Some(u) => {
+                    restart.key.extend_from_slice(&u.to_be_bytes());
+                    if !crate::sync_str_cursor::increment_prefix_in_place(&mut restart.key) {
+                        return finish(ScanEnd::Overflow, rs);
+                    }
+                    restart.kind = RevKind::Before;
+                }
+                None => {
+                    if !crate::sync_str_cursor::increment_prefix_in_place(&mut restart.key) {
+                        return finish(ScanEnd::Overflow, rs);
+                    }
+                    restart.kind = RevKind::Before;
+                }
+            }
+            if !restart.strictly_below(start) {
+                return finish(ScanEnd::Overflow, rs);
+            }
+            #[cfg(test)]
+            th::count(Count::Restarts);
+            finish(ScanEnd::Restart, rs)
+        };
+
+        let climb = |levels: &mut Vec<ScanLevel>, prefix: &mut Vec<u8>| -> Option<u64> {
+            loop {
+                levels.pop();
+                if levels.is_empty() {
+                    return None;
+                }
+                let at = (levels.len() - 1) * CHUNK;
+                let mut cb = [0u8; CHUNK];
+                cb.copy_from_slice(&prefix[at..at + CHUNK]);
+                prefix.truncate(at);
+                #[cfg(test)]
+                th::count(Count::Climbs);
+                if let Some(prev) = u64::from_be_bytes(cb).checked_sub(1) {
+                    return Some(prev);
+                }
+            }
+        };
+
+        let exclusive = start.kind == RevKind::Before;
+        let mut tied = !lo.is_empty();
+        let mut probe = start.kind != RevKind::Unbounded;
+        let mut admit = false;
+        let mut entering = true;
+        let mut upto = u64::MAX;
+        let mut probe_step: RevProbeStep;
+        #[cfg(test)]
+        let (unadmitted, refused) = (
+            th::control(Control::SkipAdmission),
+            th::control(Control::RefuseAdmission),
+        );
+        #[cfg(not(test))]
+        let (unadmitted, refused) = (false, false);
+        let stop = |chunk: u64, v: u64| !is_terminal(chunk) && !is_suffix_ptr(v);
+
+        loop {
+            let off = if entering {
+                batch.levels.len()
+            } else {
+                batch.levels.len() - 1
+            } * CHUNK;
+            #[cfg(test)]
+            let resumed = !entering;
+            if entering {
+                if admit && (refused || !unadmitted && rs.len() + NESTED_ENTER_COST > CAP) {
+                    return refuse(None, prefix, batch, restart, rs);
+                }
+                // SAFETY: `node` is the published root or a child whose holder
+                // validated after its pointer was loaded; EBR-live under the pin.
+                let cover: *const u32 = unsafe { &raw const (*node).cover };
+                // SAFETY: the live node's cover word.
+                let csnap = unsafe { rs.sample(cover)? };
+                // SAFETY: a by-value copy, checked against the cover below.
+                let msnap = unsafe { MapCore::occ_snapshot_of(&raw const (*node).map) };
+                #[cfg(test)]
+                th::at(Site::LevelEntry);
+                // SAFETY: the live node's cover word.
+                let held = node_validate(unsafe { version_cell(cover) }, csnap);
+                #[cfg(test)]
+                let skip = th::control(Control::SkipCoverCheck);
+                #[cfg(not(test))]
+                let skip = false;
+                if !skip && !held {
+                    return Err(Retry);
+                }
+                #[cfg(test)]
+                if !held {
+                    th::count(Count::UnvalidatedDerefs);
+                }
+                batch.levels.push(ScanLevel {
+                    cover,
+                    csnap,
+                    msnap,
+                    tied,
+                });
+                entering = false;
+                if probe {
+                    if let Some((u, step)) = rev_probe_upto(start, off) {
+                        upto = u;
+                        probe_step = step;
+                    } else {
+                        probe = false;
+                        admit = true;
+                        let Some(prev) = climb(&mut batch.levels, prefix) else {
+                            let end = if batch.count > 0 {
+                                ScanEnd::Batch { last: true }
+                            } else {
+                                ScanEnd::Exhausted
+                            };
+                            return finish(end, rs);
+                        };
+                        upto = prev;
+                        continue;
+                    }
+                } else {
+                    upto = u64::MAX;
+                    probe_step = RevProbeStep::Plain;
+                }
+            } else {
+                probe_step = RevProbeStep::Plain;
+                if admit && (refused || !unadmitted && rs.len() + NESTED_RESUME_COST > CAP) {
+                    return refuse(Some(upto), prefix, batch, restart, rs);
+                }
+            }
+            #[cfg(test)]
+            if resumed {
+                th::count(Count::Resumes);
+            }
+            let ScanLevel {
+                cover,
+                csnap,
+                msnap,
+                tied: level_tied,
+            } = batch.levels[batch.levels.len() - 1];
+
+            let floor_chunk = if level_tied { chunk_at(lo, off).0 } else { 0 };
+            if upto < floor_chunk {
+                let end = if batch.count > 0 {
+                    ScanEnd::Batch { last: true }
+                } else {
+                    ScanEnd::Exhausted
+                };
+                return finish(end, rs);
+            }
+
+            let mark = rs.len();
+            let mut d = crate::sync_str_cursor::RevSubDrain {
+                buf: &mut batch.pairs,
+                count: 0,
+                floor_chunk,
+                past_end: false,
+                stopped: false,
+                cut: false,
+            };
+            // SAFETY: the root state was copied under `cover` and validated
+            // against it when the level was entered, the cover stays in the
+            // read set, and the caller's pin is held throughout.
+            unsafe {
+                crate::sync_str_cursor::drain_submap_rev(
+                    msnap, upto, cover, csnap, rs, &mut d, &stop,
+                )?;
+            }
+            debug_assert!(
+                rs.len() - mark <= NESTED_RESUME_COST,
+                "a reverse sub-map drain exceeded its admission cost"
+            );
+            let (n, past_end) = (d.count, d.past_end);
+            #[cfg(test)]
+            th::add(Count::DrainedPairs, n as u64);
+            let more = d.stopped || d.cut || n == d.buf.len();
+            #[cfg(test)]
+            th::at(Site::Drained);
+            if batch.pairs[..n].iter().any(|&(c, _)| !is_terminal(c)) {
+                // SAFETY: the live cover; entries sampled under the pin.
+                let held = node_validate(unsafe { version_cell(cover) }, csnap)
+                    && unsafe { rs.validate_from(mark) };
+                #[cfg(test)]
+                let skip = th::control(Control::SkipHolderCheck);
+                #[cfg(not(test))]
+                let skip = false;
+                if !skip && !held {
+                    #[cfg(test)]
+                    th::count(Count::HolderRetries);
+                    return Err(Retry);
+                }
+                #[cfg(test)]
+                if !held {
+                    th::count(Count::UnvalidatedDerefs);
+                }
+            }
+
+            let mut first = 0;
+            if probe_step != RevProbeStep::Plain
+                && n > 0
+                && batch.pairs[0].0 == upto
+                && !is_terminal(upto)
+            {
+                let v = batch.pairs[0].1;
+                if !is_suffix_ptr(v) {
+                    prefix.extend_from_slice(&upto.to_be_bytes());
+                    tied = level_tied && upto == floor_chunk;
+                    node = unpack_child(v).cast_const();
+                    entering = true;
+                    if probe_step == RevProbeStep::ChildExact {
+                        probe = false;
+                    }
+                    continue;
+                }
+                if probe_step == RevProbeStep::ExactSuffix {
+                    // SAFETY: the holder validated after the pointer was loaded.
+                    let bytes = unsafe { suffix_bytes(unpack_suffix(v)) };
+                    let rem = &start.key[off + CHUNK..];
+                    let too_high = if exclusive { bytes >= rem } else { bytes > rem };
+                    if too_high {
+                        first = 1;
+                    }
+                }
+            }
+            probe = false;
+            admit = true;
+
+            let mut child = None;
+            for j in first..n {
+                let (chunk, v) = batch.pairs[j];
+                #[cfg(test)]
+                th::count(Count::ConsumedPairs);
+                let cb = chunk.to_be_bytes();
+                let (mid, tail, value): (&[u8], &[u8], u64) = if is_terminal(chunk) {
+                    let len = CHUNK - (chunk.trailing_zeros() / 8) as usize;
+                    (&cb[..len], &[], v)
+                } else if is_suffix_ptr(v) {
+                    let sfx: *const StrSuffix = unpack_suffix(v);
+                    // SAFETY: the holder validated after the pointer was
+                    // loaded, so `sfx` was published then, and EBR keeps it
+                    // mapped under the pin; header and bytes are write-once.
+                    unsafe {
+                        (
+                            &cb[..],
+                            suffix_bytes(sfx),
+                            crate::bits::shared_word::load::<true>(
+                                (&raw const (*sfx).value).cast_mut(),
+                            ),
+                        )
+                    }
+                } else {
+                    child = Some((chunk, v));
+                    break;
+                };
+                if level_tied
+                    && chunk == floor_chunk
+                    && !concat_at_or_above(mid, tail, &lo[off.min(lo.len())..])
+                {
+                    let end = if batch.count > 0 {
+                        ScanEnd::Batch { last: true }
+                    } else {
+                        ScanEnd::Exhausted
+                    };
+                    return finish(end, rs);
+                }
+                if !batch.push(prefix, mid, tail, value) {
+                    return finish(ScanEnd::Batch { last: false }, rs);
+                }
+            }
+            if let Some((chunk, v)) = child {
+                prefix.extend_from_slice(&chunk.to_be_bytes());
+                tied = level_tied && chunk == floor_chunk;
+                node = unpack_child(v).cast_const();
+                entering = true;
+                continue;
+            }
+            if past_end {
+                let end = if batch.count > 0 {
+                    ScanEnd::Batch { last: true }
+                } else {
+                    ScanEnd::Exhausted
+                };
+                return finish(end, rs);
+            }
+            if more && let Some(prev) = batch.pairs[n - 1].0.checked_sub(1) {
+                upto = prev;
+                continue;
+            }
+            let Some(prev) = climb(&mut batch.levels, prefix) else {
+                let end = if batch.count > 0 {
+                    ScanEnd::Batch { last: true }
+                } else {
+                    ScanEnd::Exhausted
+                };
+                return finish(end, rs);
+            };
+            upto = prev;
         }
     }
 
