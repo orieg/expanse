@@ -137,14 +137,18 @@ fn map_remove_lower_bound_survives_refills() {
     let mut live: Vec<bool> = vec![true; 256];
     let mut x = 0x2545_F491_4F6C_DD1Du64;
     let mut demoted_at = None;
+    let mut refills = 0u32;
     for step in 0..2_000u32 {
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
         let d = (x % 256) as usize;
-        // Three removals for every refill, so the population drains.
-        if x.is_multiple_of(4) {
+        // Three removals for every refill, so the population drains. The
+        // choice reads bits above the digit: `x % 4` would only ever pick a
+        // refill for a digit that is a multiple of 4, which is never removed.
+        if (x >> 32).is_multiple_of(4) {
             if !live[d] {
+                refills += 1;
                 map.insert(key(d as u64), d as u64);
                 live[d] = true;
             }
@@ -162,6 +166,7 @@ fn map_remove_lower_bound_survives_refills() {
             break;
         }
     }
+    assert!(refills > 0, "the drain refilled no removed digit");
     assert_eq!(
         demoted_at,
         Some(expanse_trie::types::BRANCHU_TO_B_DOWN),
@@ -190,14 +195,18 @@ fn set_remove_lower_bound_survives_refills() {
     let mut live: Vec<bool> = vec![true; 256];
     let mut x = 0x2545_F491_4F6C_DD1Du64;
     let mut demoted_at = None;
+    let mut refills = 0u32;
     for step in 0..2_000u32 {
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
         let d = (x % 256) as usize;
-        // Three removals for every refill, so the population drains.
-        if x.is_multiple_of(4) {
+        // Three removals for every refill, so the population drains. The
+        // choice reads bits above the digit: `x % 4` would only ever pick a
+        // refill for a digit that is a multiple of 4, which is never removed.
+        if (x >> 32).is_multiple_of(4) {
             if !live[d] {
+                refills += 1;
                 set.insert(key(d as u64));
                 live[d] = true;
             }
@@ -215,6 +224,7 @@ fn set_remove_lower_bound_survives_refills() {
             break;
         }
     }
+    assert!(refills > 0, "the drain refilled no removed digit");
     assert_eq!(
         demoted_at,
         Some(expanse_trie::types::BRANCHU_TO_B_DOWN),
