@@ -78,6 +78,7 @@ use crate::cursor::RawCursor;
 use crate::map::MapCore;
 #[cfg(feature = "std")]
 use crate::occ::Collector;
+use crate::occ::{DeferCell, DeferHandle};
 pub use crate::validate::{StrMapNodeBytes, StrMapStats};
 use core::alloc::Layout;
 use core::ptr::NonNull;
@@ -87,13 +88,6 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use core_alloc::sync::Arc;
 use core_alloc::vec;
 use core_alloc::vec::Vec;
-#[cfg(feature = "std")]
-use std::sync::OnceLock;
-
-#[cfg(feature = "std")]
-type DeferHandle<'a> = Option<&'a Arc<Collector>>;
-#[cfg(not(feature = "std"))]
-type DeferHandle<'a> = Option<&'a ()>;
 
 /// Bytes of a key that one level of the string map decodes: keys are cut
 /// into chunks of this many bytes, each packed big-endian into one word of a
@@ -2328,8 +2322,7 @@ pub struct ExpanseStrMap {
     /// may still hold pointers into them); the shared `alloc` is deferred
     /// to the same collector, so sub-map interior frees and mutation
     /// brackets participate too.
-    #[cfg(feature = "std")]
-    deferred: OnceLock<Arc<Collector>>,
+    deferred: DeferCell,
 }
 
 // SAFETY: the map exclusively owns every reachable allocation — node
@@ -2348,21 +2341,8 @@ impl ExpanseStrMap {
             root: None,
             pop: 0,
             alloc: NodeAlloc::new(),
-            #[cfg(feature = "std")]
-            deferred: OnceLock::new(),
+            deferred: DeferCell::new(),
         }
-    }
-
-    #[inline(always)]
-    #[cfg(feature = "std")]
-    fn defer_handle(&self) -> Option<Arc<Collector>> {
-        self.deferred.get().cloned()
-    }
-
-    #[inline(always)]
-    #[cfg(not(feature = "std"))]
-    fn defer_handle(&self) -> Option<()> {
-        None
     }
 
     /// Switches this map to deferred reclamation through `collector`,
@@ -2390,11 +2370,7 @@ impl ExpanseStrMap {
         // One call covers every sub-trie (#363 Step A): the sub-maps all
         // allocate through this shared handle.
         self.alloc.defer_to(Arc::clone(&collector));
-        let stored = self.deferred.get_or_init(|| Arc::clone(&collector));
-        assert!(
-            Arc::ptr_eq(stored, &collector),
-            "ExpanseStrMap already deferred to a different collector"
-        );
+        self.deferred.init_idempotent(&collector, "ExpanseStrMap");
     }
 
     /// Binds the wrapper's tree-level version word to the one allocator
@@ -4660,7 +4636,11 @@ impl ExpanseStrMap {
                 #[cfg(not(feature = "ablation-unpacked-suffix"))]
                 let unpacked = 0u64;
                 let bytes = self.alloc.bytes_in_use() as u64 + unpacked;
-                dispose_tree(root.into_raw(), &self.alloc, self.defer_handle().as_ref());
+                dispose_tree(
+                    root.into_raw(),
+                    &self.alloc,
+                    self.deferred.cloned().as_ref(),
+                );
                 debug_assert_eq!(self.alloc.bytes_in_use(), 0);
                 bytes
             }

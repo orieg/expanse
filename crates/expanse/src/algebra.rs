@@ -541,100 +541,144 @@ unsafe fn probe_count(keys: &[u64], probe: &Edge, level: u8) -> u64 {
 /// # Safety
 ///
 /// Both edges must reference live branch subtrees covering the same `level`.
-/// Internal trait parameterizing the set-algebra cardinality walks over their
-/// instruction-set flavor: portable SWAR vs hardware `popcnt`.
+/// Internal trait and runtime-dispatch generator parameterizing the set-algebra
+/// cardinality walks over their instruction-set flavor: portable SWAR vs
+/// hardware `popcnt` (#638, #1368).
 ///
 /// On baseline `x86-64`, `Bitmap256::count_and`, `Bitmap256::count_or`, and
 /// `Bitmap256::subexpanse_rank` lower to ~12-instruction SWAR sequences unless
 /// inlined into a `#[target_feature(enable = "popcnt")]` caller. Cloning the
 /// walks at entry and recurring within the cloned flavor keeps the entire
 /// descent inside hardware `popcnt` without per-node CPUID checks or
-/// feature-boundary crossing (#638).
-///
-/// # Safety
-///
-/// Implementors must uphold the invariants of their respective instruction
-/// flavor: `PopcntFlavor` requires hardware CPUID `popcnt` support; all methods
-/// require caller-supplied edge and level validity invariants to hold.
-trait AlgebraFlavor: Copy {
-    unsafe fn intersection_len(ea: &Edge, eb: &Edge, level: u8) -> u64;
-    unsafe fn intersection_len_many(edges: &[Edge], level: u8) -> u64;
-    unsafe fn union_len_many(edges: &[Edge], level: u8) -> u64;
+/// feature-boundary crossing.
+macro_rules! define_algebra_flavors {
+    ($(
+        $(#[$doc:meta])*
+        fn $name:ident / $swar:ident / $popcnt:ident / $imp:ident(
+            $($arg:ident : $ty:ty),+
+        ) -> u64;
+    )+) => {
+        trait AlgebraFlavor: Copy {
+            $(unsafe fn $name($($arg: $ty),+) -> u64;)+
+        }
+
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        #[derive(Copy, Clone)]
+        struct SwarFlavor;
+
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        impl AlgebraFlavor for SwarFlavor {
+            $(
+                #[inline(always)]
+                unsafe fn $name($($arg: $ty),+) -> u64 {
+                    // SAFETY: forwarded caller contract.
+                    unsafe { $swar($($arg),+) }
+                }
+            )+
+        }
+
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        #[derive(Copy, Clone)]
+        struct PopcntFlavor;
+
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        impl AlgebraFlavor for PopcntFlavor {
+            $(
+                #[inline(always)]
+                unsafe fn $name($($arg: $ty),+) -> u64 {
+                    // SAFETY: forwarded caller contract; caller verified popcnt CPUID support.
+                    unsafe { $popcnt($($arg),+) }
+                }
+            )+
+        }
+
+        #[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
+        #[derive(Copy, Clone)]
+        struct NativeFlavor;
+
+        #[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
+        impl AlgebraFlavor for NativeFlavor {
+            $(
+                #[inline(always)]
+                unsafe fn $name($($arg: $ty),+) -> u64 {
+                    // SAFETY: forwarded caller contract.
+                    unsafe { $imp::<NativeFlavor>($($arg),+) }
+                }
+            )+
+        }
+
+        $(
+            #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+            #[inline(never)]
+            unsafe fn $swar($($arg: $ty),+) -> u64 {
+                // SAFETY: forwarded contract.
+                unsafe { $imp::<SwarFlavor>($($arg),+) }
+            }
+
+            #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+            #[target_feature(enable = "popcnt")]
+            unsafe fn $popcnt($($arg: $ty),+) -> u64 {
+                // SAFETY: forwarded contract; caller verified popcnt CPUID support.
+                unsafe { $imp::<PopcntFlavor>($($arg),+) }
+            }
+
+            $(#[$doc])*
+            #[inline(always)]
+            pub(crate) unsafe fn $name($($arg: $ty),+) -> u64 {
+                #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+                // SAFETY: contracts forwarded; `available()` gates the popcnt clone.
+                unsafe {
+                    if crate::bits::popcnt_rt::available() {
+                        $popcnt($($arg),+)
+                    } else {
+                        $swar($($arg),+)
+                    }
+                }
+                #[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
+                {
+                    // SAFETY: forwarded caller contract.
+                    unsafe { $imp::<NativeFlavor>($($arg),+) }
+                }
+            }
+        )+
+    };
 }
 
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[derive(Copy, Clone)]
-struct SwarFlavor;
+define_algebra_flavors! {
+    /// Intersection cardinality of two non-null subtrees covering the same
+    /// expanse of `level` undecoded bytes. `eb` should be the smaller side.
+    ///
+    /// # Safety
+    ///
+    /// Both edges must reference live, well-formed subtrees at `level`, each
+    /// pointer-tagged edge referencing a live node of its tagged type.
+    fn intersection_len / intersection_len_swar / intersection_len_popcnt / intersection_len_impl(
+        ea: &Edge,
+        eb: &Edge,
+        level: u8
+    ) -> u64;
 
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-impl AlgebraFlavor for SwarFlavor {
-    #[inline(always)]
-    unsafe fn intersection_len(ea: &Edge, eb: &Edge, level: u8) -> u64 {
-        // SAFETY: forwarded caller contract.
-        unsafe { intersection_len_swar(ea, eb, level) }
-    }
+    /// Intersection cardinality of k non-null subtrees covering the same
+    /// expanse of `level` undecoded bytes (#610).
+    ///
+    /// # Safety
+    ///
+    /// All edges in `edges` must reference live, well-formed subtrees at `level`.
+    fn intersection_len_many / intersection_len_many_swar / intersection_len_many_popcnt / intersection_len_many_impl(
+        edges: &[Edge],
+        level: u8
+    ) -> u64;
 
-    #[inline(always)]
-    unsafe fn intersection_len_many(edges: &[Edge], level: u8) -> u64 {
-        // SAFETY: forwarded caller contract.
-        unsafe { intersection_len_many_swar(edges, level) }
-    }
-
-    #[inline(always)]
-    unsafe fn union_len_many(edges: &[Edge], level: u8) -> u64 {
-        // SAFETY: forwarded caller contract.
-        unsafe { union_len_many_swar(edges, level) }
-    }
-}
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[derive(Copy, Clone)]
-struct PopcntFlavor;
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-impl AlgebraFlavor for PopcntFlavor {
-    #[inline(always)]
-    unsafe fn intersection_len(ea: &Edge, eb: &Edge, level: u8) -> u64 {
-        // SAFETY: forwarded caller contract; caller verified popcnt CPUID support.
-        unsafe { intersection_len_popcnt(ea, eb, level) }
-    }
-
-    #[inline(always)]
-    unsafe fn intersection_len_many(edges: &[Edge], level: u8) -> u64 {
-        // SAFETY: forwarded caller contract; caller verified popcnt CPUID support.
-        unsafe { intersection_len_many_popcnt(edges, level) }
-    }
-
-    #[inline(always)]
-    unsafe fn union_len_many(edges: &[Edge], level: u8) -> u64 {
-        // SAFETY: forwarded caller contract; caller verified popcnt CPUID support.
-        unsafe { union_len_many_popcnt(edges, level) }
-    }
-}
-
-#[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
-#[derive(Copy, Clone)]
-struct NativeFlavor;
-
-#[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
-impl AlgebraFlavor for NativeFlavor {
-    #[inline(always)]
-    unsafe fn intersection_len(ea: &Edge, eb: &Edge, level: u8) -> u64 {
-        // SAFETY: forwarded caller contract.
-        unsafe { intersection_len_impl::<NativeFlavor>(ea, eb, level) }
-    }
-
-    #[inline(always)]
-    unsafe fn intersection_len_many(edges: &[Edge], level: u8) -> u64 {
-        // SAFETY: forwarded caller contract.
-        unsafe { intersection_len_many_impl::<NativeFlavor>(edges, level) }
-    }
-
-    #[inline(always)]
-    unsafe fn union_len_many(edges: &[Edge], level: u8) -> u64 {
-        // SAFETY: forwarded caller contract.
-        unsafe { union_len_many_impl::<NativeFlavor>(edges, level) }
-    }
+    /// Union cardinality of k subtrees covering the same expanse of `level`
+    /// undecoded bytes (#610).
+    ///
+    /// # Safety
+    ///
+    /// All non-null edges in `edges` must reference live subtrees at `level`.
+    fn union_len_many / union_len_many_swar / union_len_many_popcnt / union_len_many_impl(
+        edges: &[Edge],
+        level: u8
+    ) -> u64;
 }
 
 #[inline(always)]
@@ -1370,129 +1414,6 @@ unsafe fn union_branches_many_impl<F: AlgebraFlavor>(edges: &[Edge], level: u8) 
         }
 
         total
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Runtime feature dispatch & entry clones (x86-64 without compile-time popcnt)
-// ---------------------------------------------------------------------------
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[inline(never)]
-unsafe fn intersection_len_swar(ea: &Edge, eb: &Edge, level: u8) -> u64 {
-    // SAFETY: forwarded contract.
-    unsafe { intersection_len_impl::<SwarFlavor>(ea, eb, level) }
-}
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[target_feature(enable = "popcnt")]
-unsafe fn intersection_len_popcnt(ea: &Edge, eb: &Edge, level: u8) -> u64 {
-    // SAFETY: forwarded contract; caller verified popcnt CPUID support.
-    unsafe { intersection_len_impl::<PopcntFlavor>(ea, eb, level) }
-}
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[inline(never)]
-unsafe fn intersection_len_many_swar(edges: &[Edge], level: u8) -> u64 {
-    // SAFETY: forwarded contract.
-    unsafe { intersection_len_many_impl::<SwarFlavor>(edges, level) }
-}
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[target_feature(enable = "popcnt")]
-unsafe fn intersection_len_many_popcnt(edges: &[Edge], level: u8) -> u64 {
-    // SAFETY: forwarded contract; caller verified popcnt CPUID support.
-    unsafe { intersection_len_many_impl::<PopcntFlavor>(edges, level) }
-}
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[inline(never)]
-unsafe fn union_len_many_swar(edges: &[Edge], level: u8) -> u64 {
-    // SAFETY: forwarded contract.
-    unsafe { union_len_many_impl::<SwarFlavor>(edges, level) }
-}
-
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[target_feature(enable = "popcnt")]
-unsafe fn union_len_many_popcnt(edges: &[Edge], level: u8) -> u64 {
-    // SAFETY: forwarded contract; caller verified popcnt CPUID support.
-    unsafe { union_len_many_impl::<PopcntFlavor>(edges, level) }
-}
-
-// ---------------------------------------------------------------------------
-// Crate-public cardinality entry points
-// ---------------------------------------------------------------------------
-
-/// Intersection cardinality of two non-null subtrees covering the same
-/// expanse of `level` undecoded bytes. `eb` should be the smaller side.
-///
-/// # Safety
-///
-/// Both edges must reference live, well-formed subtrees at `level`, each
-/// pointer-tagged edge referencing a live node of its tagged type.
-#[inline(always)]
-pub(crate) unsafe fn intersection_len(ea: &Edge, eb: &Edge, level: u8) -> u64 {
-    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-    // SAFETY: contracts forwarded; `available()` gates the popcnt clone.
-    unsafe {
-        if crate::bits::popcnt_rt::available() {
-            intersection_len_popcnt(ea, eb, level)
-        } else {
-            intersection_len_swar(ea, eb, level)
-        }
-    }
-    #[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
-    {
-        // SAFETY: forwarded caller contract.
-        unsafe { intersection_len_impl::<NativeFlavor>(ea, eb, level) }
-    }
-}
-
-/// Intersection cardinality of k non-null subtrees covering the same
-/// expanse of `level` undecoded bytes (#610).
-///
-/// # Safety
-///
-/// All edges in `edges` must reference live, well-formed subtrees at `level`.
-#[inline(always)]
-pub(crate) unsafe fn intersection_len_many(edges: &[Edge], level: u8) -> u64 {
-    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-    // SAFETY: contracts forwarded; `available()` gates the popcnt clone.
-    unsafe {
-        if crate::bits::popcnt_rt::available() {
-            intersection_len_many_popcnt(edges, level)
-        } else {
-            intersection_len_many_swar(edges, level)
-        }
-    }
-    #[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
-    {
-        // SAFETY: forwarded caller contract.
-        unsafe { intersection_len_many_impl::<NativeFlavor>(edges, level) }
-    }
-}
-
-/// Union cardinality of k subtrees covering the same expanse of `level`
-/// undecoded bytes (#610).
-///
-/// # Safety
-///
-/// All non-null edges in `edges` must reference live subtrees at `level`.
-#[inline(always)]
-pub(crate) unsafe fn union_len_many(edges: &[Edge], level: u8) -> u64 {
-    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-    // SAFETY: contracts forwarded; `available()` gates the popcnt clone.
-    unsafe {
-        if crate::bits::popcnt_rt::available() {
-            union_len_many_popcnt(edges, level)
-        } else {
-            union_len_many_swar(edges, level)
-        }
-    }
-    #[cfg(any(not(target_arch = "x86_64"), target_feature = "popcnt"))]
-    {
-        // SAFETY: forwarded caller contract.
-        unsafe { union_len_many_impl::<NativeFlavor>(edges, level) }
     }
 }
 

@@ -259,6 +259,34 @@ impl core::fmt::Display for EscapeDecodeError {
 #[cfg(feature = "std")]
 impl std::error::Error for EscapeDecodeError {}
 
+/// Advances `*i` past one escaped symbol in `data` and returns the decoded byte.
+#[inline(always)]
+fn escape_decode_step(data: &[u8], i: &mut usize) -> Result<u8, EscapeDecodeError> {
+    let b = data[*i];
+    let decoded = match b {
+        0 => return Err(EscapeDecodeError::NulInEncoded { offset: *i }),
+        1 => {
+            *i += 1;
+            if *i >= data.len() {
+                return Err(EscapeDecodeError::TrailingEscape);
+            }
+            match data[*i] {
+                1 => 0,
+                2 => 1,
+                other => {
+                    return Err(EscapeDecodeError::InvalidEscapeByte {
+                        byte: other,
+                        offset: *i,
+                    });
+                }
+            }
+        }
+        _ => b,
+    };
+    *i += 1;
+    Ok(decoded)
+}
+
 /// Inverts [`escape_encode`], decoding an order-preserving escaped byte sequence
 /// back to raw arbitrary bytes (Issue #808, `docs/ARCHITECTURE.md` §3.7.5).
 ///
@@ -282,29 +310,7 @@ pub fn escape_decode(data: &[u8]) -> Result<Vec<u8>, EscapeDecodeError> {
     let mut out = Vec::with_capacity(data.len());
     let mut i = 0;
     while i < data.len() {
-        let b = data[i];
-        match b {
-            0 => return Err(EscapeDecodeError::NulInEncoded { offset: i }),
-            1 => {
-                i += 1;
-                if i >= data.len() {
-                    return Err(EscapeDecodeError::TrailingEscape);
-                }
-                let esc = data[i];
-                match esc {
-                    1 => out.push(0),
-                    2 => out.push(1),
-                    other => {
-                        return Err(EscapeDecodeError::InvalidEscapeByte {
-                            byte: other,
-                            offset: i,
-                        });
-                    }
-                }
-            }
-            _ => out.push(b),
-        }
-        i += 1;
+        out.push(escape_decode_step(data, &mut i)?);
     }
     Ok(out)
 }
@@ -330,35 +336,13 @@ pub fn escape_decode_into(data: &[u8], buf: &mut [u8]) -> Result<usize, EscapeDe
     let mut i = 0;
     let mut too_small = false;
     while i < data.len() {
-        let b = data[i];
-        let decoded = match b {
-            0 => return Err(EscapeDecodeError::NulInEncoded { offset: i }),
-            1 => {
-                i += 1;
-                if i >= data.len() {
-                    return Err(EscapeDecodeError::TrailingEscape);
-                }
-                let esc = data[i];
-                match esc {
-                    1 => 0,
-                    2 => 1,
-                    other => {
-                        return Err(EscapeDecodeError::InvalidEscapeByte {
-                            byte: other,
-                            offset: i,
-                        });
-                    }
-                }
-            }
-            _ => b,
-        };
+        let decoded = escape_decode_step(data, &mut i)?;
         if w < buf.len() {
             buf[w] = decoded;
         } else {
             too_small = true;
         }
         w += 1;
-        i += 1;
     }
     if too_small {
         return Err(EscapeDecodeError::BufferTooSmall {
@@ -385,30 +369,9 @@ pub fn escape_decode_in_place(buf: &mut [u8]) -> Result<usize, EscapeDecodeError
     let mut r = 0;
     let mut w = 0;
     while r < n {
-        let b = buf[r];
-        match b {
-            0 => return Err(EscapeDecodeError::NulInEncoded { offset: r }),
-            1 => {
-                r += 1;
-                if r >= n {
-                    return Err(EscapeDecodeError::TrailingEscape);
-                }
-                let esc = buf[r];
-                match esc {
-                    1 => buf[w] = 0,
-                    2 => buf[w] = 1,
-                    other => {
-                        return Err(EscapeDecodeError::InvalidEscapeByte {
-                            byte: other,
-                            offset: r,
-                        });
-                    }
-                }
-            }
-            _ => buf[w] = b,
-        }
+        let decoded = escape_decode_step(buf, &mut r)?;
+        buf[w] = decoded;
         w += 1;
-        r += 1;
     }
     Ok(w)
 }

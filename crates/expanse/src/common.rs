@@ -52,3 +52,60 @@ macro_rules! assert_not_sync {
 }
 #[cfg(target_pointer_width = "64")]
 pub(crate) use assert_not_sync;
+
+/// Generates the inner-`ExpanseMap` concurrency/plumbing forwarders shared by
+/// [`crate::bytesmap::ExpanseBytesMap`] and [`crate::blobmap::ExpanseBlobMap`]
+/// (#1368).
+#[cfg(target_pointer_width = "64")]
+macro_rules! delegate_inner_map {
+    ($field:ident, $serial_ablation:literal) => {
+        #[inline(always)]
+        #[cfg(all(target_pointer_width = "64", feature = "std"))]
+        pub(crate) fn inner_map(&self) -> &crate::map::ExpanseMap {
+            &self.$field
+        }
+
+        #[inline(always)]
+        #[cfg(feature = "std")]
+        pub(crate) fn root_is_tree(&self) -> bool {
+            self.$field.root_is_tree()
+        }
+
+        #[inline(always)]
+        #[cfg(all(target_pointer_width = "64", feature = "std"))]
+        pub(crate) fn clear_path(&self) {
+            self.$field.clear_path();
+        }
+
+        #[inline(always)]
+        #[cfg(feature = "std")]
+        pub(crate) unsafe fn root_top_ptr(&self) -> *mut crate::node::Edge {
+            // SAFETY: forwarded contract from ExpanseMap::root_top_ptr.
+            unsafe { self.$field.root_top_ptr() }
+        }
+
+        #[inline(always)]
+        #[cfg(feature = "std")]
+        pub(crate) unsafe fn bind_tree_word(&self, word: *const crate::occ::SeqVersion) {
+            // SAFETY: forwarded contract from NodeAlloc::bind_tree_word.
+            unsafe { self.$field.occ_root().1.bind_tree_word(word) };
+        }
+
+        #[cfg(all(target_pointer_width = "64", feature = "std"))]
+        #[cfg_attr(feature = $serial_ablation, allow(dead_code))]
+        #[inline(always)]
+        pub(crate) unsafe fn alloc_of<'a>(this: *const Self) -> &'a crate::alloc::NodeAlloc {
+            // SAFETY: caller contract; the field is projected through the raw
+            // pointer, so no reference to the whole wrapper is formed.
+            unsafe { crate::map::ExpanseMap::alloc_of(core::ptr::addr_of!((*this).$field)) }
+        }
+
+        #[inline(always)]
+        #[cfg(all(target_pointer_width = "64", feature = "std"))]
+        pub(crate) fn set_inner_tree_pop(&mut self, pop: u64) {
+            self.$field.set_tree_pop(pop);
+        }
+    };
+}
+#[cfg(target_pointer_width = "64")]
+pub(crate) use delegate_inner_map;
