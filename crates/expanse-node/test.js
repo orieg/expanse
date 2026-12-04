@@ -12,6 +12,7 @@ const {
   ExpanseStrMap,
   ExpanseBytesMap,
   ExpanseOrderedBytesMap,
+  ExpanseDnsMap,
   ExpanseBlobMap,
   SyncExpanseMap,
   SyncExpanseSet,
@@ -1253,4 +1254,81 @@ test('SyncExpanseBlobMap retry loop over compareExchangeMeta counts exactly', ()
   assert.deepStrictEqual(lost, { stored: false, observed: read + 10 });
 });
 
-console.log('\nAll 11 test suites passed successfully! 🎉');
+function wireName(dotted) {
+  const parts = [];
+  for (const label of dotted.split('.')) {
+    if (label.length > 0) {
+      const b = Buffer.from(label, 'ascii');
+      parts.push(Buffer.from([b.length]), b);
+    }
+  }
+  parts.push(Buffer.from([0]));
+  return Buffer.concat(parts);
+}
+
+test('ExpanseDnsMap roundtrip, case folding, closestEncloser, predecessor, and wire validation', () => {
+  const zone = new ExpanseDnsMap();
+  assert.strictEqual(zone.isEmpty(), true);
+  assert.strictEqual(zone.size(), 0n);
+
+  const apex = wireName('example.com');
+  const www = wireName('www.example.com');
+
+  assert.strictEqual(zone.set(apex, 1n), null);
+  assert.strictEqual(zone.set(www, 2), null);
+  assert.strictEqual(zone.set(wireName('WWW.Example.COM'), 3n), 2n);
+  assert.strictEqual(zone.size(), 2n);
+  assert.strictEqual(zone.isEmpty(), false);
+  assert.strictEqual(zone.get(www), 3n);
+  assert.strictEqual(zone.get(new Uint8Array(wireName('Www.Example.Com'))), 3n);
+  assert.strictEqual(zone.has(apex), true);
+  assert.strictEqual(zone.get(wireName('mail.example.com')), null);
+
+  const used = zone.memUsed();
+  assert(used > 0n);
+  assert(zone.shrinkToFit() >= 0n);
+  assert.strictEqual(zone.memUsed(), used);
+
+  const deep = wireName('a.b.example.com');
+  const enc = zone.closestEncloser(deep);
+  assert.deepStrictEqual(enc, { offset: 4, value: 1n });
+  assert(deep.subarray(enc.offset).equals(apex));
+  assert.deepStrictEqual(zone.closestEncloser(www), { offset: 0, value: 3n });
+  assert.strictEqual(zone.closestEncloser(wireName('example.org')), null);
+
+  const mail = wireName('mail.example.com');
+  assert.strictEqual(zone.predecessor(mail), 1n);
+  const pred = zone.predecessorName(mail);
+  assert(pred !== null && pred.name.equals(apex) && pred.value === 1n);
+  const predWww = zone.predecessorName(wireName('WWW.EXAMPLE.COM'));
+  assert(predWww !== null && predWww.name.equals(www) && predWww.value === 3n);
+  assert.strictEqual(zone.predecessor(wireName('com')), null);
+  assert.strictEqual(zone.predecessorName(wireName('com')), null);
+
+  // Invalid wire names throw on set, and behave as absent on lookups/removals.
+  const tooLong = Buffer.concat([
+    ...Array.from({ length: 5 }, () => Buffer.concat([Buffer.from([63]), Buffer.alloc(63, 0x61)])),
+    Buffer.from([0]),
+  ]);
+  for (const bad of [Buffer.alloc(0), apex.subarray(0, apex.length - 1), Buffer.from([0xc0, 0x0c]), tooLong]) {
+    assert.throws(() => zone.set(bad, 1n));
+    assert.strictEqual(zone.get(bad), null);
+    assert.strictEqual(zone.has(bad), false);
+    assert.strictEqual(zone.remove(bad), null);
+    assert.strictEqual(zone.delete(bad), false);
+    assert.strictEqual(zone.closestEncloser(bad), null);
+    assert.strictEqual(zone.predecessor(bad), null);
+    assert.strictEqual(zone.predecessorName(bad), null);
+  }
+  // Strings are rejected (wire names are Buffer / Uint8Array only).
+  assert.throws(() => zone.set('example.com', 1n));
+  assert.throws(() => zone.get('example.com'));
+
+  assert.strictEqual(zone.remove(www), 3n);
+  assert.strictEqual(zone.remove(www), null);
+  assert.strictEqual(zone.delete(apex), true);
+  assert.strictEqual(zone.delete(apex), false);
+  assert.strictEqual(zone.size(), 0n);
+});
+
+console.log('\nAll 12 test suites passed successfully! 🎉');

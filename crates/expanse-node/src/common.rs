@@ -9,6 +9,9 @@ pub type KeyInput = Either<BigInt, f64>;
 /// Arbitrary byte slice input: either a Node Buffer, a Uint8Array, or a UTF-8 string.
 pub type BytesInput = Either3<Buffer, Uint8Array, String>;
 
+/// DNS wire-name byte input: either a Node Buffer or a Uint8Array (strings are refused).
+pub type WireNameInput = Either<Buffer, Uint8Array>;
+
 /// Converts a JS BigInt or Number to a Rust `u64`.
 pub fn key_to_u64(key: KeyInput) -> Result<u64> {
     match key {
@@ -66,6 +69,14 @@ pub fn bytes_input_to_slice(input: &BytesInput) -> &[u8] {
     }
 }
 
+/// Converts a `WireNameInput` to a borrowed byte slice.
+pub fn wire_name_to_slice(input: &WireNameInput) -> &[u8] {
+    match input {
+        Either::A(buf) => buf.as_ref(),
+        Either::B(u8arr) => u8arr.as_ref(),
+    }
+}
+
 /// Validates that a string contains no NUL (`\0`) bytes and returns it as an
 /// [`ExpanseStrMap`] key.
 ///
@@ -108,6 +119,24 @@ pub struct StrMapEntry {
 pub struct BytesMapEntry {
     /// Raw byte key as a Node Buffer.
     pub key: Buffer,
+    /// 64-bit unsigned integer value.
+    pub value: BigInt,
+}
+
+#[napi(object)]
+/// Closest stored ancestor result returned by `ExpanseDnsMap.closestEncloser`.
+pub struct DnsEncloserResult {
+    /// Byte offset inside the queried wire name where the ancestor begins (`0` is an exact match).
+    pub offset: u32,
+    /// 64-bit unsigned integer value associated with the ancestor.
+    pub value: BigInt,
+}
+
+#[napi(object)]
+/// A DNS wire-name and value entry returned by `ExpanseDnsMap.predecessorName`.
+pub struct DnsMapEntry {
+    /// Lower-cased canonical DNS wire name as a Node Buffer.
+    pub name: Buffer,
     /// 64-bit unsigned integer value.
     pub value: BigInt,
 }

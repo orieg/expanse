@@ -104,6 +104,21 @@ var (
 	expanse_ordered_bytesmap_prev_before       func(mapPtr uintptr, key unsafe.Pointer, len uintptr, keyOut unsafe.Pointer, bufLen uintptr, requiredLen *uintptr, valueOut *uint64) int32
 )
 
+// DnsMap
+var (
+	expanse_dnsmap_new              func() uintptr
+	expanse_dnsmap_free             func(mapPtr uintptr)
+	expanse_dnsmap_insert           func(mapPtr uintptr, name unsafe.Pointer, len uintptr, value uint64, oldOut *uint64) int32
+	expanse_dnsmap_get              func(mapPtr uintptr, name unsafe.Pointer, len uintptr, valueOut *uint64) bool
+	expanse_dnsmap_remove           func(mapPtr uintptr, name unsafe.Pointer, len uintptr, oldOut *uint64) bool
+	expanse_dnsmap_len              func(mapPtr uintptr) uint64
+	expanse_dnsmap_mem_used         func(mapPtr uintptr) uintptr
+	expanse_dnsmap_shrink_to_fit    func(mapPtr uintptr) uintptr
+	expanse_dnsmap_closest_encloser func(mapPtr uintptr, name unsafe.Pointer, len uintptr, offsetOut *uintptr, valueOut *uint64) bool
+	expanse_dnsmap_predecessor      func(mapPtr uintptr, name unsafe.Pointer, len uintptr, valueOut *uint64) bool
+	expanse_dnsmap_predecessor_name func(mapPtr uintptr, name unsafe.Pointer, len uintptr, nameOut *uint8, nameLenOut *uintptr, valueOut *uint64) bool
+)
+
 // StrMap
 var (
 	expanse_strmap_new                  func() uintptr
@@ -416,6 +431,19 @@ func bindSymbols(h *LibraryHandle) error {
 		{&expanse_ordered_bytesmap_next_after, "expanse_ordered_bytesmap_next_after"},
 		{&expanse_ordered_bytesmap_prev_at_or_before, "expanse_ordered_bytesmap_prev_at_or_before"},
 		{&expanse_ordered_bytesmap_prev_before, "expanse_ordered_bytesmap_prev_before"},
+
+		// DnsMap
+		{&expanse_dnsmap_new, "expanse_dnsmap_new"},
+		{&expanse_dnsmap_free, "expanse_dnsmap_free"},
+		{&expanse_dnsmap_insert, "expanse_dnsmap_insert"},
+		{&expanse_dnsmap_get, "expanse_dnsmap_get"},
+		{&expanse_dnsmap_remove, "expanse_dnsmap_remove"},
+		{&expanse_dnsmap_len, "expanse_dnsmap_len"},
+		{&expanse_dnsmap_mem_used, "expanse_dnsmap_mem_used"},
+		{&expanse_dnsmap_shrink_to_fit, "expanse_dnsmap_shrink_to_fit"},
+		{&expanse_dnsmap_closest_encloser, "expanse_dnsmap_closest_encloser"},
+		{&expanse_dnsmap_predecessor, "expanse_dnsmap_predecessor"},
+		{&expanse_dnsmap_predecessor_name, "expanse_dnsmap_predecessor_name"},
 
 		// StrMap
 		{&expanse_strmap_new, "expanse_strmap_new"},

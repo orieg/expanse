@@ -138,6 +138,22 @@ try (ExpanseMap counterMap = new ExpanseMap()) {
 - **Slots** follow the same contract as the other maps: valid until the next structural mutation, and scoped to the map's lifetime so a slot read after `close()` throws `IllegalStateException`.
 - `forEach` re-navigates from the previous key on each step, so it observes mutations made between steps.
 
+### 4.2 DNS Wire-Name Map (`ExpanseDnsMap`)
+
+`ExpanseDnsMap` binds the `expanse_dnsmap_*` C surface (`include/expanse.h`): a canonical-ordered map from uncompressed DNS wire names (RFC 1035 §3.1) to 64-bit values, covering all 11 symbols of the family.
+
+| Java | C symbol |
+|---|---|
+| constructor / `close()` | `_new` / `_free` |
+| `put` / `insert`, `get`, `containsKey`, `remove` / `removeValue` | `_insert`, `_get`, `_remove` |
+| `size` / `len`, `memUsed`, `shrinkToFit` | `_len`, `_mem_used`, `_shrink_to_fit` |
+| `closestEncloser` | `_closest_encloser` |
+| `predecessor`, `predecessorName` | `_predecessor`, `_predecessor_name` |
+
+- **Wire names**: keys are `byte[]` (or `MemorySegment`) holding an absolute, uncompressed wire name ending at the zero-length root label (`WIRE_NAME_MAX = 255`, `LABEL_MAX = 63`). ASCII letters are folded so lookups ignore case, and names are ordered canonically (RFC 4034 §6.1).
+- **Validation on insert**: `insert` and `put` throw `IllegalArgumentException` without mutating the map when a byte array is not a valid uncompressed wire name. Reads and removals treat malformed byte arrays as absent names.
+- **Caller-owned buffer on `predecessorName`** (AGENTS.md §2.4): allocates a confined 255-byte segment per call and copies the lower-cased wire name into a fresh `byte[]` inside `Entry(byte[] name, long value)`.
+
 ## 5. Big Data & Streaming Integration Patterns
 
 ### 5.1 Apache Spark: Off-Heap Broadcast State & Deduplication

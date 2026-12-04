@@ -946,4 +946,57 @@ public static class NativeMethods
     public static extern bool expanse_sync_blob_map_reader_contains(SafeExpanseSyncBlobMapReaderHandle reader, ulong key);
 
     #endregion
+
+    #region ExpanseDnsMap
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_new")]
+    public static extern SafeExpanseDnsMapHandle expanse_dnsmap_new();
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_free")]
+    public static extern void expanse_dnsmap_free(IntPtr map);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_insert")]
+    public static extern unsafe int expanse_dnsmap_insert(SafeExpanseDnsMapHandle map, byte* name, nuint len, ulong value, out ulong old_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_insert")]
+    public static extern unsafe int expanse_dnsmap_insert(SafeExpanseDnsMapHandle map, byte* name, nuint len, ulong value, IntPtr old_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_get")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_get(SafeExpanseDnsMapHandle map, byte* name, nuint len, out ulong value_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_get")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_get(SafeExpanseDnsMapHandle map, byte* name, nuint len, IntPtr value_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_remove")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_remove(SafeExpanseDnsMapHandle map, byte* name, nuint len, out ulong old_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_remove")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_remove(SafeExpanseDnsMapHandle map, byte* name, nuint len, IntPtr old_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_len")]
+    public static extern ulong expanse_dnsmap_len(SafeExpanseDnsMapHandle map);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_mem_used")]
+    public static extern nuint expanse_dnsmap_mem_used(SafeExpanseDnsMapHandle map);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_shrink_to_fit")]
+    public static extern nuint expanse_dnsmap_shrink_to_fit(SafeExpanseDnsMapHandle map);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_closest_encloser")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_closest_encloser(SafeExpanseDnsMapHandle map, byte* name, nuint len, out nuint offset_out, out ulong value_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_predecessor")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_predecessor(SafeExpanseDnsMapHandle map, byte* name, nuint len, out ulong value_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_predecessor_name")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_predecessor_name(SafeExpanseDnsMapHandle map, byte* name, nuint len, byte* name_out, out nuint name_len_out, out ulong value_out);
+
+    #endregion
 }
