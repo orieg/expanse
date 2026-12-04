@@ -192,10 +192,10 @@ unsafe fn build_branch(a: &NodeAlloc, level: u8, digits: &[u8], children: &[Edge
             let b = &mut *node.as_ptr();
             b.level = level;
             for &d in digits {
-                b.pop_counts[(d >> 5) as usize] += 1;
+                b.bitmap.set(d);
             }
             for sub in 0..8 {
-                let n = b.pop_counts[sub] as usize;
+                let n = b.bitmap.subexpanse_count(sub) as usize;
                 if n > 0 {
                     b.subarrays[sub] = a
                         .alloc_bytes(mutate::sub_edges_size(n))
@@ -207,8 +207,7 @@ unsafe fn build_branch(a: &NodeAlloc, level: u8, digits: &[u8], children: &[Edge
             for i in 0..m {
                 let d = digits[i];
                 let sub = (d >> 5) as usize;
-                b.bitmap.set(d);
-                // SAFETY: `filled[sub] < pop_counts[sub]` slots allocated.
+                // SAFETY: `filled[sub]` < the subexpanse's count, slots allocated.
                 b.subarrays[sub].add(filled[sub]).write(children[i]);
                 filled[sub] += 1;
             }
@@ -653,9 +652,8 @@ unsafe fn clone_branch(a: &NodeAlloc, edge: &Edge, t: EdgeType, bl: u8) -> Edge 
                 let b = &mut *node.as_ptr();
                 b.level = src.level;
                 b.bitmap = src.bitmap;
-                b.pop_counts = src.pop_counts;
                 for sub in 0..8 {
-                    let ncnt = src.pop_counts[sub] as usize;
+                    let ncnt = src.bitmap.subexpanse_count(sub) as usize;
                     if ncnt > 0 {
                         let arr = a.alloc_bytes(mutate::sub_edges_size(ncnt)).cast::<Edge>();
                         for j in 0..ncnt {
@@ -732,7 +730,7 @@ pub(crate) unsafe fn tree_pop(top: &Edge) -> u64 {
             let b = unsafe { &*top.node_ptr().cast::<BranchB>() };
             let mut pop = 0u64;
             for sub in 0..8 {
-                let ncnt = b.pop_counts[sub] as usize;
+                let ncnt = b.bitmap.subexpanse_count(sub) as usize;
                 for j in 0..ncnt {
                     // SAFETY: child is a live subtree at level 7.
                     pop += unsafe { subtree_count(&*b.subarrays[sub].add(j), 7) };

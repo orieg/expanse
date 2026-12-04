@@ -1063,7 +1063,6 @@ pub mod expanse_trie::node
 #[repr(C, align(64))] pub struct expanse_trie::node::BranchB
 pub expanse_trie::node::BranchB::bitmap: expanse_trie::bits::Bitmap256
 pub expanse_trie::node::BranchB::level: u8
-pub expanse_trie::node::BranchB::pop_counts: [u16; 8]
 pub expanse_trie::node::BranchB::subarrays: [*mut expanse_trie::node::Edge; 8]
 pub expanse_trie::node::BranchB::version: u32
 impl expanse_trie::node::BranchB

@@ -285,8 +285,8 @@ fn pinned_constants() -> BTreeMap<&'static str, u64> {
         offset_of!(BranchB, subarrays) as u64,
     );
     m.insert(
-        "offset_of!(BranchB, pop_counts)",
-        offset_of!(BranchB, pop_counts) as u64,
+        "offset_of!(BranchB, level)",
+        offset_of!(BranchB, level) as u64,
     );
     m.insert(
         "offset_of!(BranchB, version)",

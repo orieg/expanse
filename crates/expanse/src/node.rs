@@ -630,41 +630,25 @@ pub(crate) unsafe fn linear_insert_at_shared(
     pos
 }
 
-/// `pop_counts[i]` of the `BranchB` at `node`, as the shared paths read it:
-/// an atomic 16-bit load, the size its writers store (#1086).
+/// The children of subexpanse `sub` of the `BranchB` at `node`: the
+/// population count of the subexpanse's 32-bit bitmap word, which is the
+/// length of its packed subarray. With `OCC` the word is read as the 64-bit
+/// atomic word every shared access to the bitmap uses (`shared_bitmap`), never
+/// as the plain `u32` subword, so no access to it is mixed-size (#1086).
 ///
 /// # Safety
 ///
-/// `node` points to a live `BranchB`, with write permission; `i < 8`.
-#[cfg(feature = "std")]
+/// `node` points to a live `BranchB` and carries write provenance (a node
+/// pointer, never one derived from `&BranchB`); `sub < 8`.
 #[inline(always)]
-pub(crate) unsafe fn pop_count_at(node: *const BranchB, i: usize) -> usize {
-    debug_assert!(i < 8);
-    // SAFETY: caller contract.
+pub(crate) unsafe fn branch_b_sub_count<const OCC: bool>(
+    node: *const BranchB,
+    sub: usize,
+) -> usize {
+    debug_assert!(sub < 8);
+    // SAFETY: caller contract; the bitmap is the node's first field.
     unsafe {
-        core::sync::atomic::AtomicU16::from_ptr(
-            (&raw const (*node).pop_counts)
-                .cast::<u16>()
-                .add(i)
-                .cast_mut(),
-        )
-        .load(Relaxed) as usize
-    }
-}
-
-/// Stores `pop_counts[i]` of the `BranchB` at `node` (see [`pop_count_at`]).
-///
-/// # Safety
-///
-/// As [`pop_count_at`], and the caller holds the lock that makes it the
-/// node's one writer.
-#[inline(always)]
-pub(crate) unsafe fn set_pop_count_at(node: *mut BranchB, i: usize, v: u16) {
-    debug_assert!(i < 8);
-    // SAFETY: caller contract.
-    unsafe {
-        core::sync::atomic::AtomicU16::from_ptr((&raw mut (*node).pop_counts).cast::<u16>().add(i))
-            .store(v, Relaxed);
+        crate::bits::shared_bitmap::subexpanse_count::<OCC>(&raw const (*node).bitmap, sub) as usize
     }
 }
 
@@ -775,24 +759,25 @@ impl BranchL7 {
 /// Two-cache-line bitmap branch: 256-bit membership bitmap over eight
 /// packed child-edge subarrays (one per 32-digit subexpanse).
 ///
-/// Line 0 holds the bitmap and the first four subarray pointers — a lookup
-/// that hits subexpanses 0x00..0x7F touches one line before the child edge.
-/// Line 1 holds the remaining pointers, cached per-subexpanse population
-/// counts (rank acceleration for `Count`/`ByCount`), and the OCC version.
+/// Line 0 holds the bitmap, the OCC version, the node's level and the first
+/// three subarray pointers, so a walk through a digit below `0x60` touches
+/// one line before the child edge. Line 1 holds the other five pointers.
+/// A subexpanse's child count is not stored: it is the population count of
+/// that subexpanse's 32-bit bitmap word ([`branch_b_sub_count`]), which
+/// keeps the count on line 0 and makes the bitmap its one record (#1679).
 #[derive(Debug)]
 #[repr(C, align(64))]
 pub struct BranchB {
     /// Membership bitmap over the 256 possible digits.
     pub bitmap: Bitmap256,
-    /// Packed edge subarrays, one per 32-digit subexpanse; null when empty.
-    pub subarrays: [*mut Edge; 8],
-    /// Cached population count of each subexpanse's subarray.
-    pub pop_counts: [u16; 8],
     /// Phase 7 OCC version counter.
     pub version: u32,
     /// The node's own level (see `BranchHeader::level`).
     pub level: u8,
-    _pad: [u8; 11],
+    _pad0: [u8; 3],
+    /// Packed edge subarrays, one per 32-digit subexpanse; null when empty.
+    pub subarrays: [*mut Edge; 8],
+    _pad1: [u8; 24],
 }
 
 impl BranchB {
@@ -801,11 +786,11 @@ impl BranchB {
     pub const fn new(level: u8) -> Self {
         Self {
             bitmap: Bitmap256::new(),
-            subarrays: [core::ptr::null_mut(); 8],
-            pop_counts: [0; 8],
             version: 0,
             level,
-            _pad: [0; 11],
+            _pad0: [0; 3],
+            subarrays: [core::ptr::null_mut(); 8],
+            _pad1: [0; 24],
         }
     }
 }
@@ -1029,11 +1014,12 @@ const _: () = {
     assert!(size_of::<Bitmap256>() == 32);
     assert!(size_of::<BranchB>() == 2 * CACHE_LINE);
     assert!(align_of::<BranchB>() == CACHE_LINE);
-    // Line 0: bitmap + first half of the subarray pointers.
-    assert!(offset_of!(BranchB, subarrays) == 32);
-    // Line 1: second half + rank cache + version.
-    assert!(offset_of!(BranchB, pop_counts) == 96);
-    assert!(offset_of!(BranchB, version) == 112);
+    // Line 0: bitmap, version, level, subarray pointers 0..3.
+    assert!(offset_of!(BranchB, bitmap) == 0);
+    assert!(offset_of!(BranchB, version) == 32);
+    assert!(offset_of!(BranchB, level) == 36);
+    assert!(offset_of!(BranchB, subarrays) == 40);
+    assert!(offset_of!(BranchB, subarrays) + 3 * size_of::<*mut Edge>() == CACHE_LINE);
 
     assert!(size_of::<BranchU>() == 4096 + CACHE_LINE);
     assert!(align_of::<BranchU>() == CACHE_LINE);
@@ -1147,11 +1133,49 @@ mod tests {
         assert!(BranchL7::new(2).edges.iter().all(Edge::is_null));
         assert!(BranchU::new().edges.iter().all(Edge::is_null));
         let bb = BranchB::new(2);
+        assert_eq!(bb.level, 2);
         assert!(bb.bitmap.is_empty());
         assert!(bb.subarrays.iter().all(|p| p.is_null()));
         assert!(LeafBitmap1::new().bitmap.is_empty());
         let bl = LeafBitmapL::new();
         assert!(bl.bitmap.is_empty());
         assert!(bl.values.iter().all(|p| p.is_null()));
+    }
+
+    /// The `BranchB` field order a walk depends on (#1679): the bitmap, the
+    /// version, the level and subarray pointers 0..3 on line 0, so a visit
+    /// to a digit below `0x60` reads one line, and the count it needs is the
+    /// subexpanse's bitmap word on that line.
+    #[test]
+    fn branch_b_line_zero_layout() {
+        use core::mem::offset_of;
+        assert_eq!(offset_of!(BranchB, bitmap), 0);
+        assert_eq!(offset_of!(BranchB, version), 32);
+        assert_eq!(offset_of!(BranchB, level), 36);
+        assert_eq!(offset_of!(BranchB, subarrays), 40);
+        assert_eq!(size_of::<BranchB>(), 128);
+        for sub in 0..8usize {
+            let line = (offset_of!(BranchB, subarrays) + 8 * sub) / CACHE_LINE;
+            assert_eq!(line, usize::from(sub >= 3), "subarray {sub}");
+        }
+    }
+
+    /// A subexpanse's count is its bitmap word's population, read plainly
+    /// or through the shared atomic words alike.
+    #[test]
+    fn branch_b_sub_count_follows_the_bitmap() {
+        let mut bb = BranchB::new(2);
+        for d in [0u8, 1, 31, 32, 95, 96, 200, 255] {
+            bb.bitmap.set(d);
+        }
+        let p = &raw mut bb;
+        let want = [3usize, 1, 1, 1, 0, 0, 1, 1];
+        for (sub, &n) in want.iter().enumerate() {
+            // SAFETY: `p` is a live local `BranchB` with write provenance.
+            unsafe {
+                assert_eq!(branch_b_sub_count::<false>(p, sub), n, "sub {sub}");
+                assert_eq!(branch_b_sub_count::<true>(p, sub), n, "sub {sub}");
+            }
+        }
     }
 }

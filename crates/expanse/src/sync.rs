@@ -1523,10 +1523,12 @@ unsafe fn empty_branch_b_slot<T, R>(
     let d = parent.digit;
     let sub_idx = (d >> 5) as usize;
     // SAFETY: `parent` is a frame the descent wrote for an EBR-live BranchB
-    // (caller contract); the population is one atomic 16-bit load.
-    let old_n = unsafe { crate::node::pop_count_at(b, sub_idx) };
-    if old_n == 0 || old_n > 32 {
-        // Torn by a concurrent writer: the lock below would fail anyway.
+    // (caller contract); the population is the subexpanse's bitmap word, read
+    // as one atomic 64-bit load, so it is at most 32 by construction.
+    let old_n = unsafe { crate::node::branch_b_sub_count::<true>(b, sub_idx) };
+    if old_n == 0 {
+        // A concurrent writer emptied the subexpanse: the lock below would
+        // fail anyway.
         return Err(OlcOutcome::Retry);
     }
     let shrink = old_n > 1 && crate::leaf::cap_class(old_n - 1) != crate::leaf::cap_class(old_n);
@@ -1568,7 +1570,7 @@ unsafe fn empty_branch_b_slot<T, R>(
             &raw const (*b).bitmap,
             d
         ));
-        debug_assert_eq!(crate::node::pop_count_at(b, sub_idx), old_n);
+        debug_assert_eq!(crate::node::branch_b_sub_count::<true>(b, sub_idx), old_n);
         let rank =
             crate::bits::shared_bitmap::subexpanse_rank::<true>(&raw const (*b).bitmap, d) as usize;
         let arr = crate::bits::shared_word::load_ptr::<true, Edge>(
@@ -1598,7 +1600,7 @@ unsafe fn empty_branch_b_slot<T, R>(
     let retire = unsafe {
         crate::bits::shared_bitmap::clear::<true>(&raw mut (*b).bitmap, d);
         let slot = (&raw mut (*b).subarrays).cast::<*mut Edge>().add(sub_idx);
-        let retire = if old_n == 1 {
+        if old_n == 1 {
             crate::bits::shared_word::store_ptr::<true, Edge>(slot, core::ptr::null_mut());
             Some((arr, old_n))
         } else if let Some(new_arr) = pre_alloc {
@@ -1612,9 +1614,7 @@ unsafe fn empty_branch_b_slot<T, R>(
         } else {
             crate::node::edges_shift_down_shared(arr, rank, old_n - 1 - rank);
             None
-        };
-        crate::node::set_pop_count_at(b, sub_idx, (old_n - 1) as u16);
-        retire
+        }
     };
     // The branch lost exactly the one digit, and stays above its floor.
     #[cfg(debug_assertions)]
@@ -1707,7 +1707,12 @@ pub(crate) unsafe fn subtree_vacant(edge: *const Edge, level: u8) -> bool {
             let b = ptr.cast::<BranchB>();
             (0..8usize).all(|sub| {
                 // SAFETY: `ptr` is the live bitmap branch the edge names.
-                let (n, sub_ptr) = unsafe { ((*b).pop_counts[sub] as usize, (*b).subarrays[sub]) };
+                let (n, sub_ptr) = unsafe {
+                    (
+                        crate::node::branch_b_sub_count::<false>(b, sub),
+                        (*b).subarrays[sub],
+                    )
+                };
                 n == 0 || sub_ptr.is_null() || vacant_run(sub_ptr, n, bl)
             })
         }
@@ -1807,8 +1812,12 @@ pub(crate) unsafe fn subtree_pop_capped(edge: *const Edge, level: u8, cap: u64) 
                 let b = ptr.cast::<BranchB>();
                 for sub in 0..8usize {
                     // SAFETY: `ptr` is the live bitmap branch the edge names.
-                    let (n, sub_ptr) =
-                        unsafe { ((*b).pop_counts[sub] as usize, (*b).subarrays[sub]) };
+                    let (n, sub_ptr) = unsafe {
+                        (
+                            crate::node::branch_b_sub_count::<false>(b, sub),
+                            (*b).subarrays[sub],
+                        )
+                    };
                     if n > 0 && !sub_ptr.is_null() {
                         run(sub_ptr, n, bl, &mut acc);
                     }
@@ -1922,8 +1931,12 @@ pub(crate) unsafe fn fold_branch_pop0(edge: *mut Edge, level: u8) -> u64 {
             let mut pop = 0u64;
             for sub in 0..8usize {
                 // SAFETY: ptr points to an EBR-live BranchB.
-                let (expected, sub_ptr) =
-                    unsafe { ((*b).pop_counts[sub] as usize, (*b).subarrays[sub]) };
+                let (expected, sub_ptr) = unsafe {
+                    (
+                        crate::node::branch_b_sub_count::<false>(b, sub),
+                        (*b).subarrays[sub],
+                    )
+                };
                 if expected > 0 && !sub_ptr.is_null() {
                     for i in 0..expected {
                         // SAFETY: i < expected within subarray.
@@ -2140,8 +2153,12 @@ pub(crate) unsafe fn fold_branch_pop0_selective(
             let mut pop = 0u64;
             for (sub, &sub_mask) in mask.iter().enumerate() {
                 // SAFETY: ptr points to an EBR-live BranchB.
-                let (expected, sub_ptr) =
-                    unsafe { ((*b).pop_counts[sub] as usize, (*b).subarrays[sub]) };
+                let (expected, sub_ptr) = unsafe {
+                    (
+                        crate::node::branch_b_sub_count::<false>(b, sub),
+                        (*b).subarrays[sub],
+                    )
+                };
                 if expected > 0 && !sub_ptr.is_null() {
                     if bl == 8 && sub_mask == 0 {
                         // Entire 32-digit subexpanse is clean: read exact counts without recursion.
@@ -5074,20 +5091,18 @@ impl SyncExpanseSet {
                     if !bit || sub.is_null() {
                         let d = digit(key, bl);
                         // SAFETY: node pointer is EBR-live and validated by parent version check.
-                        if unsafe {
+                        if crate::mutate::branch_b_full(unsafe {
                             crate::bits::shared_bitmap::count::<true>(&raw const (*node).bitmap)
-                        } as usize
-                            + 1
-                            > crate::mutate::BRANCHB_UP
+                        } as usize)
                         {
                             return branch_split(BranchSplitKind::Upgrade);
                         }
                         let sub_idx = (d >> 5) as usize;
-                        // SAFETY: node pointer is EBR-live; pop_counts load is word-aligned and torn reads bounded to valid range.
-                        let old_n = unsafe { crate::node::pop_count_at(node, sub_idx) };
-                        if old_n > 32 {
-                            return OlcOutcome::Retry;
-                        }
+                        // SAFETY: node pointer is EBR-live; the count is the subexpanse's bitmap
+                        // word, one atomic 64-bit load, so it is at most 32 even when stale.
+                        // The lock below validates it and re-reads it.
+                        let old_n =
+                            unsafe { crate::node::branch_b_sub_count::<true>(node, sub_idx) };
                         let needs_realloc = old_n == 0
                             || crate::leaf::cap_class(old_n + 1) != crate::leaf::cap_class(old_n);
                         let alloc = self.shared.engine_alloc();
@@ -5142,11 +5157,9 @@ impl SyncExpanseSet {
                             return OlcOutcome::Retry;
                         }
                         // SAFETY: node pointer is EBR-live; read under version lock.
-                        if unsafe {
+                        if crate::mutate::branch_b_full(unsafe {
                             crate::bits::shared_bitmap::count::<true>(&raw const (*node).bitmap)
-                        } as usize
-                            + 1
-                            > crate::mutate::BRANCHB_UP
+                        } as usize)
                         {
                             if let Some(p) = pre_alloc {
                                 // SAFETY: pre_alloc was allocated above and never published.
@@ -5169,7 +5182,8 @@ impl SyncExpanseSet {
                             return branch_split(BranchSplitKind::Upgrade);
                         }
                         // SAFETY: node pointer is EBR-live; read under version lock.
-                        let cur_n = unsafe { crate::node::pop_count_at(node, sub_idx) };
+                        let cur_n =
+                            unsafe { crate::node::branch_b_sub_count::<true>(node, sub_idx) };
                         if cur_n != old_n {
                             if let Some(p) = pre_alloc {
                                 // SAFETY: pre_alloc was allocated above and never published.
@@ -5238,7 +5252,6 @@ impl SyncExpanseSet {
                         }
                         // SAFETY: Raw-pointer mutation under exclusive version lock.
                         unsafe {
-                            crate::node::set_pop_count_at(node, sub_idx, (old_n + 1) as u16);
                             crate::bits::shared_bitmap::set::<true>(&raw mut (*node).bitmap, d);
                         }
 
@@ -8185,15 +8198,14 @@ macro_rules! olc_insert_map_body {
                 if !bit || sub.is_null() {
                     let d = digit($key, bl);
                     // SAFETY: node pointer is EBR-live and validated by parent version check.
-                    if unsafe { crate::bits::shared_bitmap::count::<true>(&raw const (*node).bitmap) } as usize + 1 > crate::mutate::BRANCHB_UP {
+                    if crate::mutate::branch_b_full(unsafe { crate::bits::shared_bitmap::count::<true>(&raw const (*node).bitmap) } as usize) {
                         return branch_split(BranchSplitKind::Upgrade);
                     }
                     let sub_idx = (d >> 5) as usize;
-                    // SAFETY: node pointer is EBR-live; pop_counts load is word-aligned and torn reads bounded to valid range.
-                    let old_n = unsafe { crate::node::pop_count_at(node, sub_idx) };
-                    if old_n > 32 {
-                        return OlcOutcome::Retry;
-                    }
+                    // SAFETY: node pointer is EBR-live; the count is the subexpanse's bitmap
+                    // word, one atomic 64-bit load, so it is at most 32 even when stale.
+                    // The lock below validates it and re-reads it.
+                    let old_n = unsafe { crate::node::branch_b_sub_count::<true>(node, sub_idx) };
                     let needs_realloc = old_n == 0
                         || crate::leaf::cap_class(old_n + 1) != crate::leaf::cap_class(old_n);
                     let alloc = $host.alloc();
@@ -8246,7 +8258,7 @@ macro_rules! olc_insert_map_body {
                         return OlcOutcome::Retry;
                     }
                     // SAFETY: node pointer is EBR-live; read under version lock.
-                    if unsafe { crate::bits::shared_bitmap::count::<true>(&raw const (*node).bitmap) } as usize + 1 > crate::mutate::BRANCHB_UP {
+                    if crate::mutate::branch_b_full(unsafe { crate::bits::shared_bitmap::count::<true>(&raw const (*node).bitmap) } as usize) {
                         if let Some(p) = pre_alloc {
                             // SAFETY: pre_alloc was allocated above and never published.
                             unsafe {
@@ -8268,7 +8280,7 @@ macro_rules! olc_insert_map_body {
                         return branch_split(BranchSplitKind::Upgrade);
                     }
                     // SAFETY: node pointer is EBR-live; read under version lock.
-                    let cur_n = unsafe { crate::node::pop_count_at(node, sub_idx) };
+                    let cur_n = unsafe { crate::node::branch_b_sub_count::<true>(node, sub_idx) };
                     if cur_n != old_n {
                         if let Some(p) = pre_alloc {
                             // SAFETY: pre_alloc was allocated above and never published.
@@ -8330,7 +8342,6 @@ macro_rules! olc_insert_map_body {
                     }
                     // SAFETY: Raw-pointer mutation under exclusive version lock.
                     unsafe {
-                        crate::node::set_pop_count_at(node, sub_idx, (old_n + 1) as u16);
                         crate::bits::shared_bitmap::set::<true>(&raw mut (*node).bitmap, d);
                     }
 

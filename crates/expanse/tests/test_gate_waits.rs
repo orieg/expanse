@@ -80,7 +80,8 @@ fn branch_split_upgrade_structural_routing_in_sync_rs() {
         if trimmed.contains("branch_split(BranchSplitKind::Upgrade)") {
             upgrade_call_sites += 1;
         }
-        if trimmed.contains("crate::mutate::BRANCHB_UP") {
+        // The threshold is asked through its one predicate (#1679).
+        if trimmed.contains("crate::mutate::branch_b_full(") {
             branchb_up_checks += 1;
         }
     }
@@ -92,7 +93,7 @@ fn branch_split_upgrade_structural_routing_in_sync_rs() {
     );
     assert_eq!(
         branchb_up_checks, 4,
-        "Expected exactly 4 BRANCHB_UP checks guarding Upgrade fallback, found {}",
+        "Expected exactly 4 branch_b_full checks guarding Upgrade fallback, found {}",
         branchb_up_checks
     );
 }

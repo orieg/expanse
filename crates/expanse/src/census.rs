@@ -361,7 +361,7 @@ unsafe fn walk<const MAP: bool>(
                     // SAFETY: the edge's tag says `ptr` is a live BranchB.
                     let b = unsafe { &*ptr.cast::<BranchB>() };
                     for sub in 0..8usize {
-                        let n = b.pop_counts[sub] as usize;
+                        let n = b.bitmap.subexpanse_count(sub) as usize;
                         if n == 0 {
                             continue;
                         }

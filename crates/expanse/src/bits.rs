@@ -860,6 +860,19 @@ impl Bitmap256 {
         (sub_word & below).count_ones()
     }
 
+    /// `(subexpanse_rank(idx), subexpanse_count(idx >> 5))` from one load of
+    /// the subexpanse's word: the slot an absent `idx` would take in its
+    /// packed subarray, and that subarray's length.
+    #[inline(always)]
+    #[must_use]
+    pub(crate) const fn subexpanse_rank_and_count(&self, idx: u8) -> (u32, u32) {
+        let sub = (idx >> 5) as usize;
+        // SAFETY: `self.words` contains 4 `u64`s (32 bytes), aligned to 8 bytes.
+        // `sub < 8` accesses a valid `u32` within the 8 contiguous `u32` subwords.
+        let sub_word = unsafe { *self.words.as_ptr().cast::<u32>().add(sub) };
+        rank_and_count(sub_word & ((1u32 << (idx & 31)) - 1), sub_word)
+    }
+
     /// Tests if `idx` is present, and if so returns its subexpanse rank.
     /// Fuses bit testing and rank calculation with a single direct 32-bit subword load.
     #[inline(always)]
@@ -1014,6 +1027,39 @@ impl Bitmap256 {
 /// cast, and a half-word load racing a word store is a mixed-size access.
 /// The subword is extracted by shift instead, which gives the same value on
 /// the little-endian targets that cast assumed.
+/// `(below.count_ones(), word.count_ones())` for two 32-bit words.
+///
+/// Where `popcnt` is not a compile-time feature of an x86-64 build, each
+/// `count_ones` is a software sequence; this packs both words into one
+/// `u64`, counts bits per byte once, and sums each half's four bytes with
+/// one multiply. Byte 3 of the product holds the low half's sum and byte 7
+/// the high half's; each sum is at most 32, so no byte carries into the
+/// next. Elsewhere it is the two hardware counts.
+#[inline(always)]
+const fn rank_and_count(below: u32, word: u32) -> (u32, u32) {
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    {
+        rank_and_count_swar(below, word)
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    {
+        (below.count_ones(), word.count_ones())
+    }
+}
+
+/// The software form of [`rank_and_count`], compiled for the builds that use
+/// it and for the tests on every target.
+#[cfg(any(test, all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+#[inline(always)]
+const fn rank_and_count_swar(below: u32, word: u32) -> (u32, u32) {
+    let mut v = below as u64 | (word as u64) << 32;
+    v -= (v >> 1) & 0x5555_5555_5555_5555;
+    v = (v & 0x3333_3333_3333_3333) + ((v >> 2) & 0x3333_3333_3333_3333);
+    v = (v + (v >> 4)) & 0x0f0f_0f0f_0f0f_0f0f;
+    let s = v.wrapping_mul(0x0101_0101);
+    (((s >> 24) & 0xff) as u32, (s >> 56) as u32)
+}
+
 pub(crate) mod shared_bitmap {
     use super::Bitmap256;
     use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -1157,6 +1203,24 @@ pub(crate) mod shared_bitmap {
         debug_assert!(sub < 8);
         // SAFETY: forwarded.
         unsafe { sub_word(p, sub) }.count_ones()
+    }
+
+    /// [`Bitmap256::subexpanse_rank_and_count`].
+    ///
+    /// # Safety
+    /// As [`word`].
+    #[inline(always)]
+    pub(crate) unsafe fn subexpanse_rank_and_count<const OCC: bool>(
+        p: *const Bitmap256,
+        idx: u8,
+    ) -> (u32, u32) {
+        if !OCC {
+            // SAFETY: forwarded; the unshared path keeps the inherent method.
+            return unsafe { (*p).subexpanse_rank_and_count(idx) };
+        }
+        // SAFETY: forwarded.
+        let s = unsafe { sub_word(p, (idx >> 5) as usize) };
+        super::rank_and_count(s & ((1u32 << (idx & 31)) - 1), s)
     }
 
     /// [`Bitmap256::test_and_subexpanse_rank`].
@@ -1425,6 +1489,59 @@ pub(crate) mod shared_word {
 
 #[cfg(test)]
 mod tests {
+
+    /// The fused software count agrees with two `count_ones` on every digit
+    /// of words spanning empty, full and alternating patterns, and the
+    /// bitmap and shared forms agree with it (#1679).
+    #[test]
+    fn rank_and_count_matches_count_ones() {
+        let words = [
+            0u32,
+            1,
+            0x8000_0000,
+            u32::MAX,
+            0xAAAA_AAAA,
+            0x5555_5555,
+            0x0F0F_00FF,
+            0xDEAD_BEEF,
+        ];
+        for &w in &words {
+            for bit in 0..32u32 {
+                let below = w & ((1u32 << bit) - 1);
+                let want = (below.count_ones(), w.count_ones());
+                assert_eq!(super::rank_and_count_swar(below, w), want, "{w:#x} {bit}");
+                assert_eq!(super::rank_and_count(below, w), want, "{w:#x} {bit}");
+            }
+        }
+        let mut bm = super::Bitmap256::new();
+        for d in (0u8..=255).step_by(3) {
+            bm.set(d);
+        }
+        let wants: [(u32, u32); 256] = core::array::from_fn(|d| {
+            let d = d as u8;
+            let want = (
+                bm.subexpanse_rank(d),
+                bm.subexpanse_count((d >> 5) as usize),
+            );
+            assert_eq!(bm.subexpanse_rank_and_count(d), want, "{d}");
+            want
+        });
+        let p = &raw mut bm;
+        for d in 0u8..=255 {
+            let want = wants[d as usize];
+            // SAFETY: `p` is a live local bitmap with write provenance.
+            unsafe {
+                assert_eq!(
+                    super::shared_bitmap::subexpanse_rank_and_count::<false>(p, d),
+                    want
+                );
+                assert_eq!(
+                    super::shared_bitmap::subexpanse_rank_and_count::<true>(p, d),
+                    want
+                );
+            }
+        }
+    }
 
     /// Every in-place shift a root leaf makes, over a 32-word buffer of
     /// distinct words, in both access modes: the shared form must leave the

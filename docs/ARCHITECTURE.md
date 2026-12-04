@@ -79,7 +79,7 @@ Geometry note: the naive "8 B header + 4 edges" one-line branch is arithmeticall
 - **BranchL7** (128 B = 2 lines): 16 B header + 7 edges. Overflow → BranchB.
 
 Both linear forms keep the presence filter. `BranchHeader::find` rejects an absent digit on it before scanning the 8-byte digit array (`bits::find_byte_8`: scalar compares for up to 3 children, one SSE2/NEON 8-byte compare above that); the single-threaded lookup uses it for `BranchL7`, and the shared-tree walks (`BranchHeader::find_at`) for both forms.
-- **BranchB** (128 B = 2 lines): line 0 = 256-bit bitmap (32 B) + first 4 of 8 subarray pointers; line 1 = remaining pointers + cached per-subexpanse pop counts (`[u16; 8]`, rank acceleration) + OCC version. Slot lookup = bitmap test + popcount rank. A BranchB holds up to 192 populated digits (`BITMAP_TO_UNCOMPRESSED_THRESHOLD`); the 193rd converts it to BranchU.
+- **BranchB** (128 B = 2 lines): line 0 = 256-bit bitmap (32 B) + OCC version + level + first 3 of 8 subarray pointers; line 1 = the remaining 5 pointers. A subexpanse's child count is not stored: it is the popcount of its 32-bit bitmap word (#1679). Slot lookup = bitmap test + popcount rank. A BranchB holds up to 192 populated digits (`BITMAP_TO_UNCOMPRESSED_THRESHOLD`); the 193rd converts it to BranchU.
 - **BranchU** (4 KiB + 1 line): a header line (OCC version; a `BranchU` never skips, so no level) + flat 256 edges, direct index. The diagnostic `ablation-branchu-header-count` feature (#1202) adds a child count to the header line, beside the version, kept only on shared trees: a branch built on a shared tree starts counted, one built before its tree was shared is counted under its lock the first time an optimistic removal meets it, and the plain walks never touch it. The default header carries only the version.
 
 **Known cost: Judy1 lookups through narrow branches on a small key range (#1682).** MariaDB OQGraph keeps a breadth-first search's vertex colours in two Judy1 arrays (`crates/expanse-capi/examples/colour_map.rs` replays one search's calls; workload: `capi_colour_map`). Its vertex ids sit far below $`2^{32}`$, so every lookup crosses a level-8 top node with one child (level-8 slots never skip, §6 step 3) and then `BranchL3` nodes whose digit compares the key decides. In the counter runs at 5e64fcf17 below, against a distribution `libjudydebian1` whose release the pre-registration does not name (the A2 runs at d8461b64d loaded the local stock build, not a package), libexpanse retires fewer instructions per call than stock libjudy and still takes more cycles; against Ubuntu 24.04's package its Callgrind count per search is 1.059× stock's at 10,000 vertices and 0.966× at 100,000 (workload: `capi_vs_stock`, [docs/BENCHMARKING.md](BENCHMARKING.md#instructions-retired-same-surface-workload-capi_vs_stock)). Per Judy1 call, libexpanse minus stock, two runs of 10 paired processes each, BCa 95% *(measured: i9-12900F P-cores, Linux 6.8, perf 6.8.12, commit 5e64fcf17, `results/colour_topdown_5e64fcf17.json` from `results/counters_colour_topdown_5e64fcf17_run{1,2}.json`; pre-registered in `results/colour_map_1682_preregistration.yaml`)*:
@@ -834,13 +834,13 @@ Models 1–8 and 13 exercise the gate primitives; model 9 the `sync` functions a
 - **Reclamation & Population:** Superseded buckets retire through `Collector::retire` under epoch protection. Trie node population is decoupled from byte entry count via `entry_pop: Box<ShardedTreePop>`.
 - **Serial Fallback:** Root-state transitions (empty ↔ leaf ↔ trie), whole-map operations (`clear`), structural trie shrinks a removal triggers, and retry exhaustion fall back to serial writer mutex synchronization (`write_root_covered` / `remove_root_covered`); `--features ablation-bytes-serial-writers` restores the serial writer mutex across all operations as a diagnostic baseline (AGENTS.md §2.7). That fallback is not merely the writer mutex — it takes the fallback mutex, closes the writer gate and drains every allocated writer slot — so a mutation on it costs more the more optimistic writers exist. Leaving `remove` on it unconditionally is what made the 16-thread 50/50 mixed cell fall below its own `Mutex` twin (issue #1047, `benchmarks/concurrency/README.md` §12). Pre-registered in `benchmarks/concurrency/METHODOLOGY.md` §22; evaluated in `benchmarks/concurrency/README.md` §21 (measured: reference host — Intel Core i9-12900F, commit `5d017fea`). Across forty cells, multi-writer scaling delivers 12.8–13.7 M ops/s at $W = 8$ (3.9–4.1× best serial level, 6.0–24.0× over serial at $W = 8$; G1, G2, G4 `PASS`; tripwire 0 restarts `PASS`), while single-writer price $P \approx 0.857-0.859$ falls short of the floor ($F = 0.90$ `REFUTED`). That price cell is the **fresh-insert** workload `concurrency_writer_bytes` (METHODOLOGY §22.4, §22.6), whose timed region inserts keys absent from the prefill, so a fresh hash allocates a bucket and retires nothing in either build. Profiled on a Callgrind arm of that shape, the instruction gap is **58.6% the validated walk** the multi-writer insert runs before its publishing descent and **35.0%** the difference between that publishing descent and the serialised `ins_slot` descent; the allocator accounts for +801 Ir and epoch advance for +12,486 Ir, 0.12% of the gap between them *(measured: development box — 72-core x86_64, commit `0b08dd5b`; artifact `docs/benchmarks/concurrency/results/callgrind_929_bytes_price_0b08dd5b.json`; workloads differ: `core_instructions` `sync_bytesmap_insert/routes` vs `concurrency_writer_bytes`)*. Removing the second descent was costed and rejected — every design either regresses the overwrite path or moves allocation inside the version lock, and its ceiling puts $P$ on the floor rather than above it (README §21.3, §21.4). The in-place publish above does not address this cell.
 
-**Memory-model soundness of the shared paths (#1086).** Two classes of undefined behaviour reached the shared paths: plain loads racing a writer's plain stores (the seqlock pattern, sound at the protocol level and a data race under the Rust memory model), and references over shared state. Both are closed. Every entry of the Miri census (`scripts/miri_ub_sites.py`, `.github/miri-ub-sites.json`) is `clean`: each workload under the race detector and under Stacked and Tree Borrows. Reverting any one of these shared-access helpers to a plain access brings a data race back on the workloads that reach it — the edge load and store, the header load and store, the value-word load and store, the array-pointer load and store, the `pop_counts` store, the `pop0` rewrite, the bytes bucket publication, the key-word load and the key rewrite store, and the root-leaf and sub-map root-word accesses: at seed 0 for each, except the edge store (seed 2) and the bucket publication (seed 6).
+**Memory-model soundness of the shared paths (#1086).** Two classes of undefined behaviour reached the shared paths: plain loads racing a writer's plain stores (the seqlock pattern, sound at the protocol level and a data race under the Rust memory model), and references over shared state. Both are closed. Every entry of the Miri census (`scripts/miri_ub_sites.py`, `.github/miri-ub-sites.json`) is `clean`: each workload under the race detector and under Stacked and Tree Borrows. Reverting any one of these shared-access helpers to a plain access brings a data race back on the workloads that reach it — the edge load and store, the header load and store, the value-word load and store, the array-pointer load and store, the `pop0` rewrite, the bytes bucket publication, the key-word load and the key rewrite store, and the root-leaf and sub-map root-word accesses: at seed 0 for each, except the edge store (seed 2) and the bucket publication (seed 6).
 
 *The shared accesses.* Every location a reader or an optimistic writer loads while a writer may store to it goes through an `OCC`-generic helper whose `OCC = false` form is the plain access the unshared walks always compiled, and whose `OCC = true` form is atomic words of the same size on both sides of every race:
 
 - **edges** (`Edge::load_at` / `store_at`): two words; word 0 is stored last with `Release` and loaded with `Acquire`, so a reader that loads a freshly published node's pointer sees its initialising stores; the `aux`/tag word is relaxed. `Edge::set_pop0_at` rewrites the `aux` word atomically;
 - **linear-branch headers** (`BranchHeader::load_at` / `store_at`): three non-overlapping atomics, `version` (`u32`, locked by compare-and-swap), `num`/`level`/`presence` (one `u32`) and the digits (`u64`). A reader never copies the version word. Linear inserts and removals in place go through `linear_insert_at_shared` / `linear_remove_at_shared`;
-- **`BranchB`** subarray and **`LeafBitmapL`** value-array pointers (`shared_word::load_ptr` / `store_ptr`, `Acquire` / `Release`), `pop_counts` (`pop_count_at`, 16-bit atomics), subarray shifts (`edges_shift_up_shared` / `edges_shift_down_shared`), and bitmaps (`bits::shared_bitmap`);
+- **`BranchB`** subarray and **`LeafBitmapL`** value-array pointers (`shared_word::load_ptr` / `store_ptr`, `Acquire` / `Release`), subexpanse counts (`node::branch_b_sub_count`, the bitmap word as a 64-bit atomic), subarray shifts (`edges_shift_up_shared` / `edges_shift_down_shared`), and bitmaps (`bits::shared_bitmap`);
 - **value words** of leaves, bitmap leaves, immediates and root leaves (`bits::shared_word`), the string suffix value word, and the bytes map's bucket words (`bytesmap::publish_bucket_word`); a reader dereferences a bucket only after the walk validated its word;
 - **packed leaf keys** (`leaf::shared_keys`): a key is extracted from the one or two aligned words that cover it, and an in-place insert or removal loads the covering words into a stack copy, edits the copy and stores them back, each word once. A word wholly inside the key area is one 8-byte atomic; the area's last, partial word is 4-, 2- and 1-byte atomics at aligned offsets, so no access reaches past the area, which ends the allocation. Both sides derive the area from the capacity class, `kb * cap_class(pop)`, which an in-place edit never changes, so every race is between accesses of one size at one address, and plain and shared leaves have the same sizes. The search is specialised per key width like the plain one — a linear scan up to four keys, a binary search above with an early exit on a hit, the partial-word test taken once per search — but reads keys by shift from atomic words rather than with SIMD, since stable Rust has no 128-bit atomic;
 - **root words**: published roots (`PublishedRoot`), and a string node's sub-map root (`map::root_word`, the tag stored last with `Release`, since an empty root leaves the other two words uninitialised).
@@ -1060,7 +1060,7 @@ byte  8 .. 14   aux      7 B, level-split: low L bytes pop0, high bytes decode
 byte 15         tag      1 B type tag
 ```
 
-`Edge` is declared at `crates/expanse/src/node.rs:66`; `size_of` = 16, `align_of` = 8, `aux` at offset 8, `tag` at offset 15, all const-asserted (`offset_of!(Edge, tag)`, `crates/expanse/src/node.rs:1009`–`1012`).
+`Edge` is declared at `crates/expanse/src/node.rs:66`; `size_of` = 16, `align_of` = 8, `aux` at offset 8, `tag` at offset 15, all const-asserted (`offset_of!(Edge, tag)`, `crates/expanse/src/node.rs:994`–`1012`).
 
 **Word 0 is a `union Word0`** (`crates/expanse/src/node.rs:51`) of `*mut u8` and `[u8; 8]`. What it carries depends on the tag class:
 
@@ -1073,7 +1073,7 @@ byte 15         tag      1 B type tag
 | Map immediate, 1 key | the value word (`Edge::new_immed_single_map`, `crates/expanse/src/node.rs:135`) |
 | Map immediate, ≥ 2 keys | a pointer to a heap value array of `8 × cap_class(n)` bytes, allocated in `write_map_immed` (`map_immed_val_size`, `crates/expanse/src/mutate_map.rs:100`) and sized by `map_immed_val_size` (`crates/expanse/src/mutate_map.rs:37`) |
 
-**Word 1 is the aux/tag word.** `Edge::aux_word` (`crates/expanse/src/node.rs:267`) reads `aux[0..7]` plus the tag byte as one little-endian `u64`: `aux[0]` is the low byte, the tag is the high byte. The little-endian requirement is const-asserted (`target_endian`, `crates/expanse/src/node.rs:1016`).
+**Word 1 is the aux/tag word.** `Edge::aux_word` (`crates/expanse/src/node.rs:267`) reads `aux[0..7]` plus the tag byte as one little-endian `u64`: `aux[0]` is the low byte, the tag is the high byte. The little-endian requirement is const-asserted (`target_endian`, `crates/expanse/src/node.rs:1001`).
 
 The 7 aux bytes are **level-split** for a pointer-carrying edge whose child sits at level `L` (1..=7):
 
@@ -1319,21 +1319,21 @@ Both arena fields are **12 bits wide**: `ARENA_OFFSET_MASK = 0x000F_FF00` at shi
 Both bitmap branches and bitmap map-leaves partition those 256 values into **eight 32-digit subexpanses**, each with its own packed array, so the rank that finds a slot is a rank *within a subexpanse*, not a global rank:
 
 - `subexpanse_rank` (`crates/expanse/src/bits.rs:853`) reinterprets the four `u64` words as eight `u32` subwords, loads subword `idx >> 5`, and popcounts the bits below `idx & 31`. That is one 32-bit load and one popcount — no loop over preceding words.
-- `test_and_subexpanse_rank` (`crates/expanse/src/bits.rs:867`) fuses the membership test with that rank, and `test_and_subexpanse_rank_with_sub` (`crates/expanse/src/bits.rs:886`) also returns the subexpanse index.
-- `subexpanse_count` (`crates/expanse/src/bits.rs:905`) is the length of one subexpanse's packed array.
-- `rank` (`crates/expanse/src/bits.rs:835`) is the *global* count of members below `idx`, used for ordered navigation rather than slot addressing; `select` (`crates/expanse/src/bits.rs:920`) inverts it and is the `ByCount` primitive.
+- `test_and_subexpanse_rank` (`crates/expanse/src/bits.rs:880`) fuses the membership test with that rank, and `test_and_subexpanse_rank_with_sub` (`crates/expanse/src/bits.rs:899`) also returns the subexpanse index.
+- `subexpanse_count` (`crates/expanse/src/bits.rs:918`) is the length of one subexpanse's packed array.
+- `rank` (`crates/expanse/src/bits.rs:835`) is the *global* count of members below `idx`, used for ordered navigation rather than slot addressing; `select` (`crates/expanse/src/bits.rs:933`) inverts it and is the `ByCount` primitive.
 
-**`BranchB`** (`crates/expanse/src/node.rs:784`) is 128 bytes: the bitmap at offset 0, `subarrays: [*mut Edge; 8]` at offset 32, `pop_counts: [u16; 8]` at offset 96, `version` at 112. Line 0 therefore holds the bitmap plus the first four subarray pointers, so a lookup landing in digits `0x00..0x7F` touches one line before the child edge. Reaching a child is: `test_and_subexpanse_rank(digit)` → `subarrays[digit >> 5]` → `.add(rank)`.
+**`BranchB`** (`crates/expanse/src/node.rs:770`) is 128 bytes: the bitmap at offset 0, `version` at 32, `level` at 36, `subarrays: [*mut Edge; 8]` at offset 40. Line 0 therefore holds the bitmap, the version, the level and the first three subarray pointers, so a walk through digits `0x00..0x5F` touches one line before the child edge. A subexpanse's child count is the popcount of its bitmap word (`node::branch_b_sub_count`); no count is stored. Reaching a child is: `test_and_subexpanse_rank(digit)` → `subarrays[digit >> 5]` → `.add(rank)`.
 
-**`LeafBitmapL`** (`crates/expanse/src/node.rs:968`) is the map-flavor bitmap leaf, also 128 bytes: bitmap at 0, `values: [*mut u64; 8]` at offset 32, `version` at 96. Reaching a value is the same three steps against the value subarrays — bitmap test, subexpanse rank, index into `values[digit >> 5]`.
+**`LeafBitmapL`** (`crates/expanse/src/node.rs:953`) is the map-flavor bitmap leaf, also 128 bytes: bitmap at 0, `values: [*mut u64; 8]` at offset 32, `version` at 96. Reaching a value is the same three steps against the value subarrays — bitmap test, subexpanse rank, index into `values[digit >> 5]`.
 
-**`LeafBitmap1`** (`crates/expanse/src/node.rs:936`) is the set-flavor level-1 leaf, 64 bytes: the bitmap *is* the membership answer, so there is no subarray and no rank on the lookup path.
+**`LeafBitmap1`** (`crates/expanse/src/node.rs:921`) is the set-flavor level-1 leaf, 64 bytes: the bitmap *is* the membership answer, so there is no subarray and no rank on the lookup path.
 
 The 32-bit bitmap leaf `LeafBitmap1_32` (`crates/expanse/src/node32.rs:208`) stores its 256-bit mask as `[u64; 4]` plus a `u16` population and a level byte. Its declared fields total 36 bytes but `#[repr(C, align(32))]` rounds the type to 64 bytes, and 64 is the figure the engine's own accounting uses (`size_of::<LeafBitmap1_32>()`, `crates/expanse/src/trie32.rs:1098`) and its conversion threshold is set at (`SET_BITMAP_ENTER_32`, `crates/expanse/src/types32.rs:78`).
 
 **Subarray allocation sizing.** A subexpanse's packed array is allocated at `cap_class(pop)` slots, not `pop` slots — the live entries occupy `[0, pop)` and the trailing spare slots hold filler, so a growth or shrink that stays inside a capacity class shifts in place instead of reallocating. On 64-bit that is the value-subarray sizing in `sub_vals_size` (`crates/expanse/src/mutate.rs:450`); on 32-bit, `BranchB32Data::subarrays` and `LeafBitmapL32Data::subarrays` are raw-owned `[Edge32]` / `[u32]` allocations with atomic address and length words (`SubEdges` / `SubVals`), sized the same way by the shared writer's `sub_edges_*` / `sub_vals_*_shared` helpers and by `subarray_insert` (`crates/expanse/src/trie32.rs:2602`) and `subarray_remove` (`crates/expanse/src/trie32.rs:2644`), with `cap_class` (`crates/expanse/src/trie32.rs:62`, a re-export of the default ladder at `crates/expanse/src/common.rs:16`) pinned to the 64-bit schedule. `cap_class(pop)` is exact for `pop ≤ 2`, rounds in 4-slot steps for `pop ≤ 16` (4, 8, 12, 16), and coarsens to 8-slot steps in the mature tail (24, 32), halving mature boundary crossings while keeping memory within gate ceilings.
 
-The consequence for readers is that a subarray's **length is its allocation size, never its population**. Population comes from the node's own bitmap popcount (bitmap leaves) or `pop_counts[sub]` (bitmap branches); every slot access is by a bitmap-derived rank, which is `< pop` by construction, so the spare slots are unreachable through any ordinary path. They are nonetheless always initialised (`0` for a value, `Edge32::null()` for a child) because an optimistic reader racing an in-place shift may load one before the version seal rejects its result.
+The consequence for readers is that a subarray's **length is its allocation size, never its population**. Population comes from the node's own bitmap popcount (bitmap leaves) or the popcount of the subexpanse's bitmap word (bitmap branches); every slot access is by a bitmap-derived rank, which is `< pop` by construction, so the spare slots are unreachable through any ordinary path. They are nonetheless always initialised (`0` for a value, `Edge32::null()` for a child) because an optimistic reader racing an in-place shift may load one before the version seal rejects its result.
 
 ### 10.7 Per-node OCC version words
 
@@ -1342,7 +1342,7 @@ Each version word is a plain `u32` seqlock counter: even means stable, odd means
 | Node type | Field | Byte offset | In the read protocol? |
 |---|---|---|---|
 | `BranchL3` / `BranchL7` | `hdr.version` | 0 | yes — `crates/expanse/src/sync.rs:326` |
-| `BranchB` | `version` | 112 | yes |
+| `BranchB` | `version` | 32 | yes |
 | `BranchU` | `version` | 0 | yes |
 | `LeafBitmap1` | `version` | 32 | no — field present, never bracketed |
 | `LeafBitmapL` | `version` | 96 | no — field present, never bracketed |
@@ -1357,10 +1357,10 @@ Values are decimal unless prefixed `0x`. The gate asserts each against the compi
 
 | Symbol | Value | Source |
 |---|---|---|
-| `size_of::<Edge>()` | 16 | `crates/expanse/src/node.rs:1009` |
-| `align_of::<Edge>()` | 8 | `crates/expanse/src/node.rs:1010` |
-| `offset_of!(Edge, aux)` | 8 | `crates/expanse/src/node.rs:1011` |
-| `offset_of!(Edge, tag)` | 15 | `crates/expanse/src/node.rs:1012` |
+| `size_of::<Edge>()` | 16 | `crates/expanse/src/node.rs:994` |
+| `align_of::<Edge>()` | 8 | `crates/expanse/src/node.rs:995` |
+| `offset_of!(Edge, aux)` | 8 | `crates/expanse/src/node.rs:996` |
+| `offset_of!(Edge, tag)` | 15 | `crates/expanse/src/node.rs:997` |
 | `MAX_LEVEL` | 8 | `crates/expanse/src/types.rs:61` |
 | `BRANCH_FANOUT` | 256 | `crates/expanse/src/types.rs:64` |
 | `BRANCH_L3_CAP` | 3 | `crates/expanse/src/types.rs:71` |
@@ -1375,25 +1375,25 @@ Values are decimal unless prefixed `0x`. The gate asserts each against the compi
 | `ROOT_LEAF_CAP` | 31 | `crates/expanse/src/types.rs:102` |
 | `CACHE_LINE` | 64 | `crates/expanse/src/types.rs:43` |
 | `RAW_ALIGN` | 16 | `crates/expanse/src/types.rs:58` |
-| `size_of::<BranchHeader>()` | 16 | `crates/expanse/src/node.rs:1018` |
+| `size_of::<BranchHeader>()` | 16 | `crates/expanse/src/node.rs:1003` |
 | `offset_of!(BranchHeader, version)` | 0 | `crates/expanse/src/node.rs:443` |
-| `offset_of!(BranchHeader, digits)` | 8 | `crates/expanse/src/node.rs:1019` |
-| `size_of::<BranchL3>()` | 64 | `crates/expanse/src/node.rs:1021` |
-| `offset_of!(BranchL3, edges)` | 16 | `crates/expanse/src/node.rs:1023` |
-| `size_of::<BranchL7>()` | 128 | `crates/expanse/src/node.rs:1025` |
-| `offset_of!(BranchL7, edges)` | 16 | `crates/expanse/src/node.rs:1027` |
-| `size_of::<BranchB>()` | 128 | `crates/expanse/src/node.rs:1030` |
-| `offset_of!(BranchB, subarrays)` | 32 | `crates/expanse/src/node.rs:1033` |
-| `offset_of!(BranchB, pop_counts)` | 96 | `crates/expanse/src/node.rs:1035` |
-| `offset_of!(BranchB, version)` | 112 | `crates/expanse/src/node.rs:1036` |
-| `size_of::<BranchU>()` | 4160 | `crates/expanse/src/node.rs:1038` |
-| `offset_of!(BranchU, version)` | 0 | `crates/expanse/src/node.rs:821` |
-| `size_of::<LeafBitmap1>()` | 64 | `crates/expanse/src/node.rs:1045` |
-| `offset_of!(LeafBitmap1, version)` | 32 | `crates/expanse/src/node.rs:940` |
-| `size_of::<LeafBitmapL>()` | 128 | `crates/expanse/src/node.rs:1046` |
-| `offset_of!(LeafBitmapL, values)` | 32 | `crates/expanse/src/node.rs:1047` |
-| `offset_of!(LeafBitmapL, version)` | 96 | `crates/expanse/src/node.rs:974` |
-| `size_of::<Bitmap256>()` | 32 | `crates/expanse/src/node.rs:1029` |
+| `offset_of!(BranchHeader, digits)` | 8 | `crates/expanse/src/node.rs:1004` |
+| `size_of::<BranchL3>()` | 64 | `crates/expanse/src/node.rs:1006` |
+| `offset_of!(BranchL3, edges)` | 16 | `crates/expanse/src/node.rs:1008` |
+| `size_of::<BranchL7>()` | 128 | `crates/expanse/src/node.rs:1010` |
+| `offset_of!(BranchL7, edges)` | 16 | `crates/expanse/src/node.rs:1012` |
+| `size_of::<BranchB>()` | 128 | `crates/expanse/src/node.rs:1015` |
+| `offset_of!(BranchB, subarrays)` | 40 | `crates/expanse/src/node.rs:1021` |
+| `offset_of!(BranchB, level)` | 36 | `crates/expanse/src/node.rs:1020` |
+| `offset_of!(BranchB, version)` | 32 | `crates/expanse/src/node.rs:1019` |
+| `size_of::<BranchU>()` | 4160 | `crates/expanse/src/node.rs:1024` |
+| `offset_of!(BranchU, version)` | 0 | `crates/expanse/src/node.rs:806` |
+| `size_of::<LeafBitmap1>()` | 64 | `crates/expanse/src/node.rs:1031` |
+| `offset_of!(LeafBitmap1, version)` | 32 | `crates/expanse/src/node.rs:925` |
+| `size_of::<LeafBitmapL>()` | 128 | `crates/expanse/src/node.rs:1032` |
+| `offset_of!(LeafBitmapL, values)` | 32 | `crates/expanse/src/node.rs:1033` |
+| `offset_of!(LeafBitmapL, version)` | 96 | `crates/expanse/src/node.rs:959` |
+| `size_of::<Bitmap256>()` | 32 | `crates/expanse/src/node.rs:1014` |
 | `size_of::<ValueSlot>()` | 8 | `crates/expanse/src/slot.rs:171` |
 | `ValueSlot::TAG_MASK` | 0xFF | `crates/expanse/src/slot.rs:180` |
 | `ValueSlot::ARENA_META_MASK` | 0xFFFFFF | `crates/expanse/src/slot.rs:182` |

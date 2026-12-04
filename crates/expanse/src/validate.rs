@@ -646,15 +646,9 @@ fn walk<const MAP: bool, const CHECK_BRANCH_POP0: bool>(
             }
             let mut pop = 0;
             for sub in 0..8usize {
-                let expected = (0..32u8)
-                    .filter(|i| b.bitmap.test((sub * 32) as u8 + i))
-                    .count();
-                if b.pop_counts[sub] as usize != expected {
-                    return Err(format!(
-                        "bitmap-branch rank cache {} disagrees with bitmap {}",
-                        b.pop_counts[sub], expected
-                    ));
-                }
+                // The subexpanse's count is its bitmap word's population;
+                // the subarray must hold that many live children (#1679).
+                let expected = b.bitmap.subexpanse_count(sub) as usize;
                 if expected == 0 {
                     if !b.subarrays[sub].is_null() {
                         return Err(format!("empty subexpanse {sub} with non-null subarray"));
@@ -1426,6 +1420,34 @@ mod tests {
             "sparse" => i << 40,
             _ => unreachable!(),
         })
+    }
+
+    /// With no stored count, a `BranchB` subexpanse's length is its bitmap
+    /// word's population, and the validator walks that many children (#1679).
+    /// Negative control: a bit set past the subarray's live children, over a
+    /// spare slot of its capacity class, is reported as a null child.
+    #[test]
+    fn branch_b_subarray_sized_by_the_bitmap() {
+        use crate::node::{BranchB, Edge};
+        use crate::types::EdgeType;
+        // Eight live children in subexpanse 0, in a 12-slot class array.
+        let mut sub0: core_alloc::vec::Vec<Edge> = (0..8u64)
+            .map(|d| Edge::new_immed_single_set(1, d))
+            .chain(core::iter::repeat_n(Edge::NULL, 4))
+            .collect();
+        let mut b = BranchB::new(2);
+        for d in 0..8u8 {
+            b.bitmap.set(d);
+        }
+        b.subarrays[0] = sub0.as_mut_ptr();
+        let check = |b: &mut BranchB| {
+            let edge = Edge::new_node((&raw mut *b).cast(), EdgeType::BranchB.as_u8());
+            super::stats_walk::<false>(&edge, 2, &mut super::ExpanseStats::default())
+        };
+        assert_eq!(check(&mut b), Ok(8));
+        b.bitmap.set(8);
+        let err = check(&mut b).expect_err("a ninth bit over a spare slot must fail");
+        assert!(err.contains("holds a null child"), "{err}");
     }
 
     /// `NodeBytes` is a decomposition of `mem_used()`, not an estimate of it:

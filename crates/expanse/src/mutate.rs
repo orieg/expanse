@@ -451,31 +451,13 @@ pub(crate) const fn sub_vals_size(n: usize) -> usize {
     leaf::cap_class(n) * 8
 }
 
-/// Child count of the bitmap branch at `b`, summed from `pop_counts` rather
-/// than counted from `bitmap`: the two agree on every well-formed branch
-/// (`validate.rs` checks each subexpanse), and the sum is two loads, an add
-/// and a multiply where the bitmap needs four 64-bit bit counts, which a
-/// build without `popcnt` expands in software (#1686).
-///
-/// Each lane holds at most 32, so a pair of lanes cannot carry into the next,
-/// and the total, at most 256, fits the top lane the multiply gathers it in,
-/// whatever the byte order.
-///
-/// # Safety
-///
-/// `b` points to a live `BranchB` that no other thread writes.
+/// Whether a bitmap branch holding `digits` digits takes no further digit:
+/// an insert of a new digit upgrades it to a `BranchU` ([`upgrade_b_to_u`]).
+/// The one threshold test every insert into a `BranchB` asks, set and map,
+/// flat, OCC and optimistic, so the upgrade point has one definition (#1679).
 #[inline(always)]
-pub(crate) unsafe fn branch_b_child_count(b: *const BranchB) -> usize {
-    // SAFETY: `pop_counts` is 16 bytes inside the live node; the reads are
-    // unaligned-tolerant, and the caller excludes concurrent writes.
-    let (lo, hi) = unsafe {
-        let p = (&raw const (*b).pop_counts).cast::<u64>();
-        (p.read_unaligned(), p.add(1).read_unaligned())
-    };
-    let n = ((lo + hi).wrapping_mul(0x0001_0001_0001_0001) >> 48) as usize;
-    // SAFETY: as above; the bitmap is in the same live node.
-    debug_assert_eq!(n, unsafe { (*b).bitmap.count() } as usize);
-    n
+pub(crate) const fn branch_b_full(digits: usize) -> bool {
+    digits + 1 > BRANCHB_UP
 }
 
 /// Highest level (1-based) at which two `level`-byte suffixes differ —
@@ -1024,8 +1006,7 @@ unsafe fn insert_with_path_flat(
                     level = bl - 1;
                     continue;
                 }
-                // SAFETY: `b` is a live BranchB this single-threaded walk owns.
-                if unsafe { branch_b_child_count(b) } + 1 > BRANCHB_UP {
+                if branch_b_full(b.bitmap.count() as usize) {
                     if bl < slot_level {
                         // SAFETY: edge is a live BranchB node.
                         let pop = unsafe { (*edge).pop0(bl) + 1 };
@@ -1044,8 +1025,8 @@ unsafe fn insert_with_path_flat(
                     continue;
                 }
                 let sub = (d >> 5) as usize;
-                let old_n = b.pop_counts[sub] as usize;
-                let rank = b.bitmap.subexpanse_rank(d) as usize;
+                let (rank, old_n) = b.bitmap.subexpanse_rank_and_count(d);
+                let (rank, old_n) = (rank as usize, old_n as usize);
                 if old_n > 0 && leaf::cap_class(old_n + 1) == leaf::cap_class(old_n) {
                     // SAFETY: spare class capacity; shift subarray in-place.
                     unsafe {
@@ -1074,7 +1055,6 @@ unsafe fn insert_with_path_flat(
                     }
                     b.subarrays[sub] = new.as_ptr();
                 }
-                b.pop_counts[sub] = (old_n + 1) as u16;
                 b.bitmap.set(d);
                 ancestors[anc_depth].write((edge, bl));
                 anc_depth += 1;
@@ -2224,11 +2204,11 @@ unsafe fn insert_with_path_occ<const OCC: bool, const NESTED: bool>(
                     return inserted;
                 }
                 // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
-                if unsafe { crate::bits::shared_bitmap::count::<OCC>(&raw const (*b).bitmap) }
-                    as usize
-                    + 1
-                    > BRANCHB_UP
-                {
+                if branch_b_full(
+                    // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
+                    unsafe { crate::bits::shared_bitmap::count::<OCC>(&raw const (*b).bitmap) }
+                        as usize,
+                ) {
                     if bl < slot_level {
                         // BranchU has no header level, so it cannot skip:
                         // materialize the level just above the form and retry.
@@ -2261,11 +2241,13 @@ unsafe fn insert_with_path_occ<const OCC: bool, const NESTED: bool>(
                 // descent that follows is not).
                 let sub = (d >> 5) as usize;
                 // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
-                let old_n = unsafe { (*b).pop_counts[sub] } as usize;
-                // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
-                let rank = unsafe {
-                    crate::bits::shared_bitmap::subexpanse_rank::<OCC>(&raw const (*b).bitmap, d)
-                } as usize;
+                let (rank, old_n) = unsafe {
+                    crate::bits::shared_bitmap::subexpanse_rank_and_count::<OCC>(
+                        &raw const (*b).bitmap,
+                        d,
+                    )
+                };
+                let (rank, old_n) = (rank as usize, old_n as usize);
                 inner.nest_begin::<OCC, NESTED>(a);
                 inner.begin_if::<OCC, NESTED>(a);
                 if old_n > 0 && leaf::cap_class(old_n + 1) == leaf::cap_class(old_n) {
@@ -2308,14 +2290,6 @@ unsafe fn insert_with_path_occ<const OCC: bool, const NESTED: bool>(
                             (&raw mut (*b).subarrays).cast::<*mut Edge>().add(sub),
                             new.as_ptr(),
                         );
-                    }
-                }
-                // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
-                unsafe {
-                    if OCC {
-                        crate::node::set_pop_count_at(b, sub, (old_n + 1) as u16);
-                    } else {
-                        (*b).pop_counts[sub] = (old_n + 1) as u16;
                     }
                 }
                 // SAFETY: live BranchB; readers read it concurrently, so every access goes through the raw pointer (#1086).
@@ -2441,12 +2415,14 @@ pub(crate) unsafe fn upgrade_l7_to_b<const OCC: bool>(a: &NodeAlloc, edge: &mut 
     // SAFETY: new is freshly allocated zeroed BranchB memory; old is live BranchL7.
     unsafe {
         (*new.as_ptr()).level = old.hdr.level;
-        // Count digits per subexpanse first, then pack per-subexpanse arrays.
+        // Set every digit first, so each subexpanse's count is its bitmap
+        // word's, then pack per-subexpanse arrays. The node is not yet
+        // published, so the plain bitmap is its only reader.
         for i in 0..old.hdr.num as usize {
-            (*new.as_ptr()).pop_counts[(old.hdr.digits[i] >> 5) as usize] += 1;
+            (*new.as_ptr()).bitmap.set(old.hdr.digits[i]);
         }
         for sub in 0..8 {
-            let n = (*new.as_ptr()).pop_counts[sub] as usize;
+            let n = (*new.as_ptr()).bitmap.subexpanse_count(sub) as usize;
             if n > 0 {
                 (*new.as_ptr()).subarrays[sub] = a
                     .alloc_bytes_dispatch::<OCC>(sub_edges_size(n))
@@ -2458,8 +2434,7 @@ pub(crate) unsafe fn upgrade_l7_to_b<const OCC: bool>(a: &NodeAlloc, edge: &mut 
         for i in 0..old.hdr.num as usize {
             let d = old.hdr.digits[i];
             let sub = (d >> 5) as usize;
-            (*new.as_ptr()).bitmap.set(d);
-            // SAFETY: filled[sub] < pop_counts[sub] slots just allocated.
+            // SAFETY: filled[sub] < the subexpanse's count, slots just allocated.
             (*new.as_ptr()).subarrays[sub]
                 .add(filled[sub])
                 .write(old.edges[i]);
@@ -2517,7 +2492,7 @@ pub(crate) unsafe fn upgrade_b_to_u<const OCC: bool>(a: &NodeAlloc, edge: &mut E
         }
         branch_u_init_count::<OCC>(new.as_ptr(), children);
         for sub in 0..8 {
-            let n = old.pop_counts[sub] as usize;
+            let n = old.bitmap.subexpanse_count(sub) as usize;
             if n > 0 {
                 a.free_bytes_dispatch::<OCC>(
                     core::ptr::NonNull::new(old.subarrays[sub].cast()).unwrap(),
@@ -2977,7 +2952,7 @@ pub(crate) unsafe fn remove<const OCC: bool, const NESTED: bool>(
                 // A reader may be inside the subarray: bracketed by this
                 // node's word.
                 let digits = unsafe {
-                    let old_n = (*b).pop_counts[sub] as usize;
+                    let old_n = crate::node::branch_b_sub_count::<OCC>(b, sub);
                     inner.nest_begin::<OCC, NESTED>(a);
                     inner.begin_if::<OCC, NESTED>(a);
                     let old = (*b).subarrays[sub];
@@ -3003,7 +2978,6 @@ pub(crate) unsafe fn remove<const OCC: bool, const NESTED: bool>(
                             sub_edges_size(old_n),
                         );
                     }
-                    (*b).pop_counts[sub] = (old_n - 1) as u16;
                     crate::bits::shared_bitmap::clear::<OCC>(&raw mut (*b).bitmap, d);
                     inner.end_if::<OCC, NESTED>(a);
                     inner.nest_end::<OCC, NESTED>(a);
@@ -3551,7 +3525,7 @@ pub(crate) unsafe fn remove_occ<const OCC: bool, const NESTED: bool>(
                 // A reader may be inside the subarray: bracketed by this
                 // node's word.
                 let digits = unsafe {
-                    let old_n = (*b).pop_counts[sub] as usize;
+                    let old_n = crate::node::branch_b_sub_count::<OCC>(b, sub);
                     inner.nest_begin::<OCC, NESTED>(a);
                     inner.begin_if::<OCC, NESTED>(a);
                     let old = (*b).subarrays[sub];
@@ -3583,7 +3557,6 @@ pub(crate) unsafe fn remove_occ<const OCC: bool, const NESTED: bool>(
                             sub_edges_size(old_n),
                         );
                     }
-                    crate::node::set_pop_count_at(b, sub, (old_n - 1) as u16);
                     crate::bits::shared_bitmap::clear::<OCC>(&raw mut (*b).bitmap, d);
                     inner.end_if::<OCC, NESTED>(a);
                     inner.nest_end::<OCC, NESTED>(a);
@@ -3784,7 +3757,7 @@ pub(crate) unsafe fn downgrade_b_to_l7<const OCC: bool>(a: &NodeAlloc, edge: &mu
     // SAFETY: live BranchB per contract (level read below).
     let b_level = unsafe { (*edge.node_ptr().cast::<BranchB>()).level };
     let new = a.alloc_node_zeroed_dispatch::<OCC, BranchL7>();
-    // SAFETY: live BranchB; reads bounded by bitmap/pop_counts invariant.
+    // SAFETY: live BranchB; reads bounded by the bitmap/subarray invariant.
     unsafe {
         let old = &*edge.node_ptr().cast::<BranchB>();
         (*new.as_ptr()).hdr.level = b_level;
@@ -3804,7 +3777,7 @@ pub(crate) unsafe fn downgrade_b_to_l7<const OCC: bool>(a: &NodeAlloc, edge: &mu
             };
         }
         for sub in 0..8 {
-            let n = old.pop_counts[sub] as usize;
+            let n = old.bitmap.subexpanse_count(sub) as usize;
             if n > 0 {
                 a.free_bytes_dispatch::<OCC>(
                     core::ptr::NonNull::new(old.subarrays[sub].cast()).unwrap(),
@@ -4099,7 +4072,6 @@ pub(crate) unsafe fn downgrade_u_to_b<const OCC: bool>(
                 }
             }
             (*nb).subarrays[sub] = arr;
-            (*nb).pop_counts[sub] = n as u16;
             (*nb).bitmap.words[sub >> 1] |= u64::from(mask) << (32 * (sub & 1));
         }
     }
@@ -4231,7 +4203,7 @@ pub(crate) unsafe fn free_subtree<const OCC: bool, const MAP: bool>(
             EdgeTag::Structural(EdgeType::BranchB) => {
                 let bp = edge.node_ptr().cast::<BranchB>();
                 for sub in 0..8 {
-                    let n = (*bp).pop_counts[sub] as usize;
+                    let n = crate::node::branch_b_sub_count::<OCC>(bp, sub);
                     let sa = (*bp).subarrays[sub];
                     for i in 0..n {
                         if OCC {
@@ -4408,7 +4380,7 @@ pub(crate) unsafe fn free_subtree_unpublished<const MAP: bool>(a: &NodeAlloc, ed
             EdgeTag::Structural(EdgeType::BranchB) => {
                 let b = &mut *edge.node_ptr().cast::<BranchB>();
                 for sub in 0..8 {
-                    let n = b.pop_counts[sub] as usize;
+                    let n = b.bitmap.subexpanse_count(sub) as usize;
                     for i in 0..n {
                         free_subtree_unpublished::<MAP>(a, &mut *b.subarrays[sub].add(i));
                     }

@@ -1847,7 +1847,6 @@ mod tests {
         }
         for (sub, edges) in per_sub.iter_mut().enumerate() {
             if !edges.is_empty() {
-                b.pop_counts[sub] = edges.len() as u16;
                 b.subarrays[sub] = edges.as_mut_ptr();
             }
         }
