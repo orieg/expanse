@@ -198,3 +198,26 @@ A frozen record (AGENTS.md §8.8 commit 2), never reconciled in place with what 
 - **Targets:** against main, the sparsematrix `judy` gets and the 4 Mi deletes at 1, 2 and 4 workers; against stock, the `big` sparsematrix gets at 8 workers and the same deletes. Both hosts, two runs each.
 - **Not targets:** the `default` sparsematrix gets and the 4 Mi inserts against stock. The Step 0 bounds do not predict them, and the record says so before any run.
 - **Bounds:** the suite's L1b and L2, peak memory, instruction counts on every arm, layout pins, the public surface and saved images, as the file states them.
+
+## 14. Pre-registration: a `BranchU` slot bound in the parent edge ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+A frozen record (AGENTS.md §8.8 commit 2), never reconciled in place with what the runs measure. Committed before the engine change and before any measurement of it.
+
+**The change under test.** A plain-tree removal that nulls a slot of a `BranchU` at level 6 or below decides whether the branch is empty or at its demotion floor from a lower bound on the branch's non-null slots kept in the spare aux byte of the parent edge (`aux[6]`), instead of from `BranchU::digits_lower` in the branch's header line. The bound and the edge's `pop0` fall together in the one aux-word store the removal already makes. Inserts are unchanged; a promotion to `BranchU` starts the bound at 0. Level-7 branches and every shared-tree walk keep `digits_lower`. No API, C ABI, saved-image or OCC change. The 32-bit engine is out of scope.
+
+**Observed before this record, and therefore not evidence for it.**
+- The 4 Mi delete rate against stock, hot-layout build at `ae81e5b60` (README, "Re-measure: #1864's `BranchU` demotion …"): 0.985–0.989× at W = 1, 0.989–0.995× at W = 2, about 1.03× at W = 4 and 8.
+- #1864's estimate that skipping the header line saves about 0.38 simulated L1D misses per delete is a projection from an attribution, not a measurement (AGENTS.md §6). It is not used as a target here, and no wall-clock magnitude is predicted.
+
+**Callgrind predictions** (the `instruction-counts` job, PR head against main; deterministic).
+- P1: `map_remove_revgen/gen_256k` and `map_remove_revgen/gen_4m` fall. The removals that null a level-6-or-below `BranchU` slot drop the header load and store and fold the bound into the `pop0` store.
+- P2: `map_remove_revgen/gen_1k` does not rise by more than 0.1%. Whether its tree holds a `BranchU` below level 7 is not predicted.
+- P3, the bound: every other arm, on every Callgrind job and on wasm fuel, stays within +0.1% of main. No `allow-regression:` line is used. An arm above +0.1% is attributed from a base-against-head profile before any fix (AGENTS.md §6), and a fix is one increment, measured on its own.
+
+**Wall-clock gate**, verbatim from #1679: the stress-ng delete cells' BCa 95% intervals at or above 1.0× stock.
+- T1: `sng_judy_4m` `judy-delete-operations-per-sec`, G/S lower end ≥ 1.0 at W = 1 and at W = 2, in both runs on the reference host.
+- T2, no losing cell elsewhere: no primary cell-metric of §5 with G/M upper end below 1.0 in both runs, and no `sng_judy_*` delete cell at any size or W with G/S upper end below 1.0 in both runs.
+- Instrument, fixed here: as the "Re-measure: #1864 …" record in the README. `run.sh <run> ref increment`, every cell of §5, two runs of 12 rounds. Arms G (this change's head), M (its merge base) and S (stock), G and M built by `scripts/build_layout_lib.sh` with the same flags as that record. Analysis by `scripts/diag_increment_analyze.py --l1-separated --short-window=round` with the four 4 Mi delete cells as `--target`. Host hygiene and void rules as §7. A void run is discarded, disclosed and repeated; no valid run is dropped.
+- The second host is not part of this gate. If it is run, its result is reported, not gated.
+
+**Verdict.** PASS only if P1, P3, T1 and T2 all hold. If any fails, the change is not landed and #1679's remaining delete gap is recorded as a characterised limitation, with the numbers. No bound or threshold is moved after a run (AGENTS.md §8.19).
