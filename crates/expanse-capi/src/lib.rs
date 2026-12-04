@@ -38,6 +38,8 @@ pub mod blobmap;
 #[cfg(target_pointer_width = "64")]
 mod compat;
 #[cfg(target_pointer_width = "64")]
+pub mod dnsmap;
+#[cfg(target_pointer_width = "64")]
 pub use compat::*;
 pub mod modern;
 // The 32-bit-only concurrent surface: `sync32` needs no `std`, so this is

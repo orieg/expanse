@@ -733,6 +733,76 @@ expanse_ordered_bytes_nav_status expanse_ordered_bytesmap_prev_before(
 );
 
 
+/* ---- expanse_dnsmap_t: DNS wire name -> uint64_t map ------------------- */
+
+/*
+ * A map keyed by domain names in wire form (RFC 1035 section 3.1): each label
+ * as a length octet and its octets, ending at the zero-length root label.
+ * A name is passed as (pointer, length) and must be absolute and
+ * uncompressed, at most EXPANSE_DNS_WIRE_NAME_MAX octets with labels of at
+ * most EXPANSE_DNS_LABEL_MAX. ASCII letters are folded, so lookups ignore
+ * case, and names are ordered canonically (RFC 4034 section 6.1).
+ *
+ * Lookups and removals treat a byte string that is not a wire name as a name
+ * the map does not hold; only expanse_dnsmap_insert reports why it is not
+ * one. Single-threaded: one thread at a time, as for expanse_map_t.
+ */
+typedef struct expanse_dnsmap expanse_dnsmap_t;
+
+#define EXPANSE_DNS_WIRE_NAME_MAX 255
+#define EXPANSE_DNS_LABEL_MAX 63
+
+/*
+ * Status returned by expanse_dnsmap_insert. Only INSERTED and REPLACED store
+ * the value.
+ */
+typedef enum {
+    EXPANSE_DNS_INSERT_INSERTED = 0,  /* the name was absent */
+    EXPANSE_DNS_INSERT_REPLACED = 1,  /* present; old value in *old_out */
+    EXPANSE_DNS_INSERT_TRUNCATED = 2, /* empty, or no root label at its end */
+    EXPANSE_DNS_INSERT_BAD_LABEL = 3, /* a length octet above 63 */
+    EXPANSE_DNS_INSERT_TOO_LONG = 4,  /* longer than 255 octets */
+    EXPANSE_DNS_INSERT_INVALID = 5    /* null handle or unreadable name */
+} expanse_dns_insert_status;
+typedef expanse_dns_insert_status expanse_dns_insert_status_t;
+
+expanse_dnsmap_t *expanse_dnsmap_new(void);
+void              expanse_dnsmap_free(expanse_dnsmap_t *map);
+
+expanse_dns_insert_status expanse_dnsmap_insert(expanse_dnsmap_t *map, const void *name, size_t len,
+                                                uint64_t value, uint64_t *old_out);
+/* A null value_out makes _get a membership test. */
+bool     expanse_dnsmap_get(const expanse_dnsmap_t *map, const void *name, size_t len,
+                            uint64_t *value_out);
+bool     expanse_dnsmap_remove(expanse_dnsmap_t *map, const void *name, size_t len,
+                               uint64_t *old_out);
+uint64_t expanse_dnsmap_len(const expanse_dnsmap_t *map);
+size_t   expanse_dnsmap_mem_used(const expanse_dnsmap_t *map);
+/* Returns pages that hold nothing live to the system; reports the bytes. */
+size_t   expanse_dnsmap_shrink_to_fit(expanse_dnsmap_t *map);
+
+/*
+ * The closest stored ancestor of `name`, the name itself included, found in
+ * one descent. On true, name + *offset_out is the ancestor's wire name
+ * (0 is an exact match) and *value_out its value.
+ */
+bool     expanse_dnsmap_closest_encloser(const expanse_dnsmap_t *map, const void *name, size_t len,
+                                         size_t *offset_out, uint64_t *value_out);
+/*
+ * The greatest stored name at or before `name` in canonical order, the name
+ * itself included: what a denial of existence needs. _predecessor reports its
+ * value; _predecessor_name also writes its wire name, in lower case, to
+ * `name_out`, which must be writable for EXPANSE_DNS_WIRE_NAME_MAX bytes
+ * whatever the length found and may not overlap `name`. Only
+ * name_out[0 .. *name_len_out) is meaningful afterwards.
+ */
+bool     expanse_dnsmap_predecessor(const expanse_dnsmap_t *map, const void *name, size_t len,
+                                    uint64_t *value_out);
+bool     expanse_dnsmap_predecessor_name(const expanse_dnsmap_t *map, const void *name, size_t len,
+                                         uint8_t *name_out, size_t *name_len_out,
+                                         uint64_t *value_out);
+
+
 /* ---- Concurrent types: one writer, optimistic readers ---------------- */
 
 /*

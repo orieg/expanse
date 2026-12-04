@@ -8,6 +8,7 @@ reimplemented from first principles in clean-room pure Rust:
 - `ExpanseStrMap`: Variable-length string/bytes-to-integer trie map (JudySL equivalent).
 - `ExpanseBytesMap`: Arbitrary byte array-to-integer hash map (JudyHS equivalent).
 - `ExpanseOrderedBytesMap`: Ordered arbitrary byte array-to-integer map with first/last/next/prev navigation.
+- `ExpanseDnsMap`: DNS wire name-to-integer map with closest-encloser and predecessor lookups.
 - `ExpanseBlobMap`: 64-bit key-to-byte-payload map with inline packing and arena backing.
 - `SyncExpanseSet`: Multithreaded optimistic OCC integer set with GIL-released queries.
 - `SyncExpanseMap`: Multithreaded optimistic OCC integer map with GIL-released queries.
@@ -19,6 +20,7 @@ reimplemented from first principles in clean-room pure Rust:
 from ._expanse import (
     ExpanseBlobMap,
     ExpanseBytesMap,
+    ExpanseDnsMap,
     ExpanseMap,
     ExpanseOrderedBytesMap,
     ExpanseSet,
@@ -35,6 +37,7 @@ from ._expanse import (
 __all__ = [
     "ExpanseBlobMap",
     "ExpanseBytesMap",
+    "ExpanseDnsMap",
     "ExpanseMap",
     "ExpanseOrderedBytesMap",
     "ExpanseSet",
