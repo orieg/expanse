@@ -662,7 +662,7 @@ NODE_FEATURE_MAPPING: Dict[str, str] = {
 # every checked binding. The DNS name map has a C surface and a Python class;
 # its other wrappers are pending. A new entry must satisfy the rules above.
 _DNSMAP_DEFERRAL: Dict[str, Any] = {
-    "issue": "#1800",
+    "issue": "#1877",
     "reason": "expanse_dnsmap_* shipped for C and Python first; the other wrappers are not written",
     "ecosystems": {"java", "dotnet", "node", "go"},
 }
