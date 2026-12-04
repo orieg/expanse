@@ -2526,7 +2526,17 @@ pub(crate) unsafe fn upgrade_b_to_u<const OCC: bool>(a: &NodeAlloc, edge: &mut E
             }
         }
     }
-    let aux = *edge.aux_bytes();
+    let mut aux = *edge.aux_bytes();
+    // The new branch's slot bound (#1679) starts at 0, whatever the
+    // `BranchB` edge held in that byte: the bound must never exceed the new
+    // branch's non-null slots, and only a `BranchU` edge's byte is kept
+    // meaningful. At level 7 the byte is `pop0`'s and is kept.
+    // SAFETY: the live `BranchB`, freed only below.
+    if unsafe { (*edge.node_ptr().cast::<BranchB>()).level }
+        <= crate::node::BRANCH_U_EDGE_BOUND_MAX_LEVEL
+    {
+        aux[crate::node::BRANCH_U_EDGE_BOUND_BYTE] = 0;
+    }
     // The old node is about to become unreachable: make its version
     // permanently odd before the slot changes and before it is retired, so
     // a reader still covered by it restarts (`occ::version_obsolete_if`).
@@ -3064,10 +3074,18 @@ pub(crate) unsafe fn remove<const OCC: bool, const NESTED: bool>(
                     branch_u_check_count::<OCC>(b);
                 }
                 let mut masks = core::mem::MaybeUninit::<[u32; 8]>::uninit();
+                // The plain walk below level 7 decides from the bound its
+                // edge carries, and lowers `pop0` in the same store (#1679).
+                let edge_bound = !OCC && level <= crate::node::BRANCH_U_EDGE_BOUND_MAX_LEVEL;
                 // SAFETY: live BranchU per contract; this walk is its one
                 // writer and the slot is null.
-                let digits =
-                    unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks) };
+                let digits = unsafe {
+                    if edge_bound {
+                        branch_u_edge_after_null(edge, b, level, &mut masks)
+                    } else {
+                        crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks)
+                    }
+                };
                 cover.begin_if::<OCC, NESTED>(a);
                 if digits == 0 {
                     // SAFETY: empty node no longer referenced; marked
@@ -3080,8 +3098,10 @@ pub(crate) unsafe fn remove<const OCC: bool, const NESTED: bool>(
                     cover.end_if::<OCC, NESTED>(a);
                     return true;
                 }
-                // SAFETY: edge is a valid live edge.
-                unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
+                if !edge_bound {
+                    // SAFETY: edge is a valid live edge.
+                    unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
+                }
                 if crate::mutate::branch_u_below_floor(digits) {
                     // Hysteresis: U → B at `BRANCHU_TO_B_DOWN` = U threshold − 32.
                     // SAFETY: rebuild keeps the subtree owned; a count at or
@@ -3934,6 +3954,49 @@ pub(crate) unsafe fn branch_u_digits_after_null<const OCC: bool>(
     digits
 }
 
+/// [`branch_u_digits_after_null`] for the plain removal walks, from the bound
+/// the parent edge carries ([`Edge::branch_u_bound`]) instead of the
+/// branch's header, which these walks then never read (#1679). Returns the
+/// same count, under the same contract for `masks`, and also writes the
+/// edge: unless the branch is now empty, its `pop0` falls by one and its
+/// bound becomes the returned count, in one store. On an empty branch the
+/// edge is left as it was, for the caller to null.
+///
+/// Only the plain walks call it: a shared tree's removal cannot write the
+/// edge of the branch whose slot it nulls (`sync::null_branch_u_slot`), and
+/// a tree is shared only from empty and never unshared, so a plain walk
+/// never meets a bound that a shared removal left high.
+///
+/// # Safety
+///
+/// `edge` points to the live `BranchU` `b`, at `level` in
+/// `2..=BRANCH_U_EDGE_BOUND_MAX_LEVEL`; the caller is the plain tree's one
+/// writer; the slot this removal emptied is already null.
+#[inline(always)]
+pub(crate) unsafe fn branch_u_edge_after_null(
+    edge: &mut Edge,
+    b: *mut BranchU,
+    level: u8,
+    masks: &mut core::mem::MaybeUninit<[u32; 8]>,
+) -> usize {
+    let lower = edge.branch_u_bound().saturating_sub(1);
+    if !branch_u_below_floor(lower) {
+        debug_assert!(
+            // SAFETY: caller contract.
+            lower <= unsafe { (*b).edges.iter().filter(|e| !e.is_null()).count() },
+            "a BranchU edge's slot bound exceeds its non-null slots"
+        );
+        edge.branch_u_dec_pop0_and_bound(level);
+        return lower;
+    }
+    // SAFETY: caller contract; the slots are inside the live branch.
+    let digits = unsafe { branch_u_slot_masks(&(*b).edges, masks) };
+    if digits != 0 {
+        edge.branch_u_dec_pop0_set_bound(level, digits);
+    }
+    digits
+}
+
 /// The header count word of the `ablation-branchu-header-count` feature
 /// (#1202): the count of a `BranchU`'s non-null slots in the low bits, and
 /// [`BRANCH_U_COUNT_VALID`] once the count is exact. Only shared-tree code
@@ -4764,5 +4827,296 @@ mod owns_heap_tests {
         assert!(live.0 > 1 && live.1 > 1, "{live:?}");
         assert_eq!((map.live_allocs(), map.mem_used()), (0, 0));
         assert_eq!((set.live_allocs(), set.mem_used()), (0, 0));
+    }
+}
+
+/// The plain removal walks' `BranchU` slot bound in the parent edge
+/// (`node::BRANCH_U_EDGE_BOUND_BYTE`, #1679).
+#[cfg(all(test, feature = "std"))]
+mod branch_u_edge_bound_tests {
+    use super::*;
+    use crate::map::ExpanseMap;
+    use crate::node::BRANCH_U_EDGE_BOUND_MAX_LEVEL;
+    use crate::set::ExpanseSet;
+
+    /// One `BranchU` edge below level 7: the branch's level, the bound its
+    /// edge carries, and the branch's non-null slots.
+    struct UEdge {
+        level: u8,
+        bound: usize,
+        digits: usize,
+    }
+
+    /// Every `BranchU` edge at or below `BRANCH_U_EDGE_BOUND_MAX_LEVEL`
+    /// under `edge`, a slot at `level`, and every `BranchB` edge there that
+    /// sits in a slot of its own level.
+    ///
+    /// # Safety
+    /// `edge` is a live, well-formed edge of a tree nothing else mutates.
+    unsafe fn collect(edge: *mut Edge, level: u8, us: &mut Vec<UEdge>, bs: &mut Vec<*mut Edge>) {
+        // SAFETY: caller contract.
+        let e = unsafe { &*edge };
+        let Some(EdgeTag::Structural(t)) = e.tag() else {
+            return;
+        };
+        if !matches!(
+            t,
+            EdgeType::BranchL3 | EdgeType::BranchL7 | EdgeType::BranchB | EdgeType::BranchU
+        ) {
+            return;
+        }
+        // SAFETY: a live branch edge.
+        let bl = unsafe { branch_form_level(e, t, level) };
+        // SAFETY: each arm reads the live node of its tag.
+        unsafe {
+            match t {
+                EdgeType::BranchU => {
+                    let b = e.node_ptr().cast::<BranchU>();
+                    // A `BranchU` never skips: its slot is at its own level.
+                    assert_eq!(bl, level);
+                    if bl <= BRANCH_U_EDGE_BOUND_MAX_LEVEL {
+                        us.push(UEdge {
+                            level: bl,
+                            bound: e.branch_u_bound(),
+                            digits: (*b).edges.iter().filter(|c| !c.is_null()).count(),
+                        });
+                    }
+                    for i in 0..crate::types::BRANCH_FANOUT {
+                        collect(&raw mut (*b).edges[i], bl - 1, us, bs);
+                    }
+                }
+                EdgeType::BranchB => {
+                    let b = e.node_ptr().cast::<BranchB>();
+                    if bl == level && bl <= BRANCH_U_EDGE_BOUND_MAX_LEVEL {
+                        bs.push(edge);
+                    }
+                    for sub in 0..8 {
+                        for i in 0..(*b).pop_counts[sub] as usize {
+                            collect((*b).subarrays[sub].add(i), bl - 1, us, bs);
+                        }
+                    }
+                }
+                EdgeType::BranchL3 => {
+                    let b = e.node_ptr().cast::<BranchL3>();
+                    for i in 0..(*b).hdr.num as usize {
+                        collect(&raw mut (*b).edges[i], bl - 1, us, bs);
+                    }
+                }
+                _ => {
+                    let b = e.node_ptr().cast::<BranchL7>();
+                    for i in 0..(*b).hdr.num as usize {
+                        collect(&raw mut (*b).edges[i], bl - 1, us, bs);
+                    }
+                }
+            }
+        }
+    }
+
+    fn map_edges(map: &ExpanseMap) -> (Vec<UEdge>, Vec<*mut Edge>) {
+        let (mut us, mut bs) = (Vec::new(), Vec::new());
+        // SAFETY: the map is borrowed for the walk and is not shared.
+        unsafe {
+            let top = map.root_top_ptr();
+            if !top.is_null() {
+                collect(top, 8, &mut us, &mut bs);
+            }
+        }
+        (us, bs)
+    }
+
+    fn set_edges(set: &ExpanseSet) -> Vec<UEdge> {
+        let (mut us, mut bs) = (Vec::new(), Vec::new());
+        // SAFETY: as in `map_edges`.
+        unsafe {
+            let top = set.root_top_ptr();
+            if !top.is_null() {
+                collect(top, 8, &mut us, &mut bs);
+            }
+        }
+        us
+    }
+
+    /// Up to two keys under each of 256 level-6 digits, below a shared
+    /// two-byte prefix: one `BranchU` at level 6.
+    fn key(d: u64, j: u64) -> u64 {
+        (0x12 << 56) | (d << 40) | j
+    }
+
+    /// The single level-6 `BranchU`, if the tree still has one.
+    fn the_branch(us: &[UEdge]) -> Option<&UEdge> {
+        assert!(us.len() <= 1, "one BranchU below level 7 at most");
+        us.first()
+    }
+
+    /// A drain through the plain map removal: the first removal that empties
+    /// a slot counts the slots and stores the exact count in the edge, each
+    /// later one lowers it by one, the branch is demoted when the floor is
+    /// reached, and the tree validates after every removal (the validator
+    /// rejects an edge bound above the live slots).
+    #[test]
+    fn map_drain_tracks_the_edge_bound_to_the_floor_and_empty() {
+        let mut map = ExpanseMap::new();
+        for d in 0..256 {
+            for j in 0..2 {
+                map.insert(key(d, j), d);
+            }
+        }
+        let (us, _) = map_edges(&map);
+        let u = the_branch(&us).expect("precondition: a level-6 BranchU");
+        assert_eq!(
+            (u.level, u.bound, u.digits),
+            (6, 0, 256),
+            "a new branch's bound is 0"
+        );
+        let mut demoted = None;
+        for d in 0..256u64 {
+            assert_eq!(map.remove(key(d, 0)), Some(d));
+            // Removing one of a digit's two keys nulls no slot.
+            let (us, _) = map_edges(&map);
+            if let Some(u) = the_branch(&us) {
+                assert_eq!(u.digits, 256 - d as usize);
+                assert_eq!(u.bound, if d == 0 { 0 } else { u.digits }, "digit {d}");
+            }
+            assert_eq!(map.remove(key(d, 1)), Some(d));
+            map.validate();
+            let (us, _) = map_edges(&map);
+            match the_branch(&us) {
+                Some(u) => {
+                    assert_eq!(u.digits, 255 - d as usize);
+                    assert_eq!(u.bound, u.digits, "digit {d}: the bound tracks the slots");
+                }
+                None if demoted.is_none() => demoted = Some(255 - d as usize),
+                None => {}
+            }
+        }
+        assert_eq!(demoted, Some(crate::types::BRANCHU_TO_B_DOWN));
+        assert!(map.is_empty());
+    }
+
+    /// The set twin of the map drain.
+    #[test]
+    fn set_drain_tracks_the_edge_bound_to_the_floor_and_empty() {
+        let mut set = ExpanseSet::new();
+        for d in 0..256 {
+            for j in 0..2 {
+                set.insert(key(d, j));
+            }
+        }
+        let us = set_edges(&set);
+        let u = the_branch(&us).expect("precondition: a level-6 BranchU");
+        assert_eq!((u.level, u.bound, u.digits), (6, 0, 256));
+        let mut demoted = None;
+        for d in 0..256u64 {
+            assert!(set.remove(key(d, 0)));
+            assert!(set.remove(key(d, 1)));
+            set.validate();
+            let us = set_edges(&set);
+            match the_branch(&us) {
+                Some(u) => assert_eq!(u.bound, u.digits, "digit {d}"),
+                None if demoted.is_none() => demoted = Some(255 - d as usize),
+                None => {}
+            }
+        }
+        assert_eq!(demoted, Some(crate::types::BRANCHU_TO_B_DOWN));
+        assert!(set.is_empty());
+    }
+
+    /// Inserts between the removals fill slots without moving the bound, so
+    /// it falls below the live slots and stays a lower bound: the tree
+    /// validates after every step, and the branch is still demoted exactly
+    /// at the floor.
+    #[test]
+    fn map_refills_leave_the_edge_bound_a_lower_bound() {
+        let mut map = ExpanseMap::new();
+        for d in 0..256 {
+            map.insert(key(d, 0), d);
+        }
+        let mut live = [true; 256];
+        let mut x = 0x2545_F491_4F6C_DD1Du64;
+        let mut below = 0usize;
+        let mut demoted_at = None;
+        for step in 0..4_000u32 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let d = (x % 256) as usize;
+            if (x >> 32).is_multiple_of(4) {
+                if !live[d] {
+                    map.insert(key(d as u64, 0), d as u64);
+                    live[d] = true;
+                }
+            } else if live[d] {
+                assert_eq!(map.remove(key(d as u64, 0)), Some(d as u64), "step {step}");
+                live[d] = false;
+            }
+            map.validate_defensive()
+                .unwrap_or_else(|e| panic!("step {step}: {e}"));
+            let n = live.iter().filter(|&&l| l).count();
+            let (us, _) = map_edges(&map);
+            match the_branch(&us) {
+                Some(u) => {
+                    assert_eq!(u.digits, n);
+                    assert!(u.bound <= n, "step {step}");
+                    below += usize::from(u.bound < n);
+                }
+                None if demoted_at.is_none() => demoted_at = Some(n),
+                None => {}
+            }
+            if n < 100 {
+                break;
+            }
+        }
+        assert!(below > 0, "a refill left the bound below the live slots");
+        assert_eq!(demoted_at, Some(crate::types::BRANCHU_TO_B_DOWN));
+        for d in 0..256u64 {
+            assert_eq!(
+                map.get(key(d, 0)),
+                live[d as usize].then_some(d),
+                "digit {d}"
+            );
+        }
+    }
+
+    /// A `BranchB` promoted to a `BranchU` starts the new edge's bound at 0,
+    /// whatever byte the `BranchB` edge held there: the promotion copies the
+    /// other aux bytes, and a byte left from elsewhere could exceed the new
+    /// branch's slots.
+    #[test]
+    fn promotion_starts_the_edge_bound_at_zero() {
+        let mut map = ExpanseMap::new();
+        for d in 0..100 {
+            map.insert(key(d, 0), d);
+        }
+        // A second level-7 digit, so the level-6 branch sits in a slot of
+        // its own level rather than behind a narrow pointer, whose byte 6
+        // is a decode digit.
+        map.insert(key(0, 0) | (1 << 48), 0);
+        let (us, bs) = map_edges(&map);
+        assert!(
+            us.is_empty() && bs.len() == 1,
+            "precondition: one level-6 BranchB in a level-6 slot"
+        );
+        // SAFETY: the map's own live edge, not shared; byte 6 of a `BranchB`
+        // edge in a level-6 slot is outside its `pop0` and decodes nothing.
+        unsafe {
+            let e = &mut *bs[0].cast::<Edge>();
+            let mut aux = *e.aux_bytes();
+            aux[crate::node::BRANCH_U_EDGE_BOUND_BYTE] = 0xFF;
+            e.set_aux_bytes(aux);
+        }
+        map.validate();
+        for d in 100..256 {
+            map.insert(key(d, 0), d);
+        }
+        let (us, _) = map_edges(&map);
+        let u = the_branch(&us).expect("promoted to a BranchU");
+        assert_eq!((u.bound, u.digits), (0, 256));
+        map.validate();
+        assert_eq!(map.remove(key(0, 0)), Some(0));
+        let (us, _) = map_edges(&map);
+        assert_eq!(
+            the_branch(&us).map(|u| (u.bound, u.digits)),
+            Some((255, 255))
+        );
     }
 }

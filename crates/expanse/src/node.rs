@@ -828,12 +828,12 @@ pub struct BranchU {
     /// Absent from the default build, which keeps the pre-#1202 header.
     #[cfg(feature = "ablation-branchu-header-count")]
     child_count: u32,
-    /// A lower bound on the non-null slots of `edges` (#1679). Only the
-    /// removals that null a slot move it, so a slot an insert fills leaves
-    /// it a lower bound, and a branch starts at 0. A removal whose bound,
-    /// one less, stays above the demotion floor knows the branch is neither
-    /// empty nor below the floor without counting its slots. Reached
-    /// through [`BranchU::digits_lower`] and [`BranchU::set_digits_lower`].
+    /// A lower bound on the non-null slots of `edges` (#1679), for the shared
+    /// walks and level 7; below it a plain walk keeps the bound in the edge
+    /// ([`BRANCH_U_EDGE_BOUND_BYTE`]). Only a removal that nulls a slot moves
+    /// it, so a branch starts at 0 and an insert leaves it a lower bound. A
+    /// removal whose bound, one less, stays above the floor skips the count.
+    /// Reached through [`BranchU::digits_lower`] and its setter.
     digits_lower: u32,
     #[cfg(feature = "ablation-branchu-header-count")]
     _pad: [u8; 52],
@@ -1060,6 +1060,65 @@ impl Edge {
     #[allow(dead_code)]
     pub(crate) fn bits_eq(&self, other: &Self) -> bool {
         self.word0() == other.word0() && self.aux_word() == other.aux_word()
+    }
+}
+
+/// The `aux` byte of a `BranchU` edge that holds the plain removal walks'
+/// lower bound on the branch's non-null slots (#1679).
+///
+/// A `BranchU` never skips, so its edge's aux bytes hold `pop0` in the low
+/// `L` bytes and nothing above them, `L` the branch's level. At
+/// `L <= BRANCH_U_EDGE_BOUND_MAX_LEVEL` the byte is free; at level 7 it is
+/// `pop0`'s top byte, and the walks keep [`BranchU::digits_lower`] there.
+pub const BRANCH_U_EDGE_BOUND_BYTE: usize = 6;
+
+/// The highest `BranchU` level whose edge carries the bound in
+/// [`BRANCH_U_EDGE_BOUND_BYTE`]: one below the level at which `pop0` takes
+/// all seven aux bytes.
+pub const BRANCH_U_EDGE_BOUND_MAX_LEVEL: u8 = BRANCH_U_EDGE_BOUND_BYTE as u8;
+
+const BRANCH_U_EDGE_BOUND_SHIFT: u32 = 8 * BRANCH_U_EDGE_BOUND_BYTE as u32;
+
+impl Edge {
+    /// The plain removal walks' lower bound on the non-null slots of the
+    /// `BranchU` this edge points to, for a branch at level
+    /// `<= BRANCH_U_EDGE_BOUND_MAX_LEVEL` (#1679).
+    ///
+    /// Only the plain removal that nulls one of the branch's slots writes it,
+    /// in the same store that lowers the edge's `pop0`. Every other edge in
+    /// a slot below level 7 keeps the byte 0, and an edge that stops pointing
+    /// to a `BranchU` has it cleared ([`crate::mutate::downgrade_u_to_b`]), so
+    /// a slot an insert fills, a new branch and a shared tree all leave it a
+    /// lower bound. `crate::validate` checks both halves.
+    #[inline(always)]
+    pub(crate) fn branch_u_bound(&self) -> usize {
+        ((self.aux_word() >> BRANCH_U_EDGE_BOUND_SHIFT) & 0xFF) as usize
+    }
+
+    /// Lowers this `BranchU` edge's `pop0` and its slot bound
+    /// ([`Self::branch_u_bound`]) by one each, in one store of the aux word.
+    ///
+    /// The caller has removed one key under the branch, which stays
+    /// non-empty, so `pop0 >= 1` and neither field borrows from the next.
+    #[inline(always)]
+    pub(crate) fn branch_u_dec_pop0_and_bound(&mut self, level: u8) {
+        debug_assert!((2..=BRANCH_U_EDGE_BOUND_MAX_LEVEL).contains(&level));
+        debug_assert!(self.pop0(level) >= 1 && self.branch_u_bound() >= 1);
+        let w = self.aux_word();
+        self.set_aux_word(w - (1 + (1u64 << BRANCH_U_EDGE_BOUND_SHIFT)));
+    }
+
+    /// Lowers this `BranchU` edge's `pop0` by one and sets its slot bound to
+    /// `digits`, in one store of the aux word. `digits` is at most the
+    /// branch's non-null slots, and at most 255 because a slot was just
+    /// nulled.
+    #[inline(always)]
+    pub(crate) fn branch_u_dec_pop0_set_bound(&mut self, level: u8, digits: usize) {
+        debug_assert!((2..=BRANCH_U_EDGE_BOUND_MAX_LEVEL).contains(&level));
+        debug_assert!(self.pop0(level) >= 1 && (1..=255).contains(&digits));
+        let w = self.aux_word() - 1;
+        let mask = 0xFFu64 << BRANCH_U_EDGE_BOUND_SHIFT;
+        self.set_aux_word((w & !mask) | ((digits as u64) << BRANCH_U_EDGE_BOUND_SHIFT));
     }
 }
 

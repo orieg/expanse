@@ -6,7 +6,10 @@ use crate::mutate::{
     leaf_keys, map_immed_max, pow256, read_packed, sub_edges_size, sub_vals_size,
 };
 use crate::mutate_map::map_immed_val_size;
-use crate::node::{BranchB, BranchL3, BranchL7, BranchU, Edge, LeafBitmap1, LeafBitmapL};
+use crate::node::{
+    BRANCH_U_EDGE_BOUND_MAX_LEVEL, BranchB, BranchL3, BranchL7, BranchU, Edge, LeafBitmap1,
+    LeafBitmapL,
+};
 use crate::types::{
     BRANCH_L3_CAP, BRANCH_L7_CAP, BRANCHB_TO_L7_DOWN, BRANCHU_TO_B_DOWN, RAW_ALIGN,
 };
@@ -718,6 +721,13 @@ fn walk<const MAP: bool, const CHECK_BRANCH_POP0: bool>(
             if lower > digits {
                 return Err(format!(
                     "uncompressed branch lower bound {lower} exceeds its {digits} non-null slots"
+                ));
+            }
+            // The plain removals' bound in the parent edge (#1679).
+            if level <= BRANCH_U_EDGE_BOUND_MAX_LEVEL && edge.branch_u_bound() > digits {
+                return Err(format!(
+                    "uncompressed branch edge bound {} exceeds its {digits} non-null slots",
+                    edge.branch_u_bound()
                 ));
             }
             if crate::mutate::branch_u_below_floor(digits) {

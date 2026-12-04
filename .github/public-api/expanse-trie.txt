@@ -1211,6 +1211,8 @@ impl core::marker::Unpin for expanse_trie::node::LeafBitmapL
 impl core::marker::UnsafeUnpin for expanse_trie::node::LeafBitmapL
 impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::node::LeafBitmapL
 impl core::panic::unwind_safe::UnwindSafe for expanse_trie::node::LeafBitmapL
+pub const expanse_trie::node::BRANCH_U_EDGE_BOUND_BYTE: usize
+pub const expanse_trie::node::BRANCH_U_EDGE_BOUND_MAX_LEVEL: u8
 pub mod expanse_trie::node32
 #[repr(C, align(32))] pub struct expanse_trie::node32::BranchB32
 pub expanse_trie::node32::BranchB32::_pad: [u8; 11]
