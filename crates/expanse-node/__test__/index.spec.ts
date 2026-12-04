@@ -3,6 +3,7 @@ import {
   ExpanseMap,
   ExpanseStrMap,
   ExpanseBytesMap,
+  ExpanseDnsMap,
   ExpanseBlobMap,
   SyncExpanseMap,
   SyncExpanseSet,
@@ -60,5 +61,18 @@ describe('@orieg/expanse Node / Bun bindings', () => {
     const syncSet = new SyncExpanseSet();
     syncSet.add(10n);
     expect(syncSet.has(10n)).toBe(true);
+  });
+
+  test('ExpanseDnsMap wire-name operations', () => {
+    const dns = new ExpanseDnsMap();
+    const apex = Buffer.from('\x07example\x03com\x00', 'binary');
+    const www = Buffer.from('\x03www\x07example\x03com\x00', 'binary');
+    expect(dns.set(apex, 1n)).toBeNull();
+    expect(dns.set(www, 2n)).toBeNull();
+    expect(dns.get(Buffer.from('\x03WWW\x07Example\x03COM\x00', 'binary'))).toBe(2n);
+    expect(dns.closestEncloser(Buffer.from('\x01a\x07example\x03com\x00', 'binary'))).toEqual({
+      offset: 2,
+      value: 1n,
+    });
   });
 });

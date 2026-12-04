@@ -8,6 +8,7 @@
 pub mod blobmap;
 pub mod bytesmap;
 pub mod common;
+pub mod dnsmap;
 pub mod map;
 pub mod ordered_bytesmap;
 pub mod set;
@@ -17,7 +18,11 @@ pub mod sync_maps;
 
 pub use blobmap::ExpanseBlobMap;
 pub use bytesmap::ExpanseBytesMap;
-pub use common::{BlobMetaResult, BytesMapEntry, CompactionStatsResult, MapEntry, StrMapEntry};
+pub use common::{
+    BlobMetaResult, BytesMapEntry, CompactionStatsResult, DnsEncloserResult, DnsMapEntry, MapEntry,
+    StrMapEntry,
+};
+pub use dnsmap::ExpanseDnsMap;
 pub use map::ExpanseMap;
 pub use ordered_bytesmap::ExpanseOrderedBytesMap;
 pub use set::ExpanseSet;

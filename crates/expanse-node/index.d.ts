@@ -4,6 +4,7 @@
 
 export type KeyInput = bigint | number;
 export type BytesInput = Buffer | Uint8Array | string;
+export type WireNameInput = Buffer | Uint8Array;
 
 /**
  * Key-value pair with 64-bit unsigned integer key and value.
@@ -34,6 +35,24 @@ export interface StrMapEntry {
  */
 export interface BytesMapEntry {
   key: Buffer;
+  value: bigint;
+}
+
+/**
+ * Closest stored ancestor returned by `ExpanseDnsMap.closestEncloser`.
+ */
+export interface DnsEncloserResult {
+  /** Byte offset inside the queried wire name where the ancestor begins (`0` is an exact match). */
+  offset: number;
+  /** 64-bit unsigned integer value associated with the ancestor. */
+  value: bigint;
+}
+
+/**
+ * Lower-cased canonical DNS wire name and value returned by `ExpanseDnsMap.predecessorName`.
+ */
+export interface DnsMapEntry {
+  name: Buffer;
   value: bigint;
 }
 
@@ -553,6 +572,77 @@ export class ExpanseOrderedBytesMap {
    * Largest entry whose key is `< key`, or null if none.
    */
   lower(key: BytesInput): BytesMapEntry | null;
+}
+
+/**
+ * A map from domain names in uncompressed DNS wire form (`Buffer` or `Uint8Array`,
+ * root label included) to 64-bit unsigned integers. ASCII case is folded and names
+ * are ordered canonically (RFC 4034 section 6.1).
+ */
+export class ExpanseDnsMap {
+  constructor();
+
+  /**
+   * Number of names stored in the map.
+   */
+  size(): bigint;
+
+  /**
+   * Returns true if the map holds no names.
+   */
+  isEmpty(): boolean;
+
+  /**
+   * Checks whether `name` is stored in the map. Non-wire byte sequences return false.
+   */
+  has(name: WireNameInput): boolean;
+
+  /**
+   * Stores `value` under `name`, returning the previous value if replaced or `null`.
+   * Throws an Error if `name` is not an absolute, uncompressed wire name.
+   */
+  set(name: WireNameInput, value: KeyInput): bigint | null;
+
+  /**
+   * Retrieves the value stored under `name`, or `null` if absent.
+   */
+  get(name: WireNameInput): bigint | null;
+
+  /**
+   * Removes `name` and returns its value as bigint, or `null` if absent.
+   */
+  remove(name: WireNameInput): bigint | null;
+
+  /**
+   * Deletes `name` from the map. Returns `true` if present and removed, `false` otherwise.
+   */
+  delete(name: WireNameInput): boolean;
+
+  /**
+   * Heap bytes held by the map's nodes and blocks.
+   */
+  memUsed(): bigint;
+
+  /**
+   * Releases pages holding nothing live to the allocator and returns the bytes released.
+   */
+  shrinkToFit(): bigint;
+
+  /**
+   * Closest stored ancestor of `name` (including `name` itself), or `null` if none.
+   */
+  closestEncloser(name: WireNameInput): DnsEncloserResult | null;
+
+  /**
+   * Value of the greatest stored name at or before `name` in canonical order, or `null`.
+   */
+  predecessor(name: WireNameInput): bigint | null;
+
+  /**
+   * Greatest stored name at or before `name` in canonical order (returned in lower case)
+   * and its value, or `null`.
+   */
+  predecessorName(name: WireNameInput): DnsMapEntry | null;
 }
 
 /**

@@ -102,6 +102,19 @@ public final class ExpanseNative {
     public static final MethodHandle MH_expanse_ordered_bytesmap_prev_at_or_before;
     public static final MethodHandle MH_expanse_ordered_bytesmap_prev_before;
 
+    // DnsMap
+    public static final MethodHandle MH_expanse_dnsmap_new;
+    public static final MethodHandle MH_expanse_dnsmap_free;
+    public static final MethodHandle MH_expanse_dnsmap_insert;
+    public static final MethodHandle MH_expanse_dnsmap_get;
+    public static final MethodHandle MH_expanse_dnsmap_remove;
+    public static final MethodHandle MH_expanse_dnsmap_len;
+    public static final MethodHandle MH_expanse_dnsmap_mem_used;
+    public static final MethodHandle MH_expanse_dnsmap_shrink_to_fit;
+    public static final MethodHandle MH_expanse_dnsmap_closest_encloser;
+    public static final MethodHandle MH_expanse_dnsmap_predecessor;
+    public static final MethodHandle MH_expanse_dnsmap_predecessor_name;
+
     // StrMap
     public static final MethodHandle MH_expanse_strmap_new;
     public static final MethodHandle MH_expanse_strmap_free;
@@ -357,6 +370,19 @@ public final class ExpanseNative {
         MH_expanse_ordered_bytesmap_next_after = downcall("expanse_ordered_bytesmap_next_after", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
         MH_expanse_ordered_bytesmap_prev_at_or_before = downcall("expanse_ordered_bytesmap_prev_at_or_before", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
         MH_expanse_ordered_bytesmap_prev_before = downcall("expanse_ordered_bytesmap_prev_before", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+
+        // DnsMap (expanse_dnsmap_t)
+        MH_expanse_dnsmap_new = downcall("expanse_dnsmap_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_free = downcall("expanse_dnsmap_free", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_insert = downcall("expanse_dnsmap_insert", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_get = downcall("expanse_dnsmap_get", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_remove = downcall("expanse_dnsmap_remove", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_len = downcall("expanse_dnsmap_len", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_mem_used = downcall("expanse_dnsmap_mem_used", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_shrink_to_fit = downcall("expanse_dnsmap_shrink_to_fit", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_closest_encloser = downcall("expanse_dnsmap_closest_encloser", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_predecessor = downcall("expanse_dnsmap_predecessor", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_predecessor_name = downcall("expanse_dnsmap_predecessor_name", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 
         // StrMap
         MH_expanse_strmap_new = downcall("expanse_strmap_new", FunctionDescriptor.of(ValueLayout.ADDRESS));

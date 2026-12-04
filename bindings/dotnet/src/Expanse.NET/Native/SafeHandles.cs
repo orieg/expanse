@@ -92,6 +92,18 @@ public sealed class SafeExpanseOrderedBytesMapHandle : ExpanseSafeHandle
 }
 
 /// <summary>
+/// SafeHandle wrapping an unmanaged <c>expanse_dnsmap_t</c> pointer.
+/// </summary>
+public sealed class SafeExpanseDnsMapHandle : ExpanseSafeHandle
+{
+    public SafeExpanseDnsMapHandle() { }
+
+    public SafeExpanseDnsMapHandle(IntPtr handle, bool ownsHandle) : base(handle, ownsHandle) { }
+
+    private protected override void Free(IntPtr handle) => NativeMethods.expanse_dnsmap_free(handle);
+}
+
+/// <summary>
 /// SafeHandle wrapping an unmanaged <c>ExpanseBlobMap</c> pointer.
 /// </summary>
 public sealed class SafeExpanseBlobMapHandle : ExpanseSafeHandle
