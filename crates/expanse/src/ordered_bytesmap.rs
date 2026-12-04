@@ -180,10 +180,36 @@ pub(crate) fn encode_into_words(data: &[u8], out: &mut [u64; WORD_ENCODE_MAX / 4
     wi * 8 + fill
 }
 
+/// Escaped bytes in the first 8 bytes of a key at which a short key takes the
+/// byte encoder instead of [`encode_into_words`].
+const DENSE_FIRST_WORD_ESCAPES: u32 = 3;
+
+/// Whether the first 8 bytes of `key` hold at least
+/// [`DENSE_FIRST_WORD_ESCAPES`] bytes `<= 1`; `false` for a key shorter than
+/// 8 bytes.
+///
+/// [`encode_into_words`] does a fixed amount of work per escaped byte, which
+/// is more than the byte encoder's on a key where most bytes are escaped, so
+/// such a key is routed to [`encode_into_slice`]. Only the first word is
+/// read: the test costs a few instructions on the keys it does not route.
+/// Either encoder is correct for any key, so the test only selects cost.
+#[inline(always)]
+fn first_word_is_dense(key: &[u8]) -> bool {
+    let Some(head) = key.first_chunk::<8>() else {
+        return false;
+    };
+    // Clearing the lowest set bit twice leaves a bit only when at least
+    // three were set; cheaper than a population count without POPCNT.
+    const _: () = assert!(DENSE_FIRST_WORD_ESCAPES == 3);
+    let m = escape_mask(u64::from_le_bytes(*head));
+    let m = m & m.wrapping_sub(1);
+    m & m.wrapping_sub(1) != 0
+}
+
 /// Executes closure `f` with an encoded [`NulFreeStr`] view of `key`.
 ///
 /// - **Clean key**: if `key` contains no byte $\le 1$, borrows `key` directly with zero allocation.
-/// - **Short key ($\le 32$ B)**: encodes into a 64-byte stack buffer, written in whole 8-byte words, with zero heap allocation.
+/// - **Short key ($\le 32$ B)**: encodes into a 64-byte stack buffer with zero heap allocation, written in whole 8-byte words unless the first 8 bytes are dense in escaped bytes ([`first_word_is_dense`]), in which case byte by byte.
 /// - **Long key**: falls back to [`escape_encode`].
 #[inline]
 pub(crate) fn with_encoded_key<R>(key: &[u8], f: impl FnOnce(&NulFreeStr) -> R) -> R {
@@ -194,6 +220,16 @@ pub(crate) fn with_encoded_key<R>(key: &[u8], f: impl FnOnce(&NulFreeStr) -> R) 
         // - Since no byte is <= 1, no byte in `key` is 0x00 (NUL).
         // - Therefore `key` is strictly NUL-free and valid for `NulFreeStr`.
         let nul_free = unsafe { NulFreeStr::new_unchecked(key) };
+        f(nul_free)
+    } else if key.len() <= WORD_ENCODE_MAX && first_word_is_dense(key) {
+        let mut buf = [0u8; 2 * WORD_ENCODE_MAX];
+        let len = encode_into_slice(key, &mut buf);
+        let slice = &buf[..len];
+        debug_assert!(!slice.contains(&0));
+        // SAFETY: `encode_into_slice` maps 0x00 -> [0x01, 0x01] and
+        // 0x01 -> [0x01, 0x02] and keeps 0x02..=0xFF, so every byte it writes
+        // is >= 1; `len <= 2 * key.len() <= 64` fits `buf`.
+        let nul_free = unsafe { NulFreeStr::new_unchecked(slice) };
         f(nul_free)
     } else if key.len() <= WORD_ENCODE_MAX {
         let mut words = [0u64; WORD_ENCODE_MAX / 4];
@@ -919,7 +955,10 @@ impl<'a> Extend<(&'a [u8], u64)> for ExpanseOrderedBytesMap {
 
 #[cfg(test)]
 mod word_encode_tests {
-    use super::{WORD_ENCODE_MAX, encode_into_slice, encode_into_words};
+    use super::{
+        DENSE_FIRST_WORD_ESCAPES, WORD_ENCODE_MAX, encode_into_slice, encode_into_words,
+        first_word_is_dense, with_encoded_key,
+    };
 
     /// The word encoder's bytes for `data`, and the whole buffer it wrote.
     fn words(data: &[u8]) -> (Vec<u8>, [u64; WORD_ENCODE_MAX / 4]) {
@@ -979,6 +1018,61 @@ mod word_encode_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn dense_first_word_routes_at_the_threshold() {
+        // The route reads the first 8 bytes only, and a short key never routes.
+        let t = DENSE_FIRST_WORD_ESCAPES as usize;
+        for len in 8..=WORD_ENCODE_MAX {
+            for n in 0..=8usize {
+                let mut data = vec![0xA5u8; len];
+                for (j, b) in data.iter_mut().take(n).enumerate() {
+                    *b = (j & 1) as u8;
+                }
+                assert_eq!(first_word_is_dense(&data), n >= t, "{data:?}");
+            }
+            let mut tail = vec![0xA5u8; len];
+            tail[8..].fill(0);
+            assert!(!first_word_is_dense(&tail), "{tail:?}");
+        }
+        assert!(!first_word_is_dense(&[0u8; 7]));
+    }
+
+    #[test]
+    fn with_encoded_key_matches_the_byte_encoder_on_both_routes() {
+        let mut s = 0xD1B5_4A32_D192_ED03u64;
+        let mut next = move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        let (mut dense, mut sparse) = (0u32, 0u32);
+        for len in 0..=WORD_ENCODE_MAX {
+            for density in 0..=8u64 {
+                for _ in 0..200 {
+                    let data: Vec<u8> = (0..len)
+                        .map(|_| {
+                            let r = next();
+                            if r % 8 < density {
+                                (r >> 8) as u8 & 1
+                            } else {
+                                (r >> 8) as u8
+                            }
+                        })
+                        .collect();
+                    if first_word_is_dense(&data) {
+                        dense += 1;
+                    } else {
+                        sparse += 1;
+                    }
+                    let got = with_encoded_key(&data, |k| k.as_bytes().to_vec());
+                    assert_eq!(got, reference(&data), "{data:?}");
+                }
+            }
+        }
+        assert!(dense > 1_000 && sparse > 1_000, "{dense} {sparse}");
     }
 
     #[test]
