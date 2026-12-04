@@ -129,8 +129,24 @@ elif SET == "gets_inc":
             "S": driver.ARMS["S"]}
     SHAPES = [("sm_default", 200, 200 * 20_000), ("sm_big", 1, 2_000_000), ("judy_4m", 1, 4_194_304)]
     PREFLIGHT = ("sm_big", 1, "G")
+elif SET == "branchb_inc":
+    # The #1679 `BranchB` without `pop_counts` (docs/BENCHMARKING.md,
+    # "Pre-registration: a `BranchB` without `pop_counts`, level on line 0"):
+    # G the increment's head, M its merge base (SNG_INC_HEAD, SNG_INC_BASE),
+    # against stock. The 4 Mi phases repeat in one process, so each
+    # repetition's state can be classified (`pf`, self-counted as in
+    # big_pf); del_1k is the placement control, under perf stat only.
+    ARMS = {"G": f"{driver.D}/expcompat-{os.environ['SNG_INC_HEAD']}/lib",
+            "M": f"{driver.D}/expcompat-{os.environ['SNG_INC_BASE']}/lib",
+            "S": driver.ARMS["S"]}
+    REPS = 4
+    SHAPES = [("del_4m", REPS, REPS * 4_194_304), ("judy_4m", REPS, REPS * 4_194_304),
+              ("del_1k", 10_000, 10_000 * 1024)]
+    PREFLIGHT = ("del_4m", 1, "G")
 else:
     sys.exit(f"STOP: unknown SNG_PHASE_SET {SET}")
+# Shapes whose probe prints per-repetition counts and frames (SNG_LAYOUT=3).
+PF_SHAPES = {"judy_4m", "del_4m"}
 ORDERS = list(itertools.permutations(ARMS))
 ROUNDS = int(os.environ.get("SNG_PHASE_ROUNDS", "12"))
 FIXED = ["cycles", "instructions"]
@@ -161,11 +177,13 @@ elif SET == "delete_acct":
                        "br_inst_retired.near_taken"]}
 if SET in ("big_layout", "big_pfn"):
     GROUPS = {"mem": GROUPS["mem"]}
-elif SET == "big_pf":
+elif SET in ("big_pf", "branchb_inc"):
     # The probe's own counter group (phase_probe.c, SNG_SELFCOUNT), in its
     # order after cycles and instructions; the preflight runs it under perf.
-    GROUPS = {"pf": ["mem_load_retired.l1_miss", "mem_load_retired.fb_hit",
-                     "l1d.replacement", "l1d.hwpf_miss"]}
+    # branchb_inc keeps `mem` and `stall` beside it, under perf stat.
+    pf = ["mem_load_retired.l1_miss", "mem_load_retired.fb_hit",
+          "l1d.replacement", "l1d.hwpf_miss"]
+    GROUPS = {"pf": pf} if SET == "big_pf" else {"mem": GROUPS["mem"], "stall": GROUPS["stall"], "pf": pf}
 # Arms that run the probe with address-space randomisation off, and the stock arms.
 NORAND = {"NR", "SR"}
 STOCK = {"S", "SR"}
@@ -282,11 +300,11 @@ def preflight(outdir):
             if a > 0 and t == 0:
                 sys.exit(f"STOP: {e} counts {a:.0f} alone and 0 in group {gname} (#1177)")
             report[e] = {"group": gname, "alone": a, "in_group": t}
-    if SET == "big_pf":
+    if "pf" in GROUPS:
         # The probe's own count covers what perf stat's bracket covers: one
         # judy_4m repetition's instructions agree within 0.5%.
-        _, _, viaperf = perf_phase(FIXED + GROUPS["pf"], "judy_4m", 1, "N", f"{outdir}/pre_x_perf")
-        _, _, own, _, _ = self_phase("judy_4m", 1, "N", f"{outdir}/pre_x_self")
+        _, _, viaperf = perf_phase(FIXED + GROUPS["pf"], "judy_4m", 1, PREFLIGHT[2], f"{outdir}/pre_x_perf")
+        _, _, own, _, _ = self_phase("judy_4m", 1, PREFLIGHT[2], f"{outdir}/pre_x_self")
         a, b = viaperf["instructions"][0], own["instructions"]
         if abs(a / b - 1) > 0.005:
             sys.exit(f"STOP: self-counted instructions {b:.0f} vs perf stat {a:.0f} on judy_4m")
@@ -319,7 +337,7 @@ def main():
     if SET == "delete_acct" and driver.sha256(f"{ARMS['A']}/libJudy.so.1") == driver.sha256(f"{ARMS['D']}/libJudy.so.1"):
         sys.exit("STOP: arms A and D are the same file, so the feature did not build in")
     prov = bp.new_provenance(
-        "stressng_comparison", 1679 if SET.startswith("delete") else 1680,
+        "stressng_comparison", 1679 if SET.startswith("delete") or SET == "branchb_inc" else 1680,
         "N/S, N64/S and N64/N: the ratio of two arms' means of one user-mode counter over the "
         "measured phase, with a two-sample BCa 95% interval over the run's rounds",
         repo_root=driver.REPO_ROOT, host_label=host, run=run, rounds=ROUNDS,
@@ -331,20 +349,22 @@ def main():
         sha256={"probe": driver.sha256(PROBE),
                 **{f"arm_{a}": driver.sha256(f"{d}/libJudy.so.1") for a, d in ARMS.items()}},
         library_proof=proof)
-    if SET in ("big_pfn", "big_pf"):
+    if SET in ("big_pfn", "big_pf", "branchb_inc"):
         if subprocess.run(["sudo", "-n", "true"]).returncode != 0:
             sys.exit("STOP: no non-interactive privilege (sudo -n); the frames cannot be read")
         prov["privilege"] = ("sudo -n on each per-process perf stat + phase_probe command" if SET == "big_pfn"
                              else "sudo -n on each per-process phase_probe command")
         prov["numa_nodes"] = len([d for d in os.listdir("/sys/devices/system/node") if re.fullmatch(r"node\d+", d)])
-    if SET in ("big_layout", "big_pfn", "big_pf"):
+    if SET in ("big_layout", "big_pfn", "big_pf", "branchb_inc"):
         prov["randomize_va_space"] = Path("/proc/sys/kernel/randomize_va_space").read_text().strip()
         prov["thp_enabled"] = Path("/sys/kernel/mm/transparent_hugepage/enabled").read_text().strip()
         prov["norand_arms"] = sorted(NORAND & set(ARMS))
     prov["preflight"] = preflight(outdir)
     with open(f"{prefix}.jsonl", "a") as out:
         for rnd in range(ROUNDS):
-            cells = [(s, g) for s in SHAPES for g in GROUPS]
+            # The self-counted group needs a shape that prints repetitions.
+            cells = [(s, g) for s in SHAPES for g in GROUPS
+                     if not (g == "pf" and s[0] not in PF_SHAPES)]
             random.Random(run * 1000 + rnd).shuffle(cells)
             arms = ORDERS[(rnd + run) % len(ORDERS)]
             for (shape, repeats, ops), g in cells:
@@ -353,20 +373,21 @@ def main():
                         sys.exit(f"STOP: MemAvailable below {driver.MEM_FLOOR_GIB} GiB")
                     base = f"{outdir}/r{rnd}_{shape}_{g}_{arm}"
                     start = bp.begin_cell(prov, f"cell:{shape}:{g}:{arm}:r{rnd}")
-                    if SET == "big_pf":
+                    selfcount = g == "pf"
+                    if selfcount:
                         wall, ru, sums, reps, frames = self_phase(shape, repeats, arm, base)
                         rows = {e: (v, 100.0) for e, v in sums.items()}
                     else:
                         wall, ru, rows = perf_phase(FIXED + GROUPS[g], shape, repeats, arm, base)
                     load = bp.end_cell(start)
-                    if SET != "big_pf":
+                    if not selfcount:
                         dfc.check_rows(rows, FIXED + GROUPS[g], f"r{rnd} {shape} {g} {arm}")
                     rec = dict(run=run, round=rnd, cell=shape, group=g, arm=arm, order="".join(arms),
                                rc=0, failed=False, wall=wall, ops=ops,
                                own_cpu=ru.ru_utime + ru.ru_stime, load=load,
                                counters={e: rows[e][0] for e in FIXED + GROUPS[g]
                                          + (["phase_ns"] if SET in ("delete_acct", "promote2") else [])})
-                    if SET == "big_pf":
+                    if selfcount:
                         rec["reps"], rec["frames"] = reps, frames
                     if SET in ("big_layout", "big_pfn"):
                         lay = [ln.split()[1:] for ln in Path(base + ".log").read_text().splitlines()
