@@ -709,89 +709,55 @@ pub(crate) trait SharedTree {
     fn cover_root(&self) {}
 }
 
-impl SharedTree for ExpanseMap {
-    unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
-        // SAFETY: forwarded contract.
-        unsafe { self.occ_root().1.bind_tree_word(word) };
-    }
+macro_rules! impl_shared_tree_core {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl SharedTree for $ty {
+                unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
+                    // SAFETY: forwarded contract.
+                    unsafe { self.occ_root().1.bind_tree_word(word) };
+                }
 
-    fn tree_pop(&self) -> u64 {
-        self.len()
-    }
+                fn tree_pop(&self) -> u64 {
+                    self.len()
+                }
 
-    fn set_tree_pop(&mut self, pop: u64) {
-        ExpanseMap::set_tree_pop(self, pop);
-    }
+                fn set_tree_pop(&mut self, pop: u64) {
+                    <$ty>::set_tree_pop(self, pop);
+                }
 
-    fn clear_path(&self) {
-        ExpanseMap::clear_path(self);
-    }
+                fn clear_path(&self) {
+                    <$ty>::clear_path(self);
+                }
 
-    unsafe fn root_top_ptr(&self) -> *mut Edge {
-        // SAFETY: forwarded contract.
-        unsafe { self.root_top_ptr() }
-    }
+                unsafe fn root_top_ptr(&self) -> *mut Edge {
+                    // SAFETY: forwarded contract.
+                    unsafe { self.root_top_ptr() }
+                }
 
-    const PUBLISHES_ROOT: bool = true;
+                const PUBLISHES_ROOT: bool = true;
 
-    fn publish_snapshot(&self) -> RootSnapshot {
-        self.occ_root().0
-    }
+                fn publish_snapshot(&self) -> RootSnapshot {
+                    self.occ_root().0
+                }
 
-    fn hold_tree_word(&self, held: bool) {
-        self.alloc().hold_tree_word(held);
-    }
+                fn hold_tree_word(&self, held: bool) {
+                    self.alloc().hold_tree_word(held);
+                }
 
-    fn defer_to(&self, collector: &Arc<Collector>) {
-        self.alloc().defer_to(Arc::clone(collector));
-    }
+                fn defer_to(&self, collector: &Arc<Collector>) {
+                    self.alloc().defer_to(Arc::clone(collector));
+                }
 
-    fn cover_root(&self) {
-        self.alloc().cover_root();
-    }
+                fn cover_root(&self) {
+                    self.alloc().cover_root();
+                }
+            }
+        )+
+    };
 }
 
-impl SharedTree for ExpanseSet {
-    unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
-        // SAFETY: forwarded contract.
-        unsafe { self.occ_root().1.bind_tree_word(word) };
-    }
-
-    fn tree_pop(&self) -> u64 {
-        self.len()
-    }
-
-    fn set_tree_pop(&mut self, pop: u64) {
-        ExpanseSet::set_tree_pop(self, pop);
-    }
-
-    fn clear_path(&self) {
-        ExpanseSet::clear_path(self);
-    }
-
-    unsafe fn root_top_ptr(&self) -> *mut Edge {
-        // SAFETY: forwarded contract.
-        unsafe { self.root_top_ptr() }
-    }
-
-    const PUBLISHES_ROOT: bool = true;
-
-    fn publish_snapshot(&self) -> RootSnapshot {
-        self.occ_root().0
-    }
-
-    fn hold_tree_word(&self, held: bool) {
-        self.alloc().hold_tree_word(held);
-    }
-
-    fn defer_to(&self, collector: &Arc<Collector>) {
-        self.alloc().defer_to(Arc::clone(collector));
-    }
-
-    fn cover_root(&self) {
-        self.alloc().cover_root();
-    }
-}
+impl_shared_tree_core!(ExpanseMap, ExpanseSet);
 
 impl SharedTree for ExpanseStrMap {
     unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
@@ -839,86 +805,152 @@ fn str_root_of(snap: RootSnapshot) -> Option<core::ptr::NonNull<u8>> {
     }
 }
 
-impl<S: BuildHasher> SharedTree for ExpanseBytesMap<S> {
-    unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
-        #[cfg(feature = "std")]
-        // SAFETY: forwarded contract.
-        unsafe {
-            ExpanseBytesMap::bind_tree_word(self, word);
-        }
-        #[cfg(not(feature = "std"))]
-        let _ = word;
-    }
+macro_rules! impl_shared_tree_inner_map {
+    ($([$($gen:tt)*] $ty:ty),+ $(,)?) => {
+        $(
+            impl<$($gen)*> SharedTree for $ty {
+                unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
+                    // SAFETY: forwarded contract.
+                    unsafe { <$ty>::bind_tree_word(self, word) };
+                }
 
-    fn tree_pop(&self) -> u64 {
-        self.bucket_count()
-    }
+                fn tree_pop(&self) -> u64 {
+                    self.inner_map().len()
+                }
 
-    fn set_tree_pop(&mut self, pop: u64) {
-        self.set_bucket_pop(pop);
-    }
+                fn set_tree_pop(&mut self, pop: u64) {
+                    self.set_inner_tree_pop(pop);
+                }
 
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    fn clear_path(&self) {
-        self.clear_path();
-    }
+                fn clear_path(&self) {
+                    <$ty>::clear_path(self);
+                }
 
-    #[cfg(feature = "std")]
-    unsafe fn root_top_ptr(&self) -> *mut Edge {
-        // SAFETY: forwarded contract.
-        unsafe { self.root_top_ptr() }
-    }
+                unsafe fn root_top_ptr(&self) -> *mut Edge {
+                    // SAFETY: forwarded contract.
+                    unsafe { <$ty>::root_top_ptr(self) }
+                }
 
-    /// The hash trie's root, published as the map's and set's are: readers
-    /// and optimistic writers load it from the wrapper and hash with the
-    /// wrapper's copy of the hasher, so neither forms a reference to the
-    /// map (#1086).
-    const PUBLISHES_ROOT: bool = true;
+                const PUBLISHES_ROOT: bool = true;
 
-    fn publish_snapshot(&self) -> RootSnapshot {
-        self.occ_root().0
-    }
+                fn publish_snapshot(&self) -> RootSnapshot {
+                    self.inner_map().occ_root().0
+                }
 
-    fn hold_tree_word(&self, held: bool) {
-        self.alloc().hold_tree_word(held);
-    }
+                fn hold_tree_word(&self, held: bool) {
+                    self.inner_map().alloc().hold_tree_word(held);
+                }
+            }
+        )+
+    };
 }
 
-impl SharedTree for ExpanseBlobMap {
-    unsafe fn bind_tree_word(&self, word: *const SeqVersion) {
-        // SAFETY: forwarded contract.
-        unsafe { ExpanseBlobMap::bind_tree_word(self, word) };
+impl_shared_tree_inner_map!(
+    [S: BuildHasher] ExpanseBytesMap<S>,
+    [] ExpanseBlobMap,
+);
+
+/// Generates `compare_exchange` and `update` on [`SyncExpanseMap`],
+/// [`SyncExpanseStrMap`], and [`SyncExpanseBytesMap`] (#1368).
+///
+/// `$absent_read` names the lookup method for the `(None, None)` exchange case
+/// (`get` on Map and StrMap; `absent_exchange_read` on BytesMap, kept out of
+/// line per METHODOLOGY §40 G3).
+macro_rules! sync_map_rmw_methods {
+    (
+        key_ty: $key_ty:ty,
+        absent_read: $absent_read:ident,
+        cas_doc: [$(#[$cas_doc:meta])*],
+        update_doc: [$(#[$upd_doc:meta])*],
+    ) => {
+        $(#[$cas_doc])*
+        pub fn compare_exchange(
+            &self,
+            key: $key_ty,
+            expected: Option<u64>,
+            new: Option<u64>,
+        ) -> Result<Option<u64>, Option<u64>> {
+            if expected.is_none() && new.is_none() {
+                return match self.$absent_read(key) {
+                    None => Ok(None),
+                    seen => Err(seen),
+                };
+            }
+            let observed = self.compare_exchange_observed(key, expected, new);
+            if observed == expected {
+                Ok(observed)
+            } else {
+                Err(observed)
+            }
+        }
+
+        $(#[$upd_doc])*
+        pub fn update(
+            &self,
+            key: $key_ty,
+            mut f: impl FnMut(Option<u64>) -> Option<u64>,
+        ) -> Option<u64> {
+            let mut expected = self.update_current(key);
+            loop {
+                let new = f(expected);
+                match self.compare_exchange(key, expected, new) {
+                    Ok(prev) => return prev,
+                    Err(seen) => {
+                        expected = seen;
+                        core::hint::spin_loop();
+                    }
+                }
+            }
+        }
+    };
+}
+
+/// Private trait providing the default `update` and `compare_exchange`
+/// bodies shared by [`StrExclusive`] and [`BytesExclusive`] (#1368).
+///
+/// Both default methods write through [`Self::rmw_insert`], preserving
+/// `BytesExclusive::insert`'s `insert_shared` routing under 64-bit `std`.
+trait ExclusiveMapRmw<K: ?Sized> {
+    fn rmw_get(&self, key: &K) -> Option<u64>;
+    fn rmw_insert(&mut self, key: &K, val: u64) -> Option<u64>;
+    fn rmw_remove(&mut self, key: &K) -> Option<u64>;
+
+    #[inline]
+    fn rmw_update(&mut self, key: &K, f: impl FnOnce(Option<u64>) -> Option<u64>) -> Option<u64> {
+        let old = self.rmw_get(key);
+        match f(old) {
+            Some(v) => {
+                self.rmw_insert(key, v);
+            }
+            None if old.is_some() => {
+                self.rmw_remove(key);
+            }
+            None => {}
+        }
+        old
     }
 
-    fn tree_pop(&self) -> u64 {
-        self.len()
-    }
-
-    fn set_tree_pop(&mut self, pop: u64) {
-        self.set_tree_pop(pop);
-    }
-
-    fn clear_path(&self) {
-        self.clear_path();
-    }
-
-    unsafe fn root_top_ptr(&self) -> *mut Edge {
-        // SAFETY: forwarded contract.
-        unsafe { self.root_top_ptr() }
-    }
-
-    /// The index's root, published as the map's and set's are: readers and
-    /// optimistic writers load it from the wrapper, and the reader table
-    /// from the arena's shared cell, so neither forms a reference to the
-    /// blob map (#1086).
-    const PUBLISHES_ROOT: bool = true;
-
-    fn publish_snapshot(&self) -> RootSnapshot {
-        self.index().occ_root().0
-    }
-
-    fn hold_tree_word(&self, held: bool) {
-        self.index().alloc().hold_tree_word(held);
+    #[inline]
+    fn rmw_compare_exchange(
+        &mut self,
+        key: &K,
+        expected: Option<u64>,
+        new: Option<u64>,
+    ) -> Result<Option<u64>, Option<u64>> {
+        let old = self.rmw_get(key);
+        if old == expected {
+            match new {
+                Some(v) => {
+                    self.rmw_insert(key, v);
+                }
+                None => {
+                    self.rmw_remove(key);
+                }
+            }
+            Ok(old)
+        } else {
+            Err(old)
+        }
     }
 }
 
@@ -7415,69 +7447,43 @@ impl SyncExpanseMap {
         }
     }
 
-    /// Publishes `new` under `key` only if the key's current word is
-    /// `expected`, as one linearizable step (`None` is "absent" on both
-    /// sides, so `(None, Some(v))` is insert-if-absent and `(Some(e), None)`
-    /// is remove-if-equals).
-    ///
-    /// `Ok(previous)` means the store happened and `previous == expected`;
-    /// `Err(observed)` means nothing was stored and `observed` is the word
-    /// the compare saw.
-    ///
-    /// The compare is on the 64-bit word alone. A caller whose words are
-    /// addresses must keep the expected one from being freed and reused
-    /// between reading it and this call, or an equal word can name a
-    /// different object.
-    ///
-    /// # Errors
-    ///
-    /// `Err(observed)` when the key's word was not `expected`.
-    pub fn compare_exchange(
-        &self,
-        key: Key,
-        expected: Option<u64>,
-        new: Option<u64>,
-    ) -> Result<Option<u64>, Option<u64>> {
-        if expected.is_none() && new.is_none() {
-            // Nothing to store either way: a validated read decides it.
-            return match self.get(key) {
-                None => Ok(None),
-                seen => Err(seen),
-            };
-        }
-        let observed = self.compare_exchange_observed(key, expected, new);
-        if observed == expected {
-            Ok(observed)
-        } else {
-            Err(observed)
-        }
-    }
-
-    /// Replaces the value for `key` with `f(current)`: `Some(v)` stores `v`,
-    /// `None` removes the key. Retried over [`Self::compare_exchange`] until
-    /// the exchange succeeds. Returns the value that was replaced (or `None`
-    /// if the key was absent).
-    ///
-    /// Because `compare_exchange` may fail under concurrent writes, `f` is an
-    /// [`FnMut`] closure that may be invoked multiple times upon retry. It must
-    /// be side-effect free or idempotent.
-    ///
-    /// The first read of the current value is a validated read through the
-    /// calling thread's cached reader on this map, the one its writes pin, so
-    /// a call on a present key registers no reader (#1417); the retries take
-    /// the value the failed exchange observed.
-    pub fn update(&self, key: Key, mut f: impl FnMut(Option<u64>) -> Option<u64>) -> Option<u64> {
-        let mut expected = self.update_current(key);
-        loop {
-            let new = f(expected);
-            match self.compare_exchange(key, expected, new) {
-                Ok(prev) => return prev,
-                Err(seen) => {
-                    expected = seen;
-                    core::hint::spin_loop();
-                }
-            }
-        }
+    sync_map_rmw_methods! {
+        key_ty: Key,
+        absent_read: get,
+        cas_doc: [
+            /// Publishes `new` under `key` only if the key's current word is
+            /// `expected`, as one linearizable step (`None` is "absent" on both
+            /// sides, so `(None, Some(v))` is insert-if-absent and `(Some(e), None)`
+            /// is remove-if-equals).
+            ///
+            /// `Ok(previous)` means the store happened and `previous == expected`;
+            /// `Err(observed)` means nothing was stored and `observed` is the word
+            /// the compare saw.
+            ///
+            /// The compare is on the 64-bit word alone. A caller whose words are
+            /// addresses must keep the expected one from being freed and reused
+            /// between reading it and this call, or an equal word can name a
+            /// different object.
+            ///
+            /// # Errors
+            ///
+            /// `Err(observed)` when the key's word was not `expected`.
+        ],
+        update_doc: [
+            /// Replaces the value for `key` with `f(current)`: `Some(v)` stores `v`,
+            /// `None` removes the key. Retried over [`Self::compare_exchange`] until
+            /// the exchange succeeds. Returns the value that was replaced (or `None`
+            /// if the key was absent).
+            ///
+            /// Because `compare_exchange` may fail under concurrent writes, `f` is an
+            /// [`FnMut`] closure that may be invoked multiple times upon retry. It must
+            /// be side-effect free or idempotent.
+            ///
+            /// The first read of the current value is a validated read through the
+            /// calling thread's cached reader on this map, the one its writes pin, so
+            /// a call on a present key registers no reader (#1417); the retries take
+            /// the value the failed exchange observed.
+        ],
     }
 
     /// [`Self::update`]'s first read: the validated lookup on the thread's
@@ -11277,6 +11283,93 @@ crate::occ::assert_not_sync!(
     DetachedBlobReader,
 );
 
+/// The ordered reads on a map reader handle, over `map_next_with` and
+/// `map_prev_with` (#900, `docs/benchmarks/concurrency/METHODOLOGY.md` §12).
+///
+/// Each call is one optimistic read that does not exclude writers: it walks
+/// the tree validating every node it depends on, retries when a concurrent
+/// write overlaps, and after `MAX_RETRIES` attempts answers under the writer
+/// lock. Each call is linearizable on its own (the history checker in
+/// `tests/linearizability.rs` runs them); a sequence of calls is not a
+/// snapshot, so a scan built from them sees each key present throughout it,
+/// and may or may not see keys inserted or removed while it runs.
+macro_rules! map_reader_ordered_reads {
+    ($($map:ident).+) => {
+        /// Smallest entry, without excluding writers.
+        #[must_use]
+        pub fn first(&self) -> Option<(u64, u64)> {
+            map_next_with(&self.$($map).+, &self.reader, 0)
+        }
+
+        /// Largest entry, without excluding writers.
+        #[must_use]
+        pub fn last(&self) -> Option<(u64, u64)> {
+            map_prev_with(&self.$($map).+, &self.reader, u64::MAX)
+        }
+
+        /// Smallest entry with key `>= key`, without excluding writers.
+        #[must_use]
+        pub fn next_at_or_after(&self, key: Key) -> Option<(u64, u64)> {
+            map_next_with(&self.$($map).+, &self.reader, key)
+        }
+
+        /// Smallest entry with key `> key`, without excluding writers.
+        #[must_use]
+        pub fn next_after(&self, key: Key) -> Option<(u64, u64)> {
+            map_next_with(&self.$($map).+, &self.reader, key.checked_add(1)?)
+        }
+
+        /// Largest entry with key `<= key`, without excluding writers.
+        #[must_use]
+        pub fn prev_at_or_before(&self, key: Key) -> Option<(u64, u64)> {
+            map_prev_with(&self.$($map).+, &self.reader, key)
+        }
+
+        /// Largest entry with key `< key`, without excluding writers.
+        #[must_use]
+        pub fn prev_before(&self, key: Key) -> Option<(u64, u64)> {
+            map_prev_with(&self.$($map).+, &self.reader, key.checked_sub(1)?)
+        }
+    };
+    (@detached) => {
+        /// Smallest entry, without excluding writers.
+        #[must_use]
+        pub fn first(&self, map: &SyncExpanseMap) -> Option<(u64, u64)> {
+            map_next_with(map, map.registered(&self.reader), 0)
+        }
+
+        /// Largest entry, without excluding writers.
+        #[must_use]
+        pub fn last(&self, map: &SyncExpanseMap) -> Option<(u64, u64)> {
+            map_prev_with(map, map.registered(&self.reader), u64::MAX)
+        }
+
+        /// Smallest entry with key `>= key`, without excluding writers.
+        #[must_use]
+        pub fn next_at_or_after(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
+            map_next_with(map, map.registered(&self.reader), key)
+        }
+
+        /// Smallest entry with key `> key`, without excluding writers.
+        #[must_use]
+        pub fn next_after(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
+            map_next_with(map, map.registered(&self.reader), key.checked_add(1)?)
+        }
+
+        /// Largest entry with key `<= key`, without excluding writers.
+        #[must_use]
+        pub fn prev_at_or_before(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
+            map_prev_with(map, map.registered(&self.reader), key)
+        }
+
+        /// Largest entry with key `< key`, without excluding writers.
+        #[must_use]
+        pub fn prev_before(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
+            map_prev_with(map, map.registered(&self.reader), key.checked_sub(1)?)
+        }
+    };
+}
+
 impl DetachedMapReader {
     /// Optimistic lookup against `map`, without the per-call registry lock
     /// [`SyncExpanseMap::get`] pays.
@@ -11297,45 +11390,7 @@ impl DetachedMapReader {
         map_get_with(map, map.registered(&self.reader), key)
     }
 
-    // The ordered reads of `map_reader_ordered_reads!`, taking the map at call
-    // time, with the same contract; the `map` requirement of `get`, and its
-    // panic, apply to each.
-
-    /// Smallest entry, without excluding writers.
-    #[must_use]
-    pub fn first(&self, map: &SyncExpanseMap) -> Option<(u64, u64)> {
-        map_next_with(map, map.registered(&self.reader), 0)
-    }
-
-    /// Largest entry, without excluding writers.
-    #[must_use]
-    pub fn last(&self, map: &SyncExpanseMap) -> Option<(u64, u64)> {
-        map_prev_with(map, map.registered(&self.reader), u64::MAX)
-    }
-
-    /// Smallest entry with key `>= key`, without excluding writers.
-    #[must_use]
-    pub fn next_at_or_after(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
-        map_next_with(map, map.registered(&self.reader), key)
-    }
-
-    /// Smallest entry with key `> key`, without excluding writers.
-    #[must_use]
-    pub fn next_after(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
-        map_next_with(map, map.registered(&self.reader), key.checked_add(1)?)
-    }
-
-    /// Largest entry with key `<= key`, without excluding writers.
-    #[must_use]
-    pub fn prev_at_or_before(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
-        map_prev_with(map, map.registered(&self.reader), key)
-    }
-
-    /// Largest entry with key `< key`, without excluding writers.
-    #[must_use]
-    pub fn prev_before(&self, map: &SyncExpanseMap, key: Key) -> Option<(u64, u64)> {
-        map_prev_with(map, map.registered(&self.reader), key.checked_sub(1)?)
-    }
+    map_reader_ordered_reads!(@detached);
 
     /// Returns a forward batch cursor scanning `map` in ascending order (#1142).
     ///
@@ -11446,56 +11501,6 @@ fn map_prev_with(map: &SyncExpanseMap, reader: &Reader, key: Key) -> Option<(u64
         |root, ver, snap| unsafe { crate::sync_nav::prev_validated::<true>(root, key, ver, snap) },
         |m| m.prev_at_or_before(key),
     )
-}
-
-/// The ordered reads on a map reader handle, over `map_next_with` and
-/// `map_prev_with` (#900, `docs/benchmarks/concurrency/METHODOLOGY.md` §12).
-///
-/// Each call is one optimistic read that does not exclude writers: it walks
-/// the tree validating every node it depends on, retries when a concurrent
-/// write overlaps, and after `MAX_RETRIES` attempts answers under the writer
-/// lock. Each call is linearizable on its own (the history checker in
-/// `tests/linearizability.rs` runs them); a sequence of calls is not a
-/// snapshot, so a scan built from them sees each key present throughout it,
-/// and may or may not see keys inserted or removed while it runs.
-macro_rules! map_reader_ordered_reads {
-    ($($map:ident).+) => {
-        /// Smallest entry, without excluding writers.
-        #[must_use]
-        pub fn first(&self) -> Option<(u64, u64)> {
-            map_next_with(&self.$($map).+, &self.reader, 0)
-        }
-
-        /// Largest entry, without excluding writers.
-        #[must_use]
-        pub fn last(&self) -> Option<(u64, u64)> {
-            map_prev_with(&self.$($map).+, &self.reader, u64::MAX)
-        }
-
-        /// Smallest entry with key `>= key`, without excluding writers.
-        #[must_use]
-        pub fn next_at_or_after(&self, key: Key) -> Option<(u64, u64)> {
-            map_next_with(&self.$($map).+, &self.reader, key)
-        }
-
-        /// Smallest entry with key `> key`, without excluding writers.
-        #[must_use]
-        pub fn next_after(&self, key: Key) -> Option<(u64, u64)> {
-            map_next_with(&self.$($map).+, &self.reader, key.checked_add(1)?)
-        }
-
-        /// Largest entry with key `<= key`, without excluding writers.
-        #[must_use]
-        pub fn prev_at_or_before(&self, key: Key) -> Option<(u64, u64)> {
-            map_prev_with(&self.$($map).+, &self.reader, key)
-        }
-
-        /// Largest entry with key `< key`, without excluding writers.
-        #[must_use]
-        pub fn prev_before(&self, key: Key) -> Option<(u64, u64)> {
-            map_prev_with(&self.$($map).+, &self.reader, key.checked_sub(1)?)
-        }
-    };
 }
 
 impl MapReader<'_> {
@@ -14681,79 +14686,50 @@ impl SyncExpanseStrMap {
         }
     }
 
-    /// Compare-and-swap the value stored for `key`.
-    ///
-    /// The operation is atomic with respect to other writers:
-    /// - If the current value matches `expected`:
-    ///   - If `new` is `Some(val)`, updates the value to `val` (or inserts `val` if `expected` was `None`).
-    ///   - If `new` is `None`, removes the key.
-    ///   - Returns `Ok(expected)`.
-    /// - If the current value does not match `expected`:
-    ///   - Leaves the map unchanged.
-    ///   - Returns `Err(current_value)`.
-    ///
-    /// Passing `(None, None)` is equivalent to checking whether `key` is absent;
-    /// it returns `Ok(None)` if absent or `Err(Some(current))` if present,
-    /// without mutating the map.
-    ///
-    /// # Reclamation contract for locator values
-    ///
-    /// When storing locators or addresses into an external epoch-reclaimed store,
-    /// the writer must **not retire the old record until after `compare_exchange` returns**.
-    /// Expanse's internal collector protects only trie nodes and suffix leaves;
-    /// `compare_exchange` validates and publishes the new value under version bracketing before
-    /// returning. Retiring the replaced record only after `compare_exchange` returns guarantees
-    /// that any reader that observed the old locator was pinned in the caller's store
-    /// at or before the retirement epoch. See [`StrReader::get`].
-    pub fn compare_exchange(
-        &self,
-        key: &NulFreeStr,
-        expected: Option<u64>,
-        new: Option<u64>,
-    ) -> Result<Option<u64>, Option<u64>> {
-        if expected.is_none() && new.is_none() {
-            return match self.get(key) {
-                None => Ok(None),
-                seen => Err(seen),
-            };
-        }
-        let observed = self.compare_exchange_observed(key, expected, new);
-        if observed == expected {
-            Ok(observed)
-        } else {
-            Err(observed)
-        }
-    }
-
-    /// Replaces the value for `key` with `f(current)`: `Some(v)` stores `v`,
-    /// `None` removes the key. Retried over [`Self::compare_exchange`] until
-    /// the exchange succeeds. Returns the value that was replaced (or `None`
-    /// if the key was absent).
-    ///
-    /// Because `compare_exchange` may fail under concurrent writes, `f` is an
-    /// [`FnMut`] closure that may be invoked multiple times upon retry. It must
-    /// be side-effect free or idempotent.
-    ///
-    /// The first read of the current value is a validated read through the
-    /// calling thread's cached reader on this map, the one its writes pin, so
-    /// a call on a present key registers no reader (#1417); the retries take
-    /// the value the failed exchange observed.
-    pub fn update(
-        &self,
-        key: &NulFreeStr,
-        mut f: impl FnMut(Option<u64>) -> Option<u64>,
-    ) -> Option<u64> {
-        let mut expected = self.update_current(key);
-        loop {
-            let new = f(expected);
-            match self.compare_exchange(key, expected, new) {
-                Ok(prev) => return prev,
-                Err(seen) => {
-                    expected = seen;
-                    core::hint::spin_loop();
-                }
-            }
-        }
+    sync_map_rmw_methods! {
+        key_ty: &NulFreeStr,
+        absent_read: get,
+        cas_doc: [
+            /// Compare-and-swap the value stored for `key`.
+            ///
+            /// The operation is atomic with respect to other writers:
+            /// - If the current value matches `expected`:
+            ///   - If `new` is `Some(val)`, updates the value to `val` (or inserts `val` if `expected` was `None`).
+            ///   - If `new` is `None`, removes the key.
+            ///   - Returns `Ok(expected)`.
+            /// - If the current value does not match `expected`:
+            ///   - Leaves the map unchanged.
+            ///   - Returns `Err(current_value)`.
+            ///
+            /// Passing `(None, None)` is equivalent to checking whether `key` is absent;
+            /// it returns `Ok(None)` if absent or `Err(Some(current))` if present,
+            /// without mutating the map.
+            ///
+            /// # Reclamation contract for locator values
+            ///
+            /// When storing locators or addresses into an external epoch-reclaimed store,
+            /// the writer must **not retire the old record until after `compare_exchange` returns**.
+            /// Expanse's internal collector protects only trie nodes and suffix leaves;
+            /// `compare_exchange` validates and publishes the new value under version bracketing before
+            /// returning. Retiring the replaced record only after `compare_exchange` returns guarantees
+            /// that any reader that observed the old locator was pinned in the caller's store
+            /// at or before the retirement epoch. See [`StrReader::get`].
+        ],
+        update_doc: [
+            /// Replaces the value for `key` with `f(current)`: `Some(v)` stores `v`,
+            /// `None` removes the key. Retried over [`Self::compare_exchange`] until
+            /// the exchange succeeds. Returns the value that was replaced (or `None`
+            /// if the key was absent).
+            ///
+            /// Because `compare_exchange` may fail under concurrent writes, `f` is an
+            /// [`FnMut`] closure that may be invoked multiple times upon retry. It must
+            /// be side-effect free or idempotent.
+            ///
+            /// The first read of the current value is a validated read through the
+            /// calling thread's cached reader on this map, the one its writes pin, so
+            /// a call on a present key registers no reader (#1417); the retries take
+            /// the value the failed exchange observed.
+        ],
     }
 
     /// [`Self::update`]'s first read: the validated lookup on the thread's
@@ -15207,17 +15183,7 @@ impl StrExclusive<'_> {
         key: &NulFreeStr,
         f: impl FnOnce(Option<u64>) -> Option<u64>,
     ) -> Option<u64> {
-        let old = self.map.get(key);
-        match f(old) {
-            Some(v) => {
-                self.insert(key, v);
-            }
-            None if old.is_some() => {
-                self.remove(key);
-            }
-            None => {}
-        }
-        old
+        self.rmw_update(key, f)
     }
 
     /// Compare-and-swap the value for `key`.
@@ -15231,20 +15197,7 @@ impl StrExclusive<'_> {
         expected: Option<u64>,
         new: Option<u64>,
     ) -> Result<Option<u64>, Option<u64>> {
-        let old = self.get(key);
-        if old == expected {
-            match new {
-                Some(v) => {
-                    self.insert(key, v);
-                }
-                None => {
-                    self.remove(key);
-                }
-            }
-            Ok(old)
-        } else {
-            Err(old)
-        }
+        self.rmw_compare_exchange(key, expected, new)
     }
 
     /// Number of keys in the map.
@@ -15257,6 +15210,23 @@ impl StrExclusive<'_> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
+    }
+}
+
+impl ExclusiveMapRmw<NulFreeStr> for StrExclusive<'_> {
+    #[inline]
+    fn rmw_get(&self, key: &NulFreeStr) -> Option<u64> {
+        self.get(key)
+    }
+
+    #[inline]
+    fn rmw_insert(&mut self, key: &NulFreeStr, val: u64) -> Option<u64> {
+        self.insert(key, val)
+    }
+
+    #[inline]
+    fn rmw_remove(&mut self, key: &NulFreeStr) -> Option<u64> {
+        self.remove(key)
     }
 }
 
@@ -16770,38 +16740,6 @@ impl<S: BuildHasher + Send + Sync> SyncExpanseBytesMap<S> {
         }
     }
 
-    /// Conditionally stores `new` at `key` iff its current value is `expected`.
-    ///
-    /// # Semantics
-    ///
-    /// - `expected == None`, `new == Some(v)`: inserts `v` iff the key is absent.
-    /// - `expected == Some(e)`, `new == Some(v)`: updates to `v` iff the current value is `e`.
-    /// - `expected == Some(e)`, `new == None`: removes the key iff the current value is `e`.
-    /// - `expected == None`, `new == None`: validated lookup; `Ok(None)` if absent, `Err(seen)` if present.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err(observed)` when the key's current value was not `expected`.
-    pub fn compare_exchange(
-        &self,
-        key: &[u8],
-        expected: Option<u64>,
-        new: Option<u64>,
-    ) -> Result<Option<u64>, Option<u64>> {
-        if expected.is_none() && new.is_none() {
-            return match self.absent_exchange_read(key) {
-                None => Ok(None),
-                seen => Err(seen),
-            };
-        }
-        let observed = self.compare_exchange_observed(key, expected, new);
-        if observed == expected {
-            Ok(observed)
-        } else {
-            Err(observed)
-        }
-    }
-
     /// The validated read that decides `compare_exchange(None, None)`.
     ///
     /// Kept out of line. While `update` also read through [`Self::get`],
@@ -16814,31 +16752,38 @@ impl<S: BuildHasher + Send + Sync> SyncExpanseBytesMap<S> {
         self.get(key)
     }
 
-    /// Replaces the value for `key` with `f(current)`: `Some(v)` stores `v`,
-    /// `None` removes the key. Retried over [`Self::compare_exchange`] until
-    /// the exchange succeeds. Returns the value that was replaced (or `None`
-    /// if the key was absent).
-    ///
-    /// Because `compare_exchange` may fail under concurrent writes, `f` is an
-    /// [`FnMut`] closure that may be invoked multiple times upon retry. It must
-    /// be side-effect free or idempotent.
-    ///
-    /// The first read of the current value is a validated read through the
-    /// calling thread's cached reader on this map, the one its writes pin, so
-    /// a call on a present key registers no reader (#1417); the retries take
-    /// the value the failed exchange observed.
-    pub fn update(&self, key: &[u8], mut f: impl FnMut(Option<u64>) -> Option<u64>) -> Option<u64> {
-        let mut expected = self.update_current(key);
-        loop {
-            let new = f(expected);
-            match self.compare_exchange(key, expected, new) {
-                Ok(prev) => return prev,
-                Err(seen) => {
-                    expected = seen;
-                    core::hint::spin_loop();
-                }
-            }
-        }
+    sync_map_rmw_methods! {
+        key_ty: &[u8],
+        absent_read: absent_exchange_read,
+        cas_doc: [
+            /// Conditionally stores `new` at `key` iff its current value is `expected`.
+            ///
+            /// # Semantics
+            ///
+            /// - `expected == None`, `new == Some(v)`: inserts `v` iff the key is absent.
+            /// - `expected == Some(e)`, `new == Some(v)`: updates to `v` iff the current value is `e`.
+            /// - `expected == Some(e)`, `new == None`: removes the key iff the current value is `e`.
+            /// - `expected == None`, `new == None`: validated lookup; `Ok(None)` if absent, `Err(seen)` if present.
+            ///
+            /// # Errors
+            ///
+            /// Returns `Err(observed)` when the key's current value was not `expected`.
+        ],
+        update_doc: [
+            /// Replaces the value for `key` with `f(current)`: `Some(v)` stores `v`,
+            /// `None` removes the key. Retried over [`Self::compare_exchange`] until
+            /// the exchange succeeds. Returns the value that was replaced (or `None`
+            /// if the key was absent).
+            ///
+            /// Because `compare_exchange` may fail under concurrent writes, `f` is an
+            /// [`FnMut`] closure that may be invoked multiple times upon retry. It must
+            /// be side-effect free or idempotent.
+            ///
+            /// The first read of the current value is a validated read through the
+            /// calling thread's cached reader on this map, the one its writes pin, so
+            /// a call on a present key registers no reader (#1417); the retries take
+            /// the value the failed exchange observed.
+        ],
     }
 
     /// [`Self::update`]'s first read: the validated lookup on the thread's
@@ -17575,17 +17520,7 @@ impl<S: BuildHasher> BytesExclusive<'_, S> {
         key: &[u8],
         f: impl FnOnce(Option<u64>) -> Option<u64>,
     ) -> Option<u64> {
-        let old = self.map.get(key);
-        match f(old) {
-            Some(v) => {
-                self.insert(key, v);
-            }
-            None if old.is_some() => {
-                self.remove(key);
-            }
-            None => {}
-        }
-        old
+        self.rmw_update(key, f)
     }
 
     /// Conditionally stores `new` at `key` iff its current value is `expected`.
@@ -17595,20 +17530,7 @@ impl<S: BuildHasher> BytesExclusive<'_, S> {
         expected: Option<u64>,
         new: Option<u64>,
     ) -> Result<Option<u64>, Option<u64>> {
-        let old = self.get(key);
-        if old == expected {
-            match new {
-                Some(v) => {
-                    self.insert(key, v);
-                }
-                None => {
-                    self.remove(key);
-                }
-            }
-            Ok(old)
-        } else {
-            Err(old)
-        }
+        self.rmw_compare_exchange(key, expected, new)
     }
 
     /// Number of keys in the map.
@@ -17621,6 +17543,23 @@ impl<S: BuildHasher> BytesExclusive<'_, S> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
+    }
+}
+
+impl<S: BuildHasher> ExclusiveMapRmw<[u8]> for BytesExclusive<'_, S> {
+    #[inline]
+    fn rmw_get(&self, key: &[u8]) -> Option<u64> {
+        self.get(key)
+    }
+
+    #[inline]
+    fn rmw_insert(&mut self, key: &[u8], val: u64) -> Option<u64> {
+        self.insert(key, val)
+    }
+
+    #[inline]
+    fn rmw_remove(&mut self, key: &[u8]) -> Option<u64> {
+        self.remove(key)
     }
 }
 

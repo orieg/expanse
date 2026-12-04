@@ -838,35 +838,27 @@ pub struct ProbeVisitsCensus {
     pub total_keys: usize,
 }
 
-/// Walks a map-flavor subtree mirroring `get`, counting dependent node visits.
-///
-/// Diagnostic walker (Refs #1249); outside the hot path.
-///
-/// # Safety
-///
-/// `edge` must refer to a valid, live subtree edge descriptor.
-#[doc(hidden)]
-pub unsafe fn walk_map_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVisits {
+unsafe fn walk_probe_visits<const MAP: bool>(edge: &Edge, key: u64, level: u8) -> ProbeVisits {
     let mut edge = edge;
     let mut level = level;
     let mut edges_followed = 0;
     let mut branch_b_subarrays = 0;
     let mut leaf_loads = 0;
 
+    let miss = |edges_followed, branch_b_subarrays, leaf_loads| ProbeVisits {
+        edges_followed,
+        branch_b_subarrays,
+        leaf_loads,
+        found: false,
+        value: None,
+    };
+
     loop {
         debug_assert!((1..=8).contains(&level));
         let tag = edge.tag_byte();
 
         match tag {
-            0x00 => {
-                return ProbeVisits {
-                    edges_followed,
-                    branch_b_subarrays,
-                    leaf_loads,
-                    found: false,
-                    value: None,
-                };
-            }
+            0x00 => return miss(edges_followed, branch_b_subarrays, leaf_loads),
 
             0x01 => {
                 edges_followed += 1;
@@ -874,13 +866,7 @@ pub unsafe fn walk_map_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
                 let b = unsafe { &*edge.node_ptr().cast::<BranchL3>() };
                 let bl = b.hdr.level;
                 if bl < level && !crate::get::decode_matches(edge, key, bl, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 }
                 let d = crate::types::digit(key, bl);
                 let num = b.hdr.num as usize;
@@ -891,13 +877,7 @@ pub unsafe fn walk_map_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
                 } else if num > 2 && b.hdr.digits[2] == d {
                     2
                 } else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 };
                 // SAFETY: `slot` is within bounds of `b.edges`.
                 edge = unsafe { &*b.edges.as_ptr().add(slot) };
@@ -910,23 +890,11 @@ pub unsafe fn walk_map_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
                 let b = unsafe { &*edge.node_ptr().cast::<BranchL7>() };
                 let bl = b.hdr.level;
                 if bl < level && !crate::get::decode_matches(edge, key, bl, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 }
                 let d = crate::types::digit(key, bl);
                 let Some(slot) = b.hdr.find(d) else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 };
                 debug_assert!(slot < b.edges.len());
                 // SAFETY: `slot` is within bounds of `b.edges`.
@@ -940,298 +908,11 @@ pub unsafe fn walk_map_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
                 let b = unsafe { &*edge.node_ptr().cast::<BranchB>() };
                 let bl = b.level;
                 if bl < level && !crate::get::decode_matches(edge, key, bl, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 }
                 let d = crate::types::digit(key, bl);
                 let Some((sub, slot)) = b.bitmap.test_and_subexpanse_rank_with_sub(d) else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                };
-                branch_b_subarrays += 1;
-                // SAFETY: `sub < 8` accesses a valid subarray pointer.
-                let sub_ptr = unsafe { *b.subarrays.as_ptr().add(sub) };
-                // SAFETY: slot is the verified rank inside the live subexpanse subarray.
-                edge = unsafe { &*sub_ptr.add(slot) };
-                level = bl - 1;
-            }
-
-            0x04 => {
-                edges_followed += 1;
-                let mut b_ptr = edge.node_ptr().cast::<BranchU>();
-                loop {
-                    let d = crate::types::digit(key, level);
-                    // SAFETY: pointer-tagged edge → live BranchU with 256 edges.
-                    let next_edge = unsafe { &*(*b_ptr).edges.as_ptr().add(d as usize) };
-                    level -= 1;
-                    let next_tag = next_edge.tag_byte();
-                    if next_tag == 0x04 {
-                        edges_followed += 1;
-                        b_ptr = next_edge.node_ptr().cast::<BranchU>();
-                    } else {
-                        edge = next_edge;
-                        break;
-                    }
-                }
-            }
-
-            0x0C => {
-                if level > 1 && !crate::get::decode_matches(edge, key, 1, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                }
-                leaf_loads += 1;
-                let d = (key & 0xFF) as u8;
-                // SAFETY: pointer-tagged edge → live LeafBitmapL.
-                let l = unsafe { &*edge.node_ptr().cast::<LeafBitmapL>() };
-                let Some((sub, slot)) = l.bitmap.test_and_subexpanse_rank_with_sub(d) else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                };
-                // The values live in a subarray allocated apart from the leaf:
-                // a hit loads it after the leaf, a second dependent load.
-                leaf_loads += 1;
-                // SAFETY: `sub < 8` accesses a valid values subarray pointer.
-                let vals = unsafe { *l.values.as_ptr().add(sub) };
-                // SAFETY: `slot` is verified rank inside the values subarray.
-                let val = unsafe { *vals.add(slot) };
-                return ProbeVisits {
-                    edges_followed,
-                    branch_b_subarrays,
-                    leaf_loads,
-                    found: true,
-                    value: Some(val),
-                };
-            }
-
-            0x05..=0x0B => {
-                let lf = tag - 0x04;
-                if level > lf && !crate::get::decode_matches(edge, key, lf, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                }
-                leaf_loads += 1;
-                let pop = edge.pop0(lf) as usize + 1;
-                let base = edge.node_ptr();
-                // SAFETY: map leaves are one live allocation of `pop` values followed by the packed keys.
-                let keys = unsafe { base.add(crate::leaf::map_keys_offset(pop)) };
-                // SAFETY: `keys` points to the valid packed leaf keys slice.
-                let slot = unsafe { crate::leaf::search(keys, pop, lf, key) };
-                // SAFETY: `s < pop` indexes a valid value slot in the allocation.
-                let val = slot.map(|s| unsafe { *base.cast::<u64>().add(s) });
-                return ProbeVisits {
-                    edges_followed,
-                    branch_b_subarrays,
-                    leaf_loads,
-                    found: val.is_some(),
-                    value: val,
-                };
-            }
-
-            0x7F => {
-                unreachable!("full-expanse edges are set-flavor only");
-            }
-
-            0x10 | 0x20 | 0x30 | 0x40 | 0x50 | 0x60 | 0x70 => {
-                let kb = (tag >> 4) as usize;
-                let matched = ((key ^ edge.aux_word()) & IMM_MASKS[kb]) == 0;
-                let val = if matched { Some(edge.word0()) } else { None };
-                return ProbeVisits {
-                    edges_followed,
-                    branch_b_subarrays,
-                    leaf_loads,
-                    found: matched,
-                    value: val,
-                };
-            }
-
-            _ => {
-                let Some(im) = ImmedType::from_u8(tag) else {
-                    debug_assert!(false, "invalid edge tag {:#04x}", tag);
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                };
-                debug_assert_eq!(
-                    im.key_bytes(),
-                    level,
-                    "an immediate's key size is its level"
-                );
-                let slot = immed_find(im, edge.aux_bytes(), key);
-                if let Some(s) = slot {
-                    leaf_loads += 1;
-                    let vals = edge.node_ptr().cast::<u64>();
-                    // SAFETY: `s` is a valid index into the immediate value array.
-                    let val = unsafe { *vals.add(s) };
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: true,
-                        value: Some(val),
-                    };
-                } else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                }
-            }
-        }
-    }
-}
-
-/// Walks a set-flavor subtree mirroring `contains` / `test_set`, counting dependent node visits.
-///
-/// Diagnostic walker (Refs #1249); outside the hot path.
-///
-/// # Safety
-///
-/// `edge` must refer to a valid, live subtree edge descriptor.
-#[doc(hidden)]
-pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVisits {
-    let mut edge = edge;
-    let mut level = level;
-    let mut edges_followed = 0;
-    let mut branch_b_subarrays = 0;
-    let mut leaf_loads = 0;
-
-    loop {
-        debug_assert!((1..=8).contains(&level));
-        let tag = edge.tag_byte();
-
-        match tag {
-            0x00 => {
-                return ProbeVisits {
-                    edges_followed,
-                    branch_b_subarrays,
-                    leaf_loads,
-                    found: false,
-                    value: None,
-                };
-            }
-
-            0x01 => {
-                edges_followed += 1;
-                // SAFETY: pointer-tagged edge → live BranchL3.
-                let b = unsafe { &*edge.node_ptr().cast::<BranchL3>() };
-                let bl = b.hdr.level;
-                if bl < level && !crate::get::decode_matches(edge, key, bl, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                }
-                let d = crate::types::digit(key, bl);
-                let num = b.hdr.num as usize;
-                let slot = if b.hdr.digits[0] == d {
-                    0
-                } else if num > 1 && b.hdr.digits[1] == d {
-                    1
-                } else if num > 2 && b.hdr.digits[2] == d {
-                    2
-                } else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                };
-                // SAFETY: `slot` is within bounds of `b.edges`.
-                edge = unsafe { &*b.edges.as_ptr().add(slot) };
-                level = bl - 1;
-            }
-
-            0x02 => {
-                edges_followed += 1;
-                // SAFETY: pointer-tagged edge → live BranchL7.
-                let b = unsafe { &*edge.node_ptr().cast::<BranchL7>() };
-                let bl = b.hdr.level;
-                if bl < level && !crate::get::decode_matches(edge, key, bl, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                }
-                let d = crate::types::digit(key, bl);
-                let Some(slot) = b.hdr.find(d) else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                };
-                debug_assert!(slot < b.edges.len());
-                // SAFETY: `slot` is within bounds of `b.edges`.
-                edge = unsafe { &*b.edges.as_ptr().add(slot) };
-                level = bl - 1;
-            }
-
-            0x03 => {
-                edges_followed += 1;
-                // SAFETY: pointer-tagged edge → live BranchB.
-                let b = unsafe { &*edge.node_ptr().cast::<BranchB>() };
-                let bl = b.level;
-                if bl < level && !crate::get::decode_matches(edge, key, bl, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
-                }
-                let d = crate::types::digit(key, bl);
-                let Some((sub, slot)) = b.bitmap.test_and_subexpanse_rank_with_sub(d) else {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 };
                 branch_b_subarrays += 1;
                 // SAFETY: `sub < 8` accesses a valid subarray pointer.
@@ -1262,24 +943,38 @@ pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
 
             0x0C => {
                 if level > 1 && !crate::get::decode_matches(edge, key, 1, level) {
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
+                }
+                leaf_loads += 1;
+                let d = (key & 0xFF) as u8;
+                if MAP {
+                    // SAFETY: pointer-tagged edge → live LeafBitmapL.
+                    let l = unsafe { &*edge.node_ptr().cast::<LeafBitmapL>() };
+                    let Some((sub, slot)) = l.bitmap.test_and_subexpanse_rank_with_sub(d) else {
+                        return miss(edges_followed, branch_b_subarrays, leaf_loads);
+                    };
+                    // The values live in a subarray allocated apart from the leaf:
+                    // a hit loads it after the leaf, a second dependent load.
+                    leaf_loads += 1;
+                    // SAFETY: `sub < 8` accesses a valid values subarray pointer.
+                    let vals = unsafe { *l.values.as_ptr().add(sub) };
+                    // SAFETY: `slot` is verified rank inside the values subarray.
+                    let val = unsafe { *vals.add(slot) };
                     return ProbeVisits {
                         edges_followed,
                         branch_b_subarrays,
                         leaf_loads,
-                        found: false,
-                        value: None,
+                        found: true,
+                        value: Some(val),
                     };
                 }
-                leaf_loads += 1;
-                let d = (key & 0xFF) as u8;
                 // SAFETY: pointer-tagged edge → live LeafBitmap1.
                 let l = unsafe { &*edge.node_ptr().cast::<LeafBitmap1>() };
-                let found = l.bitmap.test(d);
                 return ProbeVisits {
                     edges_followed,
                     branch_b_subarrays,
                     leaf_loads,
-                    found,
+                    found: l.bitmap.test(d),
                     value: None,
                 };
             }
@@ -1287,17 +982,26 @@ pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
             0x05..=0x0B => {
                 let lf = tag - 0x04;
                 if level > lf && !crate::get::decode_matches(edge, key, lf, level) {
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 }
                 leaf_loads += 1;
                 let pop = edge.pop0(lf) as usize + 1;
                 let base = edge.node_ptr();
+                if MAP {
+                    // SAFETY: map leaves are one live allocation of `pop` values followed by the packed keys.
+                    let keys = unsafe { base.add(crate::leaf::map_keys_offset(pop)) };
+                    // SAFETY: `keys` points to the valid packed leaf keys slice.
+                    let slot = unsafe { crate::leaf::search(keys, pop, lf, key) };
+                    // SAFETY: `s < pop` indexes a valid value slot in the allocation.
+                    let val = slot.map(|s| unsafe { *base.cast::<u64>().add(s) });
+                    return ProbeVisits {
+                        edges_followed,
+                        branch_b_subarrays,
+                        leaf_loads,
+                        found: val.is_some(),
+                        value: val,
+                    };
+                }
                 // SAFETY: `base` points to a live leaf allocation with `pop` elements.
                 let found = (unsafe { crate::leaf::search(base, pop, lf, key) }).is_some();
                 return ProbeVisits {
@@ -1310,6 +1014,7 @@ pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
             }
 
             0x7F => {
+                assert!(!MAP, "full-expanse edges are set-flavor only");
                 return ProbeVisits {
                     edges_followed,
                     branch_b_subarrays,
@@ -1321,6 +1026,17 @@ pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
 
             0x10 | 0x20 | 0x30 | 0x40 | 0x50 | 0x60 | 0x70 => {
                 let kb = (tag >> 4) as usize;
+                if MAP {
+                    let matched = ((key ^ edge.aux_word()) & IMM_MASKS[kb]) == 0;
+                    let val = if matched { Some(edge.word0()) } else { None };
+                    return ProbeVisits {
+                        edges_followed,
+                        branch_b_subarrays,
+                        leaf_loads,
+                        found: matched,
+                        value: val,
+                    };
+                }
                 let found = ((key ^ edge.word0()) & IMM_MASKS[kb]) == 0;
                 return ProbeVisits {
                     edges_followed,
@@ -1334,19 +1050,30 @@ pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
             _ => {
                 let Some(im) = ImmedType::from_u8(tag) else {
                     debug_assert!(false, "invalid edge tag {:#04x}", tag);
-                    return ProbeVisits {
-                        edges_followed,
-                        branch_b_subarrays,
-                        leaf_loads,
-                        found: false,
-                        value: None,
-                    };
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
                 };
                 debug_assert_eq!(
                     im.key_bytes(),
                     level,
                     "an immediate's key size is its level"
                 );
+                if MAP {
+                    let slot = immed_find(im, edge.aux_bytes(), key);
+                    if let Some(s) = slot {
+                        leaf_loads += 1;
+                        let vals = edge.node_ptr().cast::<u64>();
+                        // SAFETY: `s` is a valid index into the immediate value array.
+                        let val = unsafe { *vals.add(s) };
+                        return ProbeVisits {
+                            edges_followed,
+                            branch_b_subarrays,
+                            leaf_loads,
+                            found: true,
+                            value: Some(val),
+                        };
+                    }
+                    return miss(edges_followed, branch_b_subarrays, leaf_loads);
+                }
                 let payload = edge.imm_payload();
                 let found = immed_find(im, &payload, key).is_some();
                 return ProbeVisits {
@@ -1361,185 +1088,35 @@ pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVi
     }
 }
 
-/// Computes the aggregate node visits census for a map subtree.
+/// Walks a map-flavor subtree mirroring `get`, counting dependent node visits.
+///
+/// Diagnostic walker (Refs #1249); outside the hot path.
 ///
 /// # Safety
 ///
 /// `edge` must refer to a valid, live subtree edge descriptor.
 #[doc(hidden)]
-pub unsafe fn walk_map_probe_visits_census(
-    edge: &Edge,
-    _level: u8,
-    branches_above: usize,
-    branch_b_above: usize,
-) -> ProbeVisitsCensus {
-    let tag = edge.tag_byte();
-    match tag {
-        0x00 => ProbeVisitsCensus::default(),
-
-        0x10 | 0x20 | 0x30 | 0x40 | 0x50 | 0x60 | 0x70 => ProbeVisitsCensus {
-            sum_edges_followed: branches_above,
-            sum_branch_b_subarrays: branch_b_above,
-            sum_leaf_loads: 0,
-            total_keys: 1,
-        },
-
-        0x05..=0x0B => {
-            let lf = tag - 0x04;
-            let pop = edge.pop0(lf) as usize + 1;
-            ProbeVisitsCensus {
-                sum_edges_followed: pop * branches_above,
-                sum_branch_b_subarrays: pop * branch_b_above,
-                sum_leaf_loads: pop,
-                total_keys: pop,
-            }
-        }
-
-        0x0C => {
-            // SAFETY: pointer-tagged edge → live LeafBitmapL.
-            let l = unsafe { &*edge.node_ptr().cast::<LeafBitmapL>() };
-            let pop = l.bitmap.count() as usize;
-            ProbeVisitsCensus {
-                sum_edges_followed: pop * branches_above,
-                sum_branch_b_subarrays: pop * branch_b_above,
-                // The leaf, then its value subarray: two loads per present key.
-                sum_leaf_loads: 2 * pop,
-                total_keys: pop,
-            }
-        }
-
-        0x01 => {
-            // SAFETY: pointer-tagged edge → live BranchL3.
-            let b = unsafe { &*edge.node_ptr().cast::<BranchL3>() };
-            let num = b.hdr.num as usize;
-            let mut census = ProbeVisitsCensus::default();
-            for i in 0..num {
-                // SAFETY: `i < num <= 3` indexes into valid edge in BranchL3.
-                let child = unsafe { &*b.edges.as_ptr().add(i) };
-                // SAFETY: contracts forwarded.
-                let c = unsafe {
-                    walk_map_probe_visits_census(
-                        child,
-                        b.hdr.level - 1,
-                        branches_above + 1,
-                        branch_b_above,
-                    )
-                };
-                census.sum_edges_followed += c.sum_edges_followed;
-                census.sum_branch_b_subarrays += c.sum_branch_b_subarrays;
-                census.sum_leaf_loads += c.sum_leaf_loads;
-                census.total_keys += c.total_keys;
-            }
-            census
-        }
-
-        0x02 => {
-            // SAFETY: pointer-tagged edge → live BranchL7.
-            let b = unsafe { &*edge.node_ptr().cast::<BranchL7>() };
-            let num = b.hdr.num as usize;
-            let mut census = ProbeVisitsCensus::default();
-            for i in 0..num {
-                // SAFETY: `i < num <= 7` indexes into valid edge in BranchL7.
-                let child = unsafe { &*b.edges.as_ptr().add(i) };
-                // SAFETY: contracts forwarded.
-                let c = unsafe {
-                    walk_map_probe_visits_census(
-                        child,
-                        b.hdr.level - 1,
-                        branches_above + 1,
-                        branch_b_above,
-                    )
-                };
-                census.sum_edges_followed += c.sum_edges_followed;
-                census.sum_branch_b_subarrays += c.sum_branch_b_subarrays;
-                census.sum_leaf_loads += c.sum_leaf_loads;
-                census.total_keys += c.total_keys;
-            }
-            census
-        }
-
-        0x03 => {
-            // SAFETY: pointer-tagged edge → live BranchB.
-            let b = unsafe { &*edge.node_ptr().cast::<BranchB>() };
-            let mut census = ProbeVisitsCensus::default();
-            for sub in 0..8usize {
-                let count = (0..32u8)
-                    .filter(|i| b.bitmap.test((sub * 32) as u8 + i))
-                    .count();
-                if count > 0 {
-                    // SAFETY: `sub < 8` indexes into non-null subarray pointer.
-                    let sub_ptr = unsafe { *b.subarrays.as_ptr().add(sub) };
-                    for slot in 0..count {
-                        // SAFETY: `slot < count` indexes into valid Edge in subarray.
-                        let child = unsafe { &*sub_ptr.add(slot) };
-                        // SAFETY: contracts forwarded.
-                        let c = unsafe {
-                            walk_map_probe_visits_census(
-                                child,
-                                b.level - 1,
-                                branches_above + 1,
-                                branch_b_above + 1,
-                            )
-                        };
-                        census.sum_edges_followed += c.sum_edges_followed;
-                        census.sum_branch_b_subarrays += c.sum_branch_b_subarrays;
-                        census.sum_leaf_loads += c.sum_leaf_loads;
-                        census.total_keys += c.total_keys;
-                    }
-                }
-            }
-            census
-        }
-
-        0x04 => {
-            // SAFETY: pointer-tagged edge → live BranchU.
-            let b = unsafe { &*edge.node_ptr().cast::<BranchU>() };
-            let mut census = ProbeVisitsCensus::default();
-            for i in 0..256usize {
-                // SAFETY: `i < 256` indexes into BranchU edges.
-                let child = unsafe { &*b.edges.as_ptr().add(i) };
-                if !child.is_null() {
-                    // SAFETY: contracts forwarded.
-                    let c = unsafe {
-                        walk_map_probe_visits_census(
-                            child,
-                            _level - 1,
-                            branches_above + 1,
-                            branch_b_above,
-                        )
-                    };
-                    census.sum_edges_followed += c.sum_edges_followed;
-                    census.sum_branch_b_subarrays += c.sum_branch_b_subarrays;
-                    census.sum_leaf_loads += c.sum_leaf_loads;
-                    census.total_keys += c.total_keys;
-                }
-            }
-            census
-        }
-
-        _ => {
-            if let Some(im) = ImmedType::from_u8(tag) {
-                let pop = im.key_count() as usize;
-                ProbeVisitsCensus {
-                    sum_edges_followed: pop * branches_above,
-                    sum_branch_b_subarrays: pop * branch_b_above,
-                    sum_leaf_loads: pop,
-                    total_keys: pop,
-                }
-            } else {
-                ProbeVisitsCensus::default()
-            }
-        }
-    }
+#[inline]
+pub unsafe fn walk_map_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVisits {
+    // SAFETY: caller contract forwarded.
+    unsafe { walk_probe_visits::<true>(edge, key, level) }
 }
 
-/// Computes the aggregate node visits census for a set subtree.
+/// Walks a set-flavor subtree mirroring `contains` / `test_set`, counting dependent node visits.
+///
+/// Diagnostic walker (Refs #1249); outside the hot path.
 ///
 /// # Safety
 ///
 /// `edge` must refer to a valid, live subtree edge descriptor.
 #[doc(hidden)]
-pub unsafe fn walk_set_probe_visits_census(
+#[inline]
+pub unsafe fn walk_set_probe_visits(edge: &Edge, key: u64, level: u8) -> ProbeVisits {
+    // SAFETY: caller contract forwarded.
+    unsafe { walk_probe_visits::<false>(edge, key, level) }
+}
+
+unsafe fn walk_probe_visits_census<const MAP: bool>(
     edge: &Edge,
     level: u8,
     branches_above: usize,
@@ -1549,7 +1126,7 @@ pub unsafe fn walk_set_probe_visits_census(
     match tag {
         0x00 => ProbeVisitsCensus::default(),
 
-        0x7F => {
+        0x7F if !MAP => {
             let pop = pow256(level) as usize;
             ProbeVisitsCensus {
                 sum_edges_followed: pop * branches_above,
@@ -1578,14 +1155,27 @@ pub unsafe fn walk_set_probe_visits_census(
         }
 
         0x0C => {
-            // SAFETY: pointer-tagged edge → live LeafBitmap1.
-            let l = unsafe { &*edge.node_ptr().cast::<LeafBitmap1>() };
-            let pop = l.bitmap.count() as usize;
-            ProbeVisitsCensus {
-                sum_edges_followed: pop * branches_above,
-                sum_branch_b_subarrays: pop * branch_b_above,
-                sum_leaf_loads: pop,
-                total_keys: pop,
+            if MAP {
+                // SAFETY: pointer-tagged edge → live LeafBitmapL.
+                let l = unsafe { &*edge.node_ptr().cast::<LeafBitmapL>() };
+                let pop = l.bitmap.count() as usize;
+                ProbeVisitsCensus {
+                    sum_edges_followed: pop * branches_above,
+                    sum_branch_b_subarrays: pop * branch_b_above,
+                    // The leaf, then its value subarray: two loads per present key.
+                    sum_leaf_loads: 2 * pop,
+                    total_keys: pop,
+                }
+            } else {
+                // SAFETY: pointer-tagged edge → live LeafBitmap1.
+                let l = unsafe { &*edge.node_ptr().cast::<LeafBitmap1>() };
+                let pop = l.bitmap.count() as usize;
+                ProbeVisitsCensus {
+                    sum_edges_followed: pop * branches_above,
+                    sum_branch_b_subarrays: pop * branch_b_above,
+                    sum_leaf_loads: pop,
+                    total_keys: pop,
+                }
             }
         }
 
@@ -1599,7 +1189,7 @@ pub unsafe fn walk_set_probe_visits_census(
                 let child = unsafe { &*b.edges.as_ptr().add(i) };
                 // SAFETY: contracts forwarded.
                 let c = unsafe {
-                    walk_set_probe_visits_census(
+                    walk_probe_visits_census::<MAP>(
                         child,
                         b.hdr.level - 1,
                         branches_above + 1,
@@ -1624,7 +1214,7 @@ pub unsafe fn walk_set_probe_visits_census(
                 let child = unsafe { &*b.edges.as_ptr().add(i) };
                 // SAFETY: contracts forwarded.
                 let c = unsafe {
-                    walk_set_probe_visits_census(
+                    walk_probe_visits_census::<MAP>(
                         child,
                         b.hdr.level - 1,
                         branches_above + 1,
@@ -1655,7 +1245,7 @@ pub unsafe fn walk_set_probe_visits_census(
                         let child = unsafe { &*sub_ptr.add(slot) };
                         // SAFETY: contracts forwarded.
                         let c = unsafe {
-                            walk_set_probe_visits_census(
+                            walk_probe_visits_census::<MAP>(
                                 child,
                                 b.level - 1,
                                 branches_above + 1,
@@ -1682,7 +1272,7 @@ pub unsafe fn walk_set_probe_visits_census(
                 if !child.is_null() {
                     // SAFETY: contracts forwarded.
                     let c = unsafe {
-                        walk_set_probe_visits_census(
+                        walk_probe_visits_census::<MAP>(
                             child,
                             level - 1,
                             branches_above + 1,
@@ -1704,7 +1294,7 @@ pub unsafe fn walk_set_probe_visits_census(
                 ProbeVisitsCensus {
                     sum_edges_followed: pop * branches_above,
                     sum_branch_b_subarrays: pop * branch_b_above,
-                    sum_leaf_loads: 0,
+                    sum_leaf_loads: if MAP { pop } else { 0 },
                     total_keys: pop,
                 }
             } else {
@@ -1712,6 +1302,40 @@ pub unsafe fn walk_set_probe_visits_census(
             }
         }
     }
+}
+
+/// Computes the aggregate node visits census for a map subtree.
+///
+/// # Safety
+///
+/// `edge` must refer to a valid, live subtree edge descriptor.
+#[doc(hidden)]
+#[inline]
+pub unsafe fn walk_map_probe_visits_census(
+    edge: &Edge,
+    level: u8,
+    branches_above: usize,
+    branch_b_above: usize,
+) -> ProbeVisitsCensus {
+    // SAFETY: caller contract forwarded.
+    unsafe { walk_probe_visits_census::<true>(edge, level, branches_above, branch_b_above) }
+}
+
+/// Computes the aggregate node visits census for a set subtree.
+///
+/// # Safety
+///
+/// `edge` must refer to a valid, live subtree edge descriptor.
+#[doc(hidden)]
+#[inline]
+pub unsafe fn walk_set_probe_visits_census(
+    edge: &Edge,
+    level: u8,
+    branches_above: usize,
+    branch_b_above: usize,
+) -> ProbeVisitsCensus {
+    // SAFETY: caller contract forwarded.
+    unsafe { walk_probe_visits_census::<false>(edge, level, branches_above, branch_b_above) }
 }
 
 #[cfg(test)]

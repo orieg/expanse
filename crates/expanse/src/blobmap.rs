@@ -1759,22 +1759,7 @@ impl ExpanseBlobMap {
         }
     }
 
-    /// The index's allocator, reached through a raw pointer to the map
-    /// without a reference to the whole map (#1086; see
-    /// [`ExpanseMap::alloc_of`]).
-    ///
-    /// # Safety
-    ///
-    /// `this` points to a live map for `'a`, and no `&mut` to it exists
-    /// meanwhile.
-    #[cfg(feature = "std")]
-    #[cfg_attr(feature = "ablation-blob-serial-writers", allow(dead_code))]
-    #[inline(always)]
-    pub(crate) unsafe fn alloc_of<'a>(this: *const Self) -> &'a crate::alloc::NodeAlloc {
-        // SAFETY: caller contract; the field is projected through the raw
-        // pointer, so no reference to the whole map is formed.
-        unsafe { ExpanseMap::alloc_of(core::ptr::addr_of!((*this).index)) }
-    }
+    crate::common::delegate_inner_map!(index, "ablation-blob-serial-writers");
 
     /// Number of entries in the blob map.
     #[must_use]
@@ -1804,31 +1789,6 @@ impl ExpanseBlobMap {
     #[must_use]
     pub fn arena(&self) -> &BlobArena {
         &self.arena
-    }
-
-    #[inline(always)]
-    #[cfg(feature = "std")]
-    pub(crate) unsafe fn root_top_ptr(&self) -> *mut crate::node::Edge {
-        // SAFETY: forwarded contract from ExpanseMap::root_top_ptr.
-        unsafe { self.index.root_top_ptr() }
-    }
-
-    #[inline(always)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn root_is_tree(&self) -> bool {
-        self.index.root_is_tree()
-    }
-
-    #[inline(always)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn clear_path(&self) {
-        self.index.clear_path();
-    }
-
-    #[inline(always)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn set_tree_pop(&mut self, pop: u64) {
-        self.index.set_tree_pop(pop);
     }
 
     // The concurrent wrapper calls `BlobArena::prepare_slot` directly; this
@@ -2559,19 +2519,6 @@ impl ExpanseBlobMap {
         self.index.occ_root().1.acct_cell()
     }
 
-    /// Binds the wrapper's tree-level version word to the index trie's
-    /// allocator (#568 PR 3; see `NodeAlloc::bind_tree_word`).
-    ///
-    /// # Safety
-    ///
-    /// As `NodeAlloc::bind_tree_word`: `word` outlives every operation on
-    /// this map.
-    #[cfg(feature = "std")]
-    pub(crate) unsafe fn bind_tree_word(&self, word: *const crate::occ::SeqVersion) {
-        // SAFETY: forwarded contract.
-        unsafe { self.index.occ_root().1.bind_tree_word(word) };
-    }
-
     /// Phase 7 (issue #219): replaces the index with a copy rebuilt through
     /// an allocator deferred to `collector` **before any node is
     /// allocated**. Sharing a populated map requires this because a
@@ -2609,22 +2556,21 @@ impl ExpanseBlobMap {
 
         let total_size = arena_offset + total_arena_size;
 
-        // Serialize the 64-byte header field-by-field in explicit
-        // little-endian, matching the field order/offsets in
-        // `BlobMapFileHeader` and the field-by-field parse in
-        // `from_bytes_slice` (portable, endianness-independent):
-        //   magic[8] | version(u32) | flags(u32) | entry_count(u64)
-        //   | index_offset(u64) | arena_offset(u64) | total_size(u64)
-        //   | chunk_size(u64) | chunk_count(u64) = 64 bytes.
-        writer.write_all(&EXPANSE_MAGIC)?;
-        writer.write_all(&EXPANSE_FORMAT_VERSION.to_le_bytes())?;
-        writer.write_all(&0u32.to_le_bytes())?; // flags (reserved)
-        writer.write_all(&entry_count.to_le_bytes())?;
-        writer.write_all(&index_offset.to_le_bytes())?;
-        writer.write_all(&arena_offset.to_le_bytes())?;
-        writer.write_all(&total_size.to_le_bytes())?;
-        writer.write_all(&(self.arena.chunk_size as u64).to_le_bytes())?;
-        writer.write_all(&chunk_count.to_le_bytes())?;
+        // Serialize the 64-byte header in explicit little-endian via
+        // `BlobMapFileHeader::to_le_bytes`, matching `from_le_bytes` in
+        // `from_bytes_slice_with_max_capacity`.
+        let header = BlobMapFileHeader {
+            magic: EXPANSE_MAGIC,
+            version: EXPANSE_FORMAT_VERSION,
+            flags: 0,
+            entry_count,
+            index_offset,
+            arena_offset,
+            total_size,
+            chunk_size: self.arena.chunk_size as u64,
+            chunk_count,
+        };
+        writer.write_all(&header.to_le_bytes())?;
 
         // Write index entries (key: u64, raw_slot: u64)
         for (key, raw_slot) in self.index.iter() {
@@ -2687,25 +2633,11 @@ impl ExpanseBlobMap {
         bytes: &[u8],
         max_capacity: usize,
     ) -> Result<Self, ArenaError> {
-        if bytes.len() < 64 {
-            return Err(ArenaError::CorruptedHeader);
-        }
-
-        // Parse the 64-byte header field-by-field in explicit little-endian,
-        // mirroring `save_to_writer` (portable; no unaligned struct cast).
-        let mut magic = [0u8; 8];
-        magic.copy_from_slice(&bytes[0..8]);
-        let header = BlobMapFileHeader {
-            magic,
-            version: u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
-            flags: u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
-            entry_count: u64::from_le_bytes(bytes[16..24].try_into().unwrap()),
-            index_offset: u64::from_le_bytes(bytes[24..32].try_into().unwrap()),
-            arena_offset: u64::from_le_bytes(bytes[32..40].try_into().unwrap()),
-            total_size: u64::from_le_bytes(bytes[40..48].try_into().unwrap()),
-            chunk_size: u64::from_le_bytes(bytes[48..56].try_into().unwrap()),
-            chunk_count: u64::from_le_bytes(bytes[56..64].try_into().unwrap()),
-        };
+        let header_bytes: &[u8; 64] = bytes
+            .get(..64)
+            .and_then(|s| s.try_into().ok())
+            .ok_or(ArenaError::CorruptedHeader)?;
+        let header = BlobMapFileHeader::from_le_bytes(header_bytes);
 
         if header.magic != EXPANSE_MAGIC {
             return Err(ArenaError::CorruptedHeader);
@@ -2901,6 +2833,43 @@ impl ExpanseBlobMap {
 impl Default for ExpanseBlobMap {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl BlobMapFileHeader {
+    /// Encodes this 64-byte header in explicit little-endian field order.
+    #[cfg(any(feature = "std", test))]
+    #[inline]
+    pub(crate) fn to_le_bytes(self) -> [u8; 64] {
+        let mut out = [0u8; 64];
+        out[0..8].copy_from_slice(&self.magic);
+        out[8..12].copy_from_slice(&self.version.to_le_bytes());
+        out[12..16].copy_from_slice(&self.flags.to_le_bytes());
+        out[16..24].copy_from_slice(&self.entry_count.to_le_bytes());
+        out[24..32].copy_from_slice(&self.index_offset.to_le_bytes());
+        out[32..40].copy_from_slice(&self.arena_offset.to_le_bytes());
+        out[40..48].copy_from_slice(&self.total_size.to_le_bytes());
+        out[48..56].copy_from_slice(&self.chunk_size.to_le_bytes());
+        out[56..64].copy_from_slice(&self.chunk_count.to_le_bytes());
+        out
+    }
+
+    /// Decodes a 64-byte header from explicit little-endian field order.
+    #[inline]
+    pub(crate) fn from_le_bytes(bytes: &[u8; 64]) -> Self {
+        let mut magic = [0u8; 8];
+        magic.copy_from_slice(&bytes[0..8]);
+        Self {
+            magic,
+            version: u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
+            flags: u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
+            entry_count: u64::from_le_bytes(bytes[16..24].try_into().unwrap()),
+            index_offset: u64::from_le_bytes(bytes[24..32].try_into().unwrap()),
+            arena_offset: u64::from_le_bytes(bytes[32..40].try_into().unwrap()),
+            total_size: u64::from_le_bytes(bytes[40..48].try_into().unwrap()),
+            chunk_size: u64::from_le_bytes(bytes[48..56].try_into().unwrap()),
+            chunk_count: u64::from_le_bytes(bytes[56..64].try_into().unwrap()),
+        }
     }
 }
 
@@ -4527,5 +4496,38 @@ mod tests {
             .collect();
         assert_eq!(after, reloaded);
         assert_eq!(loaded.arena().live_bytes(), map.arena().live_bytes());
+    }
+
+    /// Regression guard (#1368): loads a byte-pinned format-v2 image emitted by
+    /// `save_to_writer` at `888245c9b` (pre-`BlobMapFileHeader::to_le_bytes` /
+    /// `from_le_bytes`) and verifies that re-saving produces the identical 168
+    /// bytes.
+    #[test]
+    fn loads_v2_image_written_by_prior_build() {
+        const PRIOR_IMAGE: [u8; 168] = [
+            69, 88, 80, 65, 78, 83, 69, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 64, 0,
+            0, 0, 0, 0, 0, 0, 112, 0, 0, 0, 0, 0, 0, 0, 168, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0,
+            0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0,
+            0, 0, 0, 0, 0, 0, 6, 105, 110, 108, 105, 110, 101, 0, 3, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0,
+            0, 0, 205, 171, 0, 0, 16, 0, 0, 0, 0, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+            0, 0, 20, 0, 0, 0, 1, 0, 0, 0, 97, 114, 101, 110, 97, 45, 114, 101, 99, 111, 114, 100,
+            45, 112, 97, 121, 108, 111, 97, 100, 0, 0, 0, 0,
+        ];
+
+        let loaded = ExpanseBlobMap::from_bytes_slice(&PRIOR_IMAGE).unwrap();
+        assert_eq!(loaded.len(), 3);
+        let (v1, m1) = loaded.get(1).unwrap();
+        assert_eq!((v1.as_bytes(), m1), (&b""[..], 0));
+        let (v2, m2) = loaded.get(2).unwrap();
+        assert_eq!((v2.as_bytes(), m2), (&b"inline"[..], 0));
+        let (v3, m3) = loaded.get(3).unwrap();
+        assert_eq!((v3.as_bytes(), m3), (&b"arena-record-payload"[..], 0xABCD));
+
+        #[cfg(feature = "std")]
+        {
+            let mut resaved = Vec::new();
+            loaded.save_to_writer(&mut resaved).unwrap();
+            assert_eq!(resaved.as_slice(), &PRIOR_IMAGE[..]);
+        }
     }
 }

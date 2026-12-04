@@ -62,6 +62,65 @@ use core_alloc::sync::Arc;
 #[cfg(feature = "std")]
 use core_alloc::vec::Vec;
 
+/// Borrowed collector handle passed to wrapper disposal helpers (`None` in
+/// `no_std` builds where deferred reclamation is absent).
+#[cfg(feature = "std")]
+pub(crate) type DeferHandle<'a> = Option<&'a Arc<Collector>>;
+/// `no_std` counterpart of `DeferHandle`: always `None`.
+#[cfg(not(feature = "std"))]
+pub(crate) type DeferHandle<'a> = Option<&'a ()>;
+
+#[cfg(feature = "std")]
+type OwnedDeferHandle = Option<Arc<Collector>>;
+#[cfg(not(feature = "std"))]
+type OwnedDeferHandle = Option<()>;
+
+/// Write-once deferred-reclamation cell shared by [`crate::strmap::ExpanseStrMap`]
+/// and [`crate::bytesmap::ExpanseBytesMap`] (#1368). Zero-sized under `no_std`.
+pub(crate) struct DeferCell {
+    #[cfg(feature = "std")]
+    inner: std::sync::OnceLock<Arc<Collector>>,
+}
+
+impl DeferCell {
+    #[inline]
+    pub(crate) const fn new() -> Self {
+        Self {
+            #[cfg(feature = "std")]
+            inner: std::sync::OnceLock::new(),
+        }
+    }
+
+    #[inline(always)]
+    #[cfg(feature = "std")]
+    pub(crate) fn get(&self) -> Option<&Arc<Collector>> {
+        self.inner.get()
+    }
+
+    #[inline(always)]
+    pub(crate) fn cloned(&self) -> OwnedDeferHandle {
+        #[cfg(feature = "std")]
+        {
+            self.inner.get().cloned()
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            None
+        }
+    }
+
+    /// Permanently binds `collector`; idempotent for the same collector, panics
+    /// if already bound to a different collector.
+    #[cfg(feature = "std")]
+    pub(crate) fn init_idempotent(&self, collector: &Arc<Collector>, owner: &str) {
+        let stored = self.inner.get_or_init(|| Arc::clone(collector));
+        assert!(
+            Arc::ptr_eq(stored, collector),
+            "{owner} already deferred to a different collector"
+        );
+    }
+}
+
 /// A seqlock word: even = stable, odd = mutation in progress.
 ///
 /// One writer at a time (the wrappers enforce this with a mutex); any

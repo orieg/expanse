@@ -604,6 +604,28 @@ impl<T: Container32> Writer32<'_, T> {
     }
 }
 
+macro_rules! writer32_common_accessors {
+    ($len_doc:literal, $mem_doc:literal) => {
+        #[doc = $len_doc]
+        #[must_use]
+        pub fn len(&self) -> usize {
+            self.inner().len()
+        }
+
+        /// True when empty.
+        #[must_use]
+        pub fn is_empty(&self) -> bool {
+            self.inner().is_empty()
+        }
+
+        #[doc = $mem_doc]
+        #[must_use]
+        pub fn mem_used(&self) -> usize {
+            self.inner().mem_used()
+        }
+    };
+}
+
 impl Writer32<'_, ExpanseMap32> {
     /// Inserts `key -> value`; returns the replaced value, or an error if
     /// the mutation was refused (tree untouched).
@@ -748,24 +770,10 @@ impl Writer32<'_, ExpanseMap32> {
         self.inner().get(key)
     }
 
-    /// Number of entries.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.inner().len()
-    }
-
-    /// True when empty.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.inner().is_empty()
-    }
-
-    /// Live heap bytes (excludes the pending list; see
-    /// [`Writer32::pending_bytes`]).
-    #[must_use]
-    pub fn mem_used(&self) -> usize {
-        self.inner().mem_used()
-    }
+    writer32_common_accessors!(
+        "Number of entries.",
+        "Live heap bytes (excludes the pending list; see [`Writer32::pending_bytes`])."
+    );
 
     // Ordered reads through the writer: exact, since no other handle
     // mutates (#900). Hidden with the reader's `try_*` twins.
@@ -812,6 +820,46 @@ impl Writer32<'_, ExpanseMap32> {
     }
 }
 
+macro_rules! reader32_try_len {
+    () => {
+        /// One bounded optimistic length read.
+        pub fn try_len(&mut self) -> Result<usize, Busy> {
+            self.pinned(|owner| {
+                let Some(snap) = owner.version.0.try_sample() else {
+                    return Err(Busy);
+                };
+                let n = owner.len.load(Ordering::Relaxed);
+                if owner.version.0.validate(snap) {
+                    Ok(n)
+                } else {
+                    Err(Busy)
+                }
+            })
+        }
+    };
+}
+
+struct StillValid32<'v>(&'v crate::occ32::SeqVersion32, u32);
+
+impl<T: Container32> Reader32<'_, T> {
+    #[inline(always)]
+    fn validated_walk<R>(
+        &mut self,
+        f: impl FnOnce(PubTable, Edge32, StillValid32<'_>) -> Result<R, Torn>,
+    ) -> Result<R, Busy> {
+        self.pinned(|owner| {
+            let Some(snap) = owner.version.0.try_sample() else {
+                return Err(Busy);
+            };
+            let root = owner.root.load();
+            if !owner.version.0.validate(snap) {
+                return Err(Busy);
+            }
+            f(owner.table, root, StillValid32(&owner.version.0, snap)).map_err(|Torn| Busy)
+        })
+    }
+}
+
 impl Writer32<'_, ExpanseSet32> {
     /// Inserts `key`; returns whether it was newly inserted, or an error
     /// if the mutation was refused (tree untouched).
@@ -833,72 +881,30 @@ impl Writer32<'_, ExpanseSet32> {
         self.inner().contains(key)
     }
 
-    /// Number of keys.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.inner().len()
-    }
-
-    /// True when empty.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.inner().is_empty()
-    }
-
-    /// Live heap bytes (excludes the pending list).
-    #[must_use]
-    pub fn mem_used(&self) -> usize {
-        self.inner().mem_used()
-    }
+    writer32_common_accessors!(
+        "Number of keys.",
+        "Live heap bytes (excludes the pending list)."
+    );
 }
 
 impl Reader32<'_, ExpanseMap32> {
     /// One bounded optimistic lookup. [`Busy`] means a writer bracket was
     /// open or a validation failed — retry when convenient; never spins.
     pub fn try_get(&mut self, key: Key32) -> Result<Option<Value32>, Busy> {
-        self.pinned(|owner| {
-            let Some(snap) = owner.version.0.try_sample() else {
-                return Err(Busy);
-            };
-            let root = owner.root.load();
-            if !owner.version.0.validate(snap) {
-                return Err(Busy);
-            }
-            let still_valid = || owner.version.0.validate(snap);
-            trie32::map_get_validated(owner.table, root, key, &still_valid).map_err(|Torn| Busy)
+        self.validated_walk(|table, root, sv| {
+            trie32::map_get_validated(table, root, key, &|| sv.0.validate(sv.1))
         })
     }
 
-    /// One bounded optimistic length read.
-    pub fn try_len(&mut self) -> Result<usize, Busy> {
-        self.pinned(|owner| {
-            let Some(snap) = owner.version.0.try_sample() else {
-                return Err(Busy);
-            };
-            let n = owner.len.load(Ordering::Relaxed);
-            if owner.version.0.validate(snap) {
-                Ok(n)
-            } else {
-                Err(Busy)
-            }
-        })
-    }
+    reader32_try_len!();
 
     // Ordered reads (#900), hidden while their soundness gates and
     // measurements (`docs/benchmarks/concurrency/METHODOLOGY.md` §12) are
     // outstanding.
     /// One bounded optimistic ordered read; same contract as `try_get`.
     fn try_seek(&mut self, seek: Seek32) -> Result<Option<(Key32, Value32)>, Busy> {
-        self.pinned(|owner| {
-            let Some(snap) = owner.version.0.try_sample() else {
-                return Err(Busy);
-            };
-            let root = owner.root.load();
-            if !owner.version.0.validate(snap) {
-                return Err(Busy);
-            }
-            let still_valid = || owner.version.0.validate(snap);
-            trie32::map_seek_validated(owner.table, root, seek, &still_valid).map_err(|Torn| Busy)
+        self.validated_walk(|table, root, sv| {
+            trie32::map_seek_validated(table, root, seek, &|| sv.0.validate(sv.1))
         })
     }
 
@@ -946,34 +952,12 @@ impl Reader32<'_, ExpanseSet32> {
     /// One bounded optimistic membership test. Never spins; see
     /// [`Reader32::<ExpanseMap32>::try_get`].
     pub fn try_contains(&mut self, key: Key32) -> Result<bool, Busy> {
-        self.pinned(|owner| {
-            let Some(snap) = owner.version.0.try_sample() else {
-                return Err(Busy);
-            };
-            let root = owner.root.load();
-            if !owner.version.0.validate(snap) {
-                return Err(Busy);
-            }
-            let still_valid = || owner.version.0.validate(snap);
-            trie32::set_contains_validated(owner.table, root, key, &still_valid)
-                .map_err(|Torn| Busy)
+        self.validated_walk(|table, root, sv| {
+            trie32::set_contains_validated(table, root, key, &|| sv.0.validate(sv.1))
         })
     }
 
-    /// One bounded optimistic length read.
-    pub fn try_len(&mut self) -> Result<usize, Busy> {
-        self.pinned(|owner| {
-            let Some(snap) = owner.version.0.try_sample() else {
-                return Err(Busy);
-            };
-            let n = owner.len.load(Ordering::Relaxed);
-            if owner.version.0.validate(snap) {
-                Ok(n)
-            } else {
-                Err(Busy)
-            }
-        })
-    }
+    reader32_try_len!();
 }
 
 #[cfg(test)]

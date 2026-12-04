@@ -18,14 +18,13 @@
 use crate::map::ExpanseMap;
 #[cfg(feature = "std")]
 use crate::occ::Collector;
+use crate::occ::{DeferCell, DeferHandle};
 pub use crate::validate::{BytesMapNodeBytes, BytesMapStats};
 use core::hash::BuildHasher;
 use core::ptr::NonNull;
 #[cfg(feature = "std")]
 use core_alloc::sync::Arc;
 use core_alloc::vec::Vec;
-#[cfg(feature = "std")]
-use std::sync::OnceLock;
 
 /// Default build hasher type: [`std::hash::RandomState`] under `std`, or [`core::hash::BuildHasherDefault<FnvHasher>`] in `no_std`.
 ///
@@ -810,33 +809,28 @@ unsafe fn publish_bucket_word<const SHARED: bool>(slot: NonNull<u64>, word: u64)
 /// nor `CACHE_LINE`, so it always misses the size classes and takes the
 /// collector's exact-layout `free_raw` path, the layout it was allocated
 /// with.
-#[cfg(feature = "std")]
-pub(crate) fn dispose_bucket(ptr: *mut Bucket, defer: Option<&Arc<Collector>>) {
-    match defer {
-        // SAFETY: caller unlinked `ptr`; this is the last reference, and no
-        // reader can hold a map that is not shared.
-        None => unsafe { free_bucket(ptr) },
-        Some(c) => {
-            // SAFETY: caller unlinked `ptr`, a bucket of this many bytes,
-            // which it owns alone from here; the header is write-once.
-            let bytes = unsafe { bucket_bytes(ptr) };
-            // SAFETY: `ptr` carries its allocation's provenance (published
-            // and read back as an exposed address), the layout is the one it
-            // was allocated with, and it is retired once and never used again.
-            unsafe {
-                c.retire(
-                    NonNull::new(ptr.cast::<u8>()).expect("non-null bucket"),
-                    bytes,
-                    BUCKET_ALIGN,
-                );
-            }
+pub(crate) fn dispose_bucket(ptr: *mut Bucket, defer: DeferHandle<'_>) {
+    #[cfg(feature = "std")]
+    if let Some(c) = defer {
+        // SAFETY: caller unlinked `ptr`, a bucket of this many bytes,
+        // which it owns alone from here; the header is write-once.
+        let bytes = unsafe { bucket_bytes(ptr) };
+        // SAFETY: `ptr` carries its allocation's provenance (published
+        // and read back as an exposed address), the layout is the one it
+        // was allocated with, and it is retired once and never used again.
+        unsafe {
+            c.retire(
+                NonNull::new(ptr.cast::<u8>()).expect("non-null bucket"),
+                bytes,
+                BUCKET_ALIGN,
+            );
         }
+        return;
     }
-}
-
-#[cfg(not(feature = "std"))]
-pub(crate) fn dispose_bucket(ptr: *mut Bucket, _defer: Option<&()>) {
-    // SAFETY: caller unlinked `ptr`; this is the last reference.
+    #[cfg(not(feature = "std"))]
+    let _ = defer;
+    // SAFETY: caller unlinked `ptr`; this is the last reference, and no
+    // reader can hold a map that is not shared.
     unsafe { free_bucket(ptr) };
 }
 
@@ -861,8 +855,7 @@ pub struct ExpanseBytesMap<S: BuildHasher = DefaultBuildHasher> {
     /// readers may still hold pointers into them), and the hash trie's
     /// `NodeAlloc` is deferred so its frees and mutation brackets
     /// participate too.
-    #[cfg(feature = "std")]
-    deferred: OnceLock<Arc<Collector>>,
+    deferred: DeferCell,
 }
 
 /// Phase 7 (issue #219): one bounded, validated optimistic lookup —
@@ -987,35 +980,11 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
             hasher,
             len: 0,
             extra_bytes: 0,
-            #[cfg(feature = "std")]
-            deferred: OnceLock::new(),
+            deferred: DeferCell::new(),
         }
     }
 
-    #[inline(always)]
-    #[cfg(feature = "std")]
-    fn defer_handle(&self) -> Option<Arc<Collector>> {
-        self.deferred.get().cloned()
-    }
-
-    #[inline(always)]
-    #[cfg(not(feature = "std"))]
-    fn defer_handle(&self) -> Option<()> {
-        None
-    }
-
-    /// Binds the wrapper's tree-level version word to the hash trie's
-    /// allocator (#568 PR 3; see `NodeAlloc::bind_tree_word`).
-    ///
-    /// # Safety
-    ///
-    /// As `NodeAlloc::bind_tree_word`: `word` outlives every operation on
-    /// this map.
-    #[cfg(feature = "std")]
-    pub(crate) unsafe fn bind_tree_word(&self, word: *const crate::occ::SeqVersion) {
-        // SAFETY: forwarded contract.
-        unsafe { self.map.occ_root().1.bind_tree_word(word) };
-    }
+    crate::common::delegate_inner_map!(map, "ablation-bytes-serial-writers");
 
     /// Switches this map to deferred reclamation through `collector`,
     /// permanently (the Phase 7 `sync` wrapper calls this once at
@@ -1039,11 +1008,7 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
         // Both steps are idempotent for the same collector and panic on
         // a different one.
         self.map.occ_root().1.defer_to(Arc::clone(&collector));
-        let stored = self.deferred.get_or_init(|| Arc::clone(&collector));
-        assert!(
-            Arc::ptr_eq(stored, &collector),
-            "ExpanseBytesMap already deferred to a different collector"
-        );
+        self.deferred.init_idempotent(&collector, "ExpanseBytesMap");
     }
 
     /// Number of keys in the map.
@@ -1060,19 +1025,6 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
     ))]
     pub(crate) fn set_len(&mut self, len: u64) {
         self.len = len;
-    }
-
-    /// Number of buckets in the underlying trie.
-    #[inline(always)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn bucket_count(&self) -> u64 {
-        self.map.len()
-    }
-
-    #[inline(always)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn set_bucket_pop(&mut self, pop: u64) {
-        self.map.set_tree_pop(pop);
     }
 
     /// True when no keys are present.
@@ -1131,58 +1083,6 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
         }
 
         stats
-    }
-
-    #[inline(always)]
-    #[cfg(feature = "std")]
-    pub(crate) fn root_is_tree(&self) -> bool {
-        self.map.root_is_tree()
-    }
-
-    #[inline(always)]
-    #[allow(dead_code)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn alloc(&self) -> &crate::alloc::NodeAlloc {
-        self.map.alloc()
-    }
-
-    #[inline(always)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    pub(crate) fn clear_path(&self) {
-        self.map.clear_path();
-    }
-
-    #[inline(always)]
-    #[cfg(feature = "std")]
-    pub(crate) unsafe fn root_top_ptr(&self) -> *mut crate::node::Edge {
-        // SAFETY: forwarded contract.
-        unsafe { self.map.root_top_ptr() }
-    }
-
-    #[allow(dead_code)]
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    #[inline(always)]
-    pub(crate) fn occ_root(&self) -> (crate::sync::RootSnapshot, &crate::alloc::NodeAlloc) {
-        self.map.occ_root()
-    }
-
-    /// The hash trie's allocator, reached through a raw pointer to the map
-    /// without a reference to the whole map (#1086): the concurrent
-    /// wrapper's optimistic writers use it while its covered writer may
-    /// later take `&mut` to the map, and a shared reference to the map
-    /// would cover the hasher and the counters that writer stores to.
-    ///
-    /// # Safety
-    ///
-    /// As [`ExpanseMap::alloc_of`]: `this` points to a live map for `'a`,
-    /// and no `&mut` to it exists meanwhile.
-    #[cfg(all(target_pointer_width = "64", feature = "std"))]
-    #[cfg_attr(feature = "ablation-bytes-serial-writers", allow(dead_code))]
-    #[inline(always)]
-    pub(crate) unsafe fn alloc_of<'a>(this: *const Self) -> &'a crate::alloc::NodeAlloc {
-        // SAFETY: caller contract; the field is projected through the raw
-        // pointer, so no reference to the whole map is formed.
-        unsafe { ExpanseMap::alloc_of(core::ptr::addr_of!((*this).map)) }
     }
 
     fn bucket_of(&self, key: &[u8]) -> Option<NonNull<Bucket>> {
@@ -1255,7 +1155,7 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
         key: &[u8],
         init_val: u64,
     ) -> (NonNull<u64>, Option<u64>) {
-        let defer = self.defer_handle();
+        let defer = self.deferred.cloned();
         let h = hash_key(&self.hasher, key);
         // A shared map's root leaf is loaded by readers while this stores
         // to it, so the shared instance takes the engine's shared entry
@@ -1426,7 +1326,7 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
     }
 
     fn remove_impl<const SHARED: bool>(&mut self, key: &[u8]) -> Option<u64> {
-        let defer = self.defer_handle();
+        let defer = self.deferred.cloned();
         let h = hash_key(&self.hasher, key);
         let word = self.map.get(h)?;
         let old = word as *mut Bucket;
@@ -1515,7 +1415,7 @@ impl<S: BuildHasher> ExpanseBytesMap<S> {
     /// [`Self::clear`] without returning the trie allocator's freed blocks,
     /// for `Drop`, where the trie's own `Drop` frees them.
     fn clear_entries(&mut self) {
-        let defer = self.defer_handle();
+        let defer = self.deferred.cloned();
         let buckets: Vec<u64> = self.map.iter().map(|(_, word)| word).collect();
         // Unlink everything from the trie first (its nodes free/retire
         // through its own `NodeAlloc`), then dispose of the buckets.
