@@ -3063,6 +3063,64 @@ The bounds L1b and L2 hold on these runs, and no cell breaks the `max-rss` bound
 
 **#1679's remaining 4 Mi delete gap stays open.** No engine change from this record is on main.
 
+## Diagnostic: which loads miss on the 4 Mi deletes ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+**A diagnostic, not a pre-registered result.** Its reading rule decides whether one candidate is written, not whether anything lands. The candidate moves a `BranchB`'s `level` to its first cache line and removes `pop_counts`, so that a visit to a digit below `0x60` reads one line, not two. Before it is written, this asks whether the loads that candidate removes are the ones missing L1D on the reference host.
+
+**Why a sample, and not the cache simulator.** Callgrind's cache simulator, with this host's geometry and current main (`20609fded`), gives 6.73 simulated L1D read misses per delete on `del_4m` against stock's 3.03. Of these, 3.00 are a `BranchB`'s two header lines: the bitmap word on line 0 and `level` at `+0x74` on line 1 (measured; per-load rows not committed). That model has no prefetcher. On the hardware, with every process in the low-miss state, N takes 3.25–3.49 L1D-miss loads per delete against stock's 2.24–2.29 ([the repeated-phase result](#repeated-phase-result-reference-host)). The simulator cannot say which loads carry that hardware excess. A precise sample of the miss event, by instruction address, can.
+
+**Design, fixed before the run** (`scripts/diag_pebs_loads.sh`):
+- **Arms.** N, the merge base of #1883 (`ebcdbbd9f`, sha256 `2c0baa0c…`, the hot-layout build of [the slot-bound record](#record-a-branchu-slot-bound-in-the-parent-edge-rejected-1679)); S, stock (`76f121a8…`), for its per-delete totals only. No sampled address in S is resolved, read or classified.
+- **Shape.** `phase_probe del_4m 4`: four build-then-delete passes in one process, each delete pass bracketed by the probe's perf control, so only the deletes are sampled.
+- **Events.** `perf record -c 1009` with `cpu_core/mem_load_retired.l1_miss/upp` and `cpu_core/mem_load_retired.fb_hit/upp`, user mode only.
+- **Processes.** 18 in the fixed order N, N, S repeated six times (12 N, 6 S), each pinned with `taskset` to one P-core of `0,2,…,14` in turn. One run, under the host bench lock, launched between the host's hourly sync and the next.
+- **Symbols.** A second build of `ebcdbbd9f` with the same flags and line tables (`CARGO_PROFILE_RELEASE_DEBUG=2`) resolves N's sampled addresses to source lines. It is used only if its `.text` section is byte-identical to the measured file's; otherwise addresses are resolved by function symbol and offset against the measured file's disassembly.
+- **Passes.** Within a process, the four delete passes are separated by the gaps between sample timestamps (each pass is followed by a rebuild with no sampling). Pass 0 is read apart from passes 1–3.
+
+**Classes.** Each sampled N address is put in one class by its source line and instruction: `BranchB` line 1 (the `level` load, and the `pop_counts` read and write on a child-null delete); `BranchB` bitmap word (line 0); the child `Edge` tag read on descent; the `BranchU` full slot scan (`branch_u_slot_masks`); the `BranchU` live-count word; the subarray copy (`memcpy`); the allocator (glibc and Expanse's freelist); other.
+
+**Reading rule.** `R` is N's sampled L1D misses on the `BranchB` line-1 loads per delete (samples × 1,009 / 4,194,304), on passes 1–3, per process.
+1. **Treatment check.** Every process exits 0 and every pass yields samples. At least 95% of N's `l1_miss` samples resolve to a load instruction. Otherwise the sample is skewed and nothing below is read.
+2. **Go.** If the median `R` over N's 12 processes is at least 0.50, the candidate removes at least half a miss per delete on the hardware, about half of the low-state excess over stock. It is then written and pre-registered on its own.
+3. **Stop.** If the median `R` is below 0.25, the line-1 loads are not where the hardware misses, and the candidate is not written. The classes that do carry the excess are reported.
+4. **Between.** Reported as found, with no reading, and the next step goes to the owner.
+- Reported, not read: every class's misses per delete on pass 0 and on passes 1–3; the `fb_hit` samples per class (a miss already in flight); N's and S's total `l1_miss` per delete.
+
+**Expected** (projected): not predicted. The simulator's 1.50 line-1 misses per delete is an upper bound with no prefetcher.
+
+**Amended after run 1, before run 2.** Run 1 (21:20 UTC on 2026-12-04) recorded load averages only, with no busy-CPU window per process, so its artifact cannot meet §8.17 (`scripts/check_bench_provenance.py`). Its S arm also loaded a different stock build (`0423c1bb…`, the login's `~/.local`) instead of the comparison's `76f121a8…`. The driver is now `scripts/diag_pebs_loads.py`, which records one load window per process with `bench_provenance` and takes the stock directory as given. Run 2 uses the comparison's stock file and is the run of record; run 1's reading is reported beside it and not committed as an artifact. Nothing in the classes, the reading rule or its thresholds changed, and run 1's verdict was known when this was written.
+
+### Load-sample result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, governor `powersave` as found, perf 6.8.12, harness `95c3b66c8`, N `ebcdbbd9f` (sha256 `2c0baa0c…`), S stock (`76f121a8…`), probe `e3d6df94…`; artifact `results/diagnostic_pebs_loads_ref.json`, read by `scripts/diag_pebs_loads_analyze.py`) (workload: phase_del_4m)
+
+**Hygiene, run 2 (the run of record).** 22:19:28–22:19:51 UTC on 2026-12-04, under the bench lock, after a pre-launch check (no bench workflow running, no rsync, no containers, load1 0.01). An earlier launch in the same slot stopped in its hashing step before any process ran (a `sha256sum` option the host's coreutils lacks); the fix is in the driver. 18 processes, each exited 0 with four delete passes; max load1 0.35. One cell carries a foreign load: the window of `S_0_2` reads 0.79 core-equivalents of foreign busy CPU and the next, `N_1_3`, 0.26; every other cell reads 0.02 or less. S enters no rule. Without `N_1_3` the median `R` is 0.628, unchanged.
+
+**Rule 1, treatment check: PASS** in both runs. In run 1, 99.98% of N's `l1_miss` samples in Expanse resolve to an instruction with a memory operand (421,076 of 421,166 on passes 1–3), and 99.86% of those in libc (80,922 of 81,038, all passes). Run 2 resolves the same addresses.
+
+**Symbols.** The line-table build of `ebcdbbd9f` did not produce a byte-identical `.text`, so, as the design fixed, N's addresses were resolved by function symbol and offset against N's own disassembly, and libc's by file offset. libc has no local symbols, so its samples form one class.
+
+**Rule 2: GO.** `R`, N's L1D misses per delete on the `BranchB` line-1 loads on passes 1–3, has a median of **0.628** over N's 12 processes in run 2 (range 0.608–0.638), above the 0.50 the rule sets. Run 1, not admissible as an artifact (the amendment above), read 0.630 (0.613–0.645). Every sampled line-1 miss is on one instruction, the `level` load (`movzbl 0x74(%r14)`). No `pop_counts` load is sampled as a miss: on a child-null delete the line is already present by then.
+
+**Per delete, N, by class, run 2** (samples × 1,009 / 4,194,304, mean over the 12 processes):
+
+| Class | `l1_miss` pass 0 | `l1_miss` passes 1–3 | `fb_hit` passes 1–3 |
+|---|---|---|---|
+| child `Edge` tag and pointer | 1.082 | 1.075 | 1.344 |
+| `BranchB` line 1 (`level`) | 0.635 | 0.623 | 0.000 |
+| other | 0.552 | 0.538 | 1.094 |
+| libc (allocator and copies) | 0.409 | 0.410 | 0.379 |
+| `BranchB` bitmap word | 0.289 | 0.294 | 0.402 |
+| `BranchU` live-count word | 0.208 | 0.185 | 0.001 |
+| `BranchU` slot scan | 0.077 | 0.078 | 0.668 |
+| inline subarray copy | 0.012 | 0.007 | 0.017 |
+
+- **Other** is mostly the `BranchB` subarray-pointer load (`add 0x20(%r14,%rbx,8)`, 0.273 per delete): a subexpanse of four or more, whose pointer is on line 1. The candidate keeps subexpanses 3–7 on line 1, so it does not remove these.
+- **The `level` load is never a fill-buffer hit** (0.0001 per delete), so no earlier request has that line in flight when it issues. This fits the bitmap word's address depending on the loaded `level`. It is an association, not a measured latency.
+- **N's total** is about 3.20 `l1_miss` per delete on passes 1–3. S, the comparison's stock file, reads 2.12–2.19 per pass after the first in five of six processes (one pass reads 3.10; pass 0: 2.23–2.77). The `level` load alone is a little over half of the difference. That share is reported, not read.
+
+**Where this leaves the candidate.** The rule sends it on: it is written and pre-registered on its own, with gates fixed before any measurement. The sample bounds what it can remove on the hardware at about 0.62 misses per delete, the `level` load, and not the simulator's 1.50.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
