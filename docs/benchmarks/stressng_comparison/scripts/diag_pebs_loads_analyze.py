@@ -189,10 +189,70 @@ def read(out_dir, classes_path):
     print(f"\nmedian R over {len(r_vals)} N processes: {med:.4f} -> {verdict}")
 
 
+def artifact(out_dir, classes_path, lib, dest):
+    """The committed artifact: provenance.json's block and cells, each cell
+    carrying its per-pass, per-class rates as `rounds_raw`, plus N's top
+    addresses on passes 1-3 with their instructions. S stays totals only."""
+    with open(os.path.join(out_dir, "samples.json")) as f:
+        data = json.load(f)
+    with open(os.path.join(out_dir, "provenance.json")) as f:
+        run = json.load(f)
+    with open(classes_path) as f:
+        cmap = json.load(f)
+    insn = {}
+    for line in sh(["objdump", "-d", "--no-show-raw-insn", lib]).splitlines():
+        m = re.match(r"\s*([0-9a-f]+):\s+(.*)$", line)
+        if m:
+            insn[m.group(1).lstrip("0")] = m.group(2).strip()
+    addr = {}
+    cells = []
+    for cell in run["cells"]:
+        name = cell["tag"] + ".data"
+        rows = []
+        if cell["arm"] == "N":
+            proc = data["N"][name]
+            per = [{} for _ in range(proc["passes"])]
+            for ev, p, off, dso in proc["samples"]:
+                key = f"{off:x}" if off is not None else f"[{dso}]"
+                cls = cmap.get(key, "other")
+                per[p].setdefault(cls, {}).setdefault(ev, 0)
+                per[p][cls][ev] += 1
+                if p > 0:
+                    a = addr.setdefault(key, {"class": cls, "instruction": insn.get(key.lstrip("0"), ""),
+                                              "l1_miss": 0, "fb_hit": 0})
+                    a[ev] = a.get(ev, 0) + 1
+            for p, cls in enumerate(per):
+                rows.append({"round": p, **{f"{c}_{e}": round(v * PERIOD / DELETES, 4)
+                                             for c, evs in cls.items() for e, v in evs.items()}})
+            r = statistics.mean(row.get("branchb_line1_l1_miss", 0.0) for row in rows[1:])
+            cells.append({**cell, "R": round(r, 4), "rounds_raw": rows})
+        else:
+            tot = data["S"][name]["totals"]
+            rows = [{"round": p, **{f"{e}_per_delete": round(tot[e][p] * PERIOD / DELETES, 4) for e in tot}}
+                    for p in range(data["S"][name]["passes"])]
+            cells.append({**cell, "rounds_raw": rows})
+    n = len(data["N"])
+    top = sorted(addr.items(), key=lambda kv: -kv[1]["l1_miss"])[:40]
+    for _, a in top:
+        a["l1_miss_per_delete"] = round(a["l1_miss"] * PERIOD / DELETES / (3 * n), 4)
+        a["fb_hit_per_delete"] = round(a["fb_hit"] * PERIOD / DELETES / (3 * n), 4)
+    rs = [c["R"] for c in cells if "R" in c]
+    med = statistics.median(rs)
+    out = {"provenance": run["provenance"], "cells": cells, "classes": cmap,
+           "N_top_addresses_pass1_3": dict(top),
+           "reading": {"median_R": round(med, 4), "R_min": min(rs), "R_max": max(rs),
+                       "verdict": "GO" if med >= 0.50 else ("STOP" if med < 0.25 else "BETWEEN")}}
+    with open(dest, "w") as f:
+        json.dump(out, f, indent=1, sort_keys=True)
+    print(out["reading"])
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 4 and sys.argv[1] == "table":
         table(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
     elif len(sys.argv) == 4 and sys.argv[1] == "read":
         read(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 6 and sys.argv[1] == "artifact":
+        artifact(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
     else:
         sys.exit(__doc__)

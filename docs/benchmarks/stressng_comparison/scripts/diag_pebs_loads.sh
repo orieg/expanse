@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Which loads miss L1D on the 4 Mi deletes, sampled by PEBS (#1679).
-# README.md, "Diagnostic: which loads miss on the 4 Mi deletes".
+# README.md, "Diagnostic: which loads miss on the 4 Mi deletes". Run 1 only;
+# replaced by diag_pebs_loads.py, which records a load window per process.
 #
 #   diag_pebs_loads.sh <out_dir> <n_lib_dir> <s_lib_dir> <probe>
 #

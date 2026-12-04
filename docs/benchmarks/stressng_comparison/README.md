@@ -3088,6 +3088,8 @@ The bounds L1b and L2 hold on these runs, and no cell breaks the `max-rss` bound
 
 **Expected** (projected): not predicted. The simulator's 1.50 line-1 misses per delete is an upper bound with no prefetcher.
 
+**Amended after run 1, before run 2.** Run 1 (21:20 UTC on 2026-12-04) recorded load averages only, with no busy-CPU window per process, so its artifact cannot meet §8.17 (`scripts/check_bench_provenance.py`). Its S arm also loaded a different stock build (`0423c1bb…`, the login's `~/.local`) instead of the comparison's `76f121a8…`. The driver is now `scripts/diag_pebs_loads.py`, which records one load window per process with `bench_provenance` and takes the stock directory as given. Run 2 uses the comparison's stock file and is the run of record; run 1's reading is reported beside it and not committed as an artifact. Nothing in the classes, the reading rule or its thresholds changed, and run 1's verdict was known when this was written.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
