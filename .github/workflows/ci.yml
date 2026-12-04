@@ -948,6 +948,10 @@ jobs:
           python3 scripts/bench_windowed.py --self-test
           python3 scripts/harvest_vs_libjudy.py --self-test
           python3 scripts/branchu_band_bounds.py --self-test
+          # branchb_line_bounds.py holds the #1679 line bounds for a BranchB
+          # without pop_counts: line-1 touches per op of the stress-ng judy
+          # phases under three field orders (AGENTS.md section 8.8 commit 1).
+          python3 scripts/branchb_line_bounds.py --self-test
           # blob_mixed_bounds.py holds the #1280 bounds: the repaired mixed
           # harness's arena ceiling under its compaction trigger, the mixed
           # workload's equilibrium occupancy and remove-hit share, and the
