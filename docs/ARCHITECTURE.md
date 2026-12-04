@@ -610,7 +610,7 @@ The dedicated wrapper type (`ExpanseOrderedBytesMap`, along with its concurrent 
    - Inserts the escaped bytes into the underlying `ExpanseStrMap` using `unsafe { NulFreeStr::new_unchecked(&encoded) }`.
 2. **Point Read Path (`get`, `contains_key`)**:
    - Fast-path check: `!key.iter().any(|&b| b <= 1)`. When the key contains neither `0x00` nor `0x01`, no escaping is required, and the key is borrowed directly as `NulFreeStr` with zero heap allocation.
-   - Slow-path: When `0x00` or `0x01` is present, encodes into a small stack buffer (for keys $\le 64$ B) or temporary `Vec<u8>` to query `ExpanseStrMap`.
+   - Slow-path: When `0x00` or `0x01` is present, encodes into a 64-byte stack buffer (for keys $\le 32$ B) or temporary `Vec<u8>` to query `ExpanseStrMap`. `with_encoded_key` writes that buffer in whole aligned 8-byte words (`encode_into_words`), so each 8-byte chunk load of the walk that reads the key back is served by one store; `ExpanseOrderedBytesMap::insert`, which does not go through it, writes the buffer byte by byte.
 3. **Ordered Navigation & Iteration (`first`, `last`, `next_after`, `next_at_or_after`, `prev_before`, `prev_at_or_before`, cursors, iterators)**:
    - Traversal over the underlying `ExpanseStrMap` yields escaped byte slices.
    - The wrapper intercepts yielded keys and decodes them via `escape_decode` back into the caller's raw arbitrary byte representation.
