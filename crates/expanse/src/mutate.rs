@@ -2418,8 +2418,8 @@ pub(crate) unsafe fn upgrade_l7_to_b<const OCC: bool>(a: &NodeAlloc, edge: &mut 
         // Set every digit first, so each subexpanse's count is its bitmap
         // word's, then pack per-subexpanse arrays. The node is not yet
         // published, so the plain bitmap is its only reader.
-        for i in 0..old.hdr.num as usize {
-            (*new.as_ptr()).bitmap.set(old.hdr.digits[i]);
+        for &d in old.hdr.digits.iter().take(old.hdr.num as usize) {
+            (*new.as_ptr()).bitmap.set(d);
         }
         for sub in 0..8 {
             let n = (*new.as_ptr()).bitmap.subexpanse_count(sub) as usize;
