@@ -3167,6 +3167,53 @@ libc has no local symbols, so its samples form one class, as in the delete sampl
 
 **Expected** (projected): not predicted.
 
+### Insert load-sample result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, governor `powersave` as found, perf 6.8.12, harness `9f51a0b68`, N `5a1309d40` (sha256 `067d41e0…`), S stock (`76f121a8…`), probe `01d29c8e…`; artifact `results/diagnostic_pebs_insert_loads_ref.json`, read by `PEBS_PASSES=4 scripts/diag_pebs_loads_analyze.py`) (workload: phase_judy_4m)
+
+**Hygiene.** 17:19:34–17:19:46 UTC on 2026-12-05, under the bench lock, after a pre-launch check (no bench workflow running, no rsync, no containers, load1 0.02). 18 processes, each exited 0; max load1 0.17, and no cell's window reads more than 0.01 core-equivalents of foreign busy CPU. An earlier launch at 17:19:06 stopped at its third process, the first S: the probe had been linked against N's library and so needed `libexpanse.so.1`, which the stock directory does not have. It was relinked against the stock file's `libJudy.so.1`, as the delete sample's probe was, and launched again in the same slot. The stopped launch wrote no artifact and is not read.
+
+**Rule 1, treatment check: PASS.** Every process splits into four passes at its three largest gaps, each at least 10× its median sample interval, and every pass yields samples (10,265–10,970 `l1_miss` samples per N pass). 99.98% of N's `l1_miss` samples in Expanse resolve to an instruction with a memory operand (340,633 of 340,685 on passes 1–3), and 99.62% of those in libc (47,527 of 47,707, all passes).
+
+**Symbols.** No line-table build was made, so, as the design fixed, N's addresses were resolved by function symbol and offset against N's own disassembly. libc's samples form one class. The sampled misses sit in the inlined insert walk (`map_insert_with_path_flat`), dispatched on the child `Edge`'s tag byte; the jump table sends tag 3, `BranchB`, to the block that loads `level`.
+
+**Rule 2: two classes named.** The median over N's 12 processes of each class's `l1_miss` per insert on passes 1–3:
+
+| Class | median, passes 1–3 | named (≥ 0.25) |
+|---|---|---|
+| child `Edge` tag and pointer | 1.173 | yes |
+| `BranchB` line 1 (`level`) | 0.863 | yes |
+| allocator and libc | 0.243 | no |
+| subarray copy | 0.089 | no |
+| other | 0.056 | no |
+| leaf key search | 0.050 | no |
+| `BranchB` bitmap word | 0.036 | no |
+| `BranchU` slot scan, `BranchU` live count, value slot | 0.000 | no |
+
+The allocator and libc class is 0.007 under the floor and is not named; the floor is not moved.
+
+**Rule 4.** `BranchB` line 1 is named, so this is recorded beside [the delete sample](#load-sample-result-reference-host): the same instruction, the `level` load at offset `0x74`, carries 0.863 L1D misses per insert here and 0.628 per delete there. By the rule it changes no gate of a future candidate.
+
+**Per insert, N, by class** (samples × 1,009 / 4,194,304, mean over the 12 processes):
+
+| Class | `l1_miss` pass 0 | `l1_miss` passes 1–3 | `fb_hit` passes 1–3 |
+|---|---|---|---|
+| child `Edge` tag and pointer | 1.167 | 1.175 | 1.164 |
+| `BranchB` line 1 (`level`) | 0.897 | 0.863 | 0.000 |
+| allocator and libc | 0.256 | 0.242 | 0.144 |
+| subarray copy | 0.077 | 0.090 | 0.274 |
+| other | 0.063 | 0.058 | 0.241 |
+| leaf key search | 0.061 | 0.050 | 0.017 |
+| `BranchB` bitmap word | 0.036 | 0.035 | 0.043 |
+
+- **The child `Edge` class** is the tag byte read that dispatches each level (`movzbl 0xf(%rbp)`, 0.708 per insert), the pointer word read when the tag is `BranchB` (`mov 0x0(%rbp)`, 0.339) and the pointer word read when it is `BranchU` (0.094).
+- **The `level` load is never a fill-buffer hit**, as on the deletes. The `BranchB` bitmap word, the simulator's largest insert miss (1.50 per insert), misses 0.035 per insert on the hardware.
+- **Classified by hand from the disassembly**: the subarray copy is the copy loop in `upgrade_b_to_u`; the `BranchB` subarray-pointer load (`add 0x20(%r15,%r13,8)`, 0.035 per insert) is left in other, because its address does not say whether the subexpanse's pointer is on line 0 or line 1. Moving it into `BranchB` line 1 changes no named class. The class map is in the artifact.
+- **Totals.** N reads 2.47–2.55 `l1_miss` per insert on passes 1–3 (mean 2.51), S 1.73–1.84 (mean 1.78): a difference of about 0.73 per insert, as the repeated-phase means gave. S's addresses are not classified, so no class's share of that difference is measured.
+- **Pass 0.** N reads 2.53–2.64 per insert on its first pass; none of the 12 processes reads above 4.5, so the first-pass high state did not occur in this run. S reads 1.97–2.03.
+
+**Where this leaves the insert gap.** A candidate may be written against either named class and pre-registered on its own. The rule does not choose between them, and neither class's share of the 0.73 excess is measured.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
