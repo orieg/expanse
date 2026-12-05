@@ -1082,6 +1082,8 @@ The 7 aux bytes are **level-split** for a pointer-carrying edge whose child sits
 
 The two regions never overlap. That is why no branch header carries a wide population field, and why level-8 slots can never skip: at `L = 8` there are no aux bytes left over for decode digits.
 
+An edge to a `BranchU` uses no decode bytes, because a `BranchU` never skips. At `L <= BRANCH_U_EDGE_BOUND_MAX_LEVEL` (6) its byte `BRANCH_U_EDGE_BOUND_BYTE` (6) is the plain removal walks' lower bound on the branch's non-null slots (`Edge::branch_u_bound`, #1679). A removal that nulls one of the branch's slots lowers the edge's `pop0` and this bound in one store, and counts the slots only when the bound, one less, is at or below the demotion floor. Inserts never change it, a new `BranchU` starts it at 0 (`upgrade_b_to_u` clears the byte the `BranchB` edge held), and shared-tree removals neither read nor write it, since they never write the parent edge; a tree is shared only from empty and is never unshared. At level 7 the byte is `pop0`'s top byte, and the walks keep the bound in the branch header (`BranchU::digits_lower`). Other edges below level 7 may hold any value in that byte: an immediate keeps payload there, and nothing reads it as a bound.
+
 For **immediate** edges the aux bytes are key or value storage instead, and there is no `pop0` (the tag's key count *is* the population). See §10.4.
 
 #### Why word 0 is stored unmasked *(gated)*
@@ -1361,6 +1363,8 @@ Values are decimal unless prefixed `0x`. The gate asserts each against the compi
 | `align_of::<Edge>()` | 8 | `crates/expanse/src/node.rs:1010` |
 | `offset_of!(Edge, aux)` | 8 | `crates/expanse/src/node.rs:1011` |
 | `offset_of!(Edge, tag)` | 15 | `crates/expanse/src/node.rs:1012` |
+| `BRANCH_U_EDGE_BOUND_BYTE` | 6 | `crates/expanse/src/node.rs:1073` |
+| `BRANCH_U_EDGE_BOUND_MAX_LEVEL` | 6 | `crates/expanse/src/node.rs:1078` |
 | `MAX_LEVEL` | 8 | `crates/expanse/src/types.rs:61` |
 | `BRANCH_FANOUT` | 256 | `crates/expanse/src/types.rs:64` |
 | `BRANCH_L3_CAP` | 3 | `crates/expanse/src/types.rs:71` |

@@ -2668,10 +2668,18 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     crate::mutate::branch_u_check_count::<OCC>(b);
                 }
                 let mut masks = core::mem::MaybeUninit::<[u32; 8]>::uninit();
+                // The plain walk below level 7 decides from the bound its
+                // edge carries, and lowers `pop0` in the same store (#1679).
+                let edge_bound = !OCC && level <= crate::node::BRANCH_U_EDGE_BOUND_MAX_LEVEL;
                 // SAFETY: live BranchU per contract; this walk is its one
                 // writer and the slot is null.
-                let digits =
-                    unsafe { crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks) };
+                let digits = unsafe {
+                    if edge_bound {
+                        crate::mutate::branch_u_edge_after_null(edge, b, level, &mut masks)
+                    } else {
+                        crate::mutate::branch_u_digits_after_null::<OCC>(b, &mut masks)
+                    }
+                };
                 cover.begin_if::<OCC, NESTED>(a);
                 if digits == 0 {
                     // SAFETY: empty node no longer referenced; marked
@@ -2684,8 +2692,10 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     cover.end_if::<OCC, NESTED>(a);
                     return Some(old);
                 }
-                // SAFETY: edge is a valid live edge.
-                unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
+                if !edge_bound {
+                    // SAFETY: edge is a valid live edge.
+                    unsafe { bump_pop0_dispatch::<OCC>(edge, level, -1) };
+                }
                 if crate::mutate::branch_u_below_floor(digits) {
                     // SAFETY: rebuild keeps the subtree owned; a count at or
                     // below the floor left the slot masks initialised.

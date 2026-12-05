@@ -43,7 +43,8 @@ use expanse_trie::blobmap::{
     ARENA_ALIGN, ARENA_META_CEILING, DEFAULT_ARENA_CAPACITY, DEFAULT_CHUNK_SIZE, MAX_ARENA_CHUNKS,
 };
 use expanse_trie::node::{
-    BranchB, BranchHeader, BranchL3, BranchL7, BranchU, Edge, LeafBitmap1, LeafBitmapL,
+    BRANCH_U_EDGE_BOUND_BYTE, BRANCH_U_EDGE_BOUND_MAX_LEVEL, BranchB, BranchHeader, BranchL3,
+    BranchL7, BranchU, Edge, LeafBitmap1, LeafBitmapL,
 };
 use expanse_trie::node32::{
     BranchB32, BranchHeader32, BranchL2_32, BranchL6_32, BranchU32, LeafBitmap1_32, LeafBitmapL_32,
@@ -235,6 +236,12 @@ fn pinned_constants() -> BTreeMap<&'static str, u64> {
     m.insert(
         "offset_of!(Edge, tag)",
         (edge_aux_offset() + edge_aux_len()) as u64,
+    );
+
+    m.insert("BRANCH_U_EDGE_BOUND_BYTE", BRANCH_U_EDGE_BOUND_BYTE as u64);
+    m.insert(
+        "BRANCH_U_EDGE_BOUND_MAX_LEVEL",
+        u64::from(BRANCH_U_EDGE_BOUND_MAX_LEVEL),
     );
 
     // -- types.rs constants ------------------------------------------------
@@ -1083,6 +1090,28 @@ fn test_edge_aux_is_level_split() {
             "pop0 must not clobber the decode bytes at level {level}"
         );
     }
+}
+
+/// §10.1: the `BranchU` slot-bound byte lies above `pop0` at every level
+/// up to `BRANCH_U_EDGE_BOUND_MAX_LEVEL`, and is `pop0`'s top byte at level
+/// 7, where the bound is not kept. A `BranchU` never skips, so an edge to one
+/// uses no decode bytes, and its byte is free below level 7.
+#[test]
+fn test_branch_u_edge_bound_byte_is_above_pop0() {
+    assert_eq!(BRANCH_U_EDGE_BOUND_BYTE + 1, edge_aux_len());
+    for level in 1..=BRANCH_U_EDGE_BOUND_MAX_LEVEL {
+        let mut edge = Edge::NULL;
+        let max_pop0 = (1u64 << (u32::from(level) * 8)) - 1;
+        edge.set_pop0(level, max_pop0);
+        assert_eq!(
+            edge.aux_bytes()[BRANCH_U_EDGE_BOUND_BYTE],
+            0,
+            "pop0 at level {level} reaches the bound byte"
+        );
+    }
+    let mut edge = Edge::NULL;
+    edge.set_pop0(7, 0xFF << (8 * BRANCH_U_EDGE_BOUND_BYTE));
+    assert_eq!(edge.aux_bytes()[BRANCH_U_EDGE_BOUND_BYTE], 0xFF);
 }
 
 /// §10.5: an inline payload occupies bits 63:8, and the low byte is its
