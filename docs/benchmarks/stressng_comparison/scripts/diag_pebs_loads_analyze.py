@@ -15,7 +15,16 @@ README.md, "Diagnostic: which loads miss on the 4 Mi deletes". Two steps:
       <classes.json> maps a hex library offset to one of CLASSES. Prints the
       per-class misses per delete and the reading rule's R per process.
 
-Rates are samples x PERIOD / DELETES per pass.
+Rates are samples x PERIOD / DELETES per pass. On both 4 Mi shapes a pass
+is 4,194,304 operations, deletes or inserts.
+
+With PEBS_PASSES=<k> in the environment, a process's samples are split into
+k passes at its k - 1 largest timestamp gaps, and each of those gaps must be
+at least GAP_FACTOR times the process's median sample interval, or the
+process stops the analysis. The insert sample (#1892) uses this: between its
+passes the probe only frees the array, a shorter pause than the delete
+shape's rebuild, so the fixed PASS_GAP_NS split is not relied on. Without it
+the fixed split stands, as the delete sample of record used.
 """
 import json
 import os
@@ -27,12 +36,15 @@ import sys
 PERIOD = 1009
 DELETES = 4194304
 PASS_GAP_NS = 50_000_000
+GAP_FACTOR = 10
 CLASSES = [
     "branchb_line1",
     "branchb_bitmap",
     "edge_tag",
     "branchu_scan",
     "branchu_count",
+    "leaf_keys",
+    "value_slot",
     "memcpy",
     "allocator",
     "other",
@@ -64,12 +76,35 @@ def text_bytes(lib):
 
 
 def split_passes(times):
-    """Pass index per sample: a new pass starts after a gap > PASS_GAP_NS."""
+    """Pass index per sample: a new pass starts after a gap > PASS_GAP_NS,
+    or, with PEBS_PASSES set, at the k - 1 largest gaps (module docstring)."""
     order = sorted(range(len(times)), key=lambda i: times[i])
+    k = int(os.environ.get("PEBS_PASSES", "0"))
+    if k > 1:
+        return split_k(times, order, k)
     idx = [0] * len(times)
     p = 0
     for k, i in enumerate(order):
         if k and times[i] - times[order[k - 1]] > PASS_GAP_NS:
+            p += 1
+        idx[i] = p
+    return idx
+
+
+def split_k(times, order, k):
+    gaps = [(times[order[j]] - times[order[j - 1]], j) for j in range(1, len(order))]
+    if len(gaps) < k:
+        sys.exit(f"STOP: {len(order)} samples cannot form {k} passes")
+    med = statistics.median(g for g, _ in gaps)
+    cuts = sorted(gaps, reverse=True)[: k - 1]
+    if min(g for g, _ in cuts) < GAP_FACTOR * max(med, 1):
+        sys.exit(f"STOP: a pass gap of {min(g for g, _ in cuts)} ns is under "
+                 f"{GAP_FACTOR} x the median sample interval {med} ns")
+    starts = sorted(j for _, j in cuts)
+    idx = [0] * len(times)
+    p = 0
+    for pos, i in enumerate(order):
+        while p < len(starts) and pos >= starts[p]:
             p += 1
         idx[i] = p
     return idx
@@ -187,6 +222,30 @@ def read(out_dir, classes_path):
     med = statistics.median(r_vals) if r_vals else float("nan")
     verdict = "GO" if med >= 0.50 else ("STOP" if med < 0.25 else "BETWEEN")
     print(f"\nmedian R over {len(r_vals)} N processes: {med:.4f} -> {verdict}")
+    per_class = class_medians(data, cmap)
+    print("\nN per-process median l1_miss per operation, passes 1-3 (the insert rule, #1892):")
+    for c in CLASSES:
+        tag = "  NAMED" if per_class[c] >= NAME_FLOOR else ""
+        print(f"  {c:<15} {per_class[c]:.4f}{tag}")
+
+
+NAME_FLOOR = 0.25
+
+
+def class_medians(data, cmap):
+    """Per class, the median over N's processes of its l1_miss per operation
+    on passes 1-3 (samples x PERIOD / DELETES / passes after the first)."""
+    vals = {c: [] for c in CLASSES}
+    for proc in data["N"].values():
+        cnt = {c: 0 for c in CLASSES}
+        for ev, p, off, dso in proc["samples"]:
+            if ev != "l1_miss" or p == 0:
+                continue
+            key = f"{off:x}" if off is not None else f"[{dso}]"
+            cnt[cmap.get(key, "other")] += 1
+        for c in CLASSES:
+            vals[c].append(cnt[c] * PERIOD / DELETES / max(1, proc["passes"] - 1))
+    return {c: statistics.median(v) if v else 0.0 for c, v in vals.items()}
 
 
 def artifact(out_dir, classes_path, lib, dest):
@@ -238,10 +297,15 @@ def artifact(out_dir, classes_path, lib, dest):
         a["fb_hit_per_delete"] = round(a["fb_hit"] * PERIOD / DELETES / (3 * n), 4)
     rs = [c["R"] for c in cells if "R" in c]
     med = statistics.median(rs)
+    reading = {"median_R": round(med, 4), "R_min": min(rs), "R_max": max(rs),
+               "verdict": "GO" if med >= 0.50 else ("STOP" if med < 0.25 else "BETWEEN")}
+    if run["provenance"].get("shape") == "judy_4m":
+        per_class = class_medians(data, cmap)
+        reading = {"class_median_l1_miss_pass1_3": {c: round(v, 4) for c, v in per_class.items()},
+                   "named_floor": NAME_FLOOR,
+                   "named": [c for c in CLASSES if per_class[c] >= NAME_FLOOR]}
     out = {"provenance": run["provenance"], "cells": cells, "classes": cmap,
-           "N_top_addresses_pass1_3": dict(top),
-           "reading": {"median_R": round(med, 4), "R_min": min(rs), "R_max": max(rs),
-                       "verdict": "GO" if med >= 0.50 else ("STOP" if med < 0.25 else "BETWEEN")}}
+           "N_top_addresses_pass1_3": dict(top), "reading": reading}
     with open(dest, "w") as f:
         json.dump(out, f, indent=1, sort_keys=True)
     print(out["reading"])

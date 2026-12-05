@@ -3,10 +3,12 @@
 
 README.md, "Diagnostic: which loads miss on the 4 Mi deletes".
 
-  diag_pebs_loads.py <out_dir> <n_lib_dir> <s_lib_dir> <probe>
+  diag_pebs_loads.py <out_dir> <n_lib_dir> <s_lib_dir> <probe> [<shape>]
 
-Runs `perf record` on `phase_probe del_4m 4` with the probe's perf control
-fifos, so only the four counted delete passes are sampled. Two precise
+Runs `perf record` on `phase_probe <shape> 4` with the probe's perf control
+fifos, so only the four counted passes are sampled. <shape> is `del_4m`
+(the default, the delete passes) or `judy_4m` (the insert passes, #1892;
+README.md, "Diagnostic: which loads miss on the 4 Mi inserts"). Two precise
 user-mode events on the cpu_core PMU, mem_load_retired.l1_miss and
 mem_load_retired.fb_hit, each sampled every 1,009 events. 18 processes in a
 fixed order (N N S repeated), one per pinned P-core in turn. Each process is
@@ -37,13 +39,16 @@ def sha256(path):
 
 def main():
     out, nlib, slib, probe = sys.argv[1:5]
+    shape = sys.argv[5] if len(sys.argv) > 5 else "del_4m"
+    if shape not in ("del_4m", "judy_4m"):
+        sys.exit(f"STOP: unknown shape {shape}")
     os.makedirs(out, exist_ok=True)
     libs = {"N": nlib, "S": slib}
     prov = bp.new_provenance(
         "stressng_comparison", 1679,
         "no ratio: per-delete rates of sampled precise load events (samples x period / deletes)",
-        diagnostic="PEBS sample of the 4 Mi delete loads, outside METHODOLOGY.md's pre-registration",
-        probe="scripts/phase_probe.c", shape="del_4m", passes=4, period=PERIOD, events=list(EVENTS),
+        diagnostic=f"PEBS sample of the {shape} loads, outside METHODOLOGY.md's pre-registration",
+        probe="scripts/phase_probe.c", shape=shape, passes=4, period=PERIOD, events=list(EVENTS),
         pmu="cpu_core", cell_isolation="process",
         hashes={"N": sha256(f"{nlib}/libJudy.so.1"), "S": sha256(f"{slib}/libJudy.so.1"),
                 "phase_probe": sha256(probe)},
@@ -67,7 +72,7 @@ def main():
                    "--control", f"fifo:{ctl},{ack}", "-c", str(PERIOD)]
             for e in EVENTS:
                 cmd += ["-e", e]
-            cmd += ["-o", f"{out}/{tag}.data", "--", probe, "del_4m", "4", ctl, ack]
+            cmd += ["-o", f"{out}/{tag}.data", "--", probe, shape, "4", ctl, ack]
             with open(f"{out}/{tag}.log", "w") as log:
                 rc = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
             load = bp.end_cell(start)

@@ -3121,6 +3121,52 @@ The bounds L1b and L2 hold on these runs, and no cell breaks the `max-rss` bound
 
 **Where this leaves the candidate.** The rule sends it on: it is written and pre-registered on its own, with gates fixed before any measurement. The sample bounds what it can remove on the hardware at about 0.62 misses per delete, the `level` load, and not the simulator's 1.50.
 
+## Diagnostic: which loads miss on the 4 Mi inserts ([#1892](https://github.com/orieg/expanse/issues/1892))
+
+**A diagnostic, not a pre-registered result.** There is no candidate for the 4 Mi insert gap. This sample names the loads that carry N's L1D misses on the inserts, so that a candidate can be written against them. Its reading rule decides only whether a candidate is written. A candidate is then pre-registered on its own, with gates fixed before any measurement.
+
+**Why this shape and these passes.** stress-ng repeats its insert, find and delete phases in one process, so its insert cells run on an allocator that has already been used. The repeated-phase diagnostic shows that N's first insert pass in a process is bimodal: 2.46–5.22 L1D-miss loads per insert, with the high state where `l1d.hwpf_miss` reads 0. Its later passes sit at 2.57 and 2.55 per insert against stock's 1.87 and 1.86 ([the repeated-phase result](#repeated-phase-result-reference-host)). Passes 1–3 are therefore the passes this sample reads, and pass 0 is reported apart.
+
+The C1′ screen cut simulated misses from 5.32 to 3.95 per insert, mostly on the `BranchB` bitmap word (1.50 → 0), with the `level` load at 1.50 and 1.40 ([its result](../../BENCHMARKING.md#result-a-branchb-without-pop_counts-the-deterministic-screens-1679)). That model has no prefetcher, so it cannot say which loads miss on the hardware.
+
+**Design, fixed before the run** (`scripts/diag_pebs_loads.py <out> <n_lib> <s_lib> <probe> judy_4m`; read with `PEBS_PASSES=4 scripts/diag_pebs_loads_analyze.py`):
+- **Arms.**
+  - N: main at `5a1309d40`, built by `scripts/build_layout_lib.sh` with no flag, as the 4 Mi diagnostics build main. Its sha256 is recorded when it is built, before the run.
+  - S: stock, the comparison's `76f121a8…`, used for per-insert totals only. No sampled S address is resolved, read or classified.
+- **Shape.** `phase_probe judy_4m 4`: four insert passes of `gen_index(i)` for `i` below 4,194,304 in one process. Each pass is bracketed by the probe's perf control. The array is freed between passes, outside the bracket. `SNG_LAYOUT` and `SNG_SELFCOUNT` are unset.
+- **Events, processes and symbols.** As in [the delete sample](#diagnostic-which-loads-miss-on-the-4-mi-deletes-1679):
+  - `perf record -c 1009` on `cpu_core/mem_load_retired.l1_miss/upp` and `cpu_core/mem_load_retired.fb_hit/upp`;
+  - 18 processes in the order N, N, S repeated six times, each pinned to one P-core of `0,2,…,14` in turn, with one load window each;
+  - one run under the host bench lock, between the host's hourly sync and the next;
+  - N's addresses resolved by function symbol and offset against N's own disassembly, unless a line-table build of the same commit has a byte-identical `.text`.
+- **Passes.** Between insert passes the probe only frees the array, a shorter pause than the delete shape's rebuild, so the fixed 50 ms gap split is not used. With `PEBS_PASSES=4`, each process's samples are split at their three largest timestamp gaps. Each of those gaps must be at least 10× that process's median sample interval, or the analysis stops.
+
+**Classes.** Each sampled N address goes in one class by its instruction and function:
+- `BranchB` line 1 (the `level` load, and the subexpanse count and pointer reads on line 1);
+- `BranchB` bitmap word;
+- the child `Edge` tag and pointer read on descent;
+- the `BranchU` slot scan;
+- the `BranchU` live-count word;
+- the leaf's key search and shift (`leaf_keys`);
+- the value slot written after the insert (`value_slot`);
+- the subarray copy (`memcpy`);
+- the allocator;
+- other.
+
+libc has no local symbols, so its samples form one class, as in the delete sample.
+
+**Reading rule.** For each class, `c` is the median over N's 12 processes of that class's `l1_miss` per insert on passes 1–3 (samples × 1,009 / 4,194,304 / 3).
+1. **Treatment check.** Every process exits 0 and splits into four passes, and every pass yields samples. At least 95% of N's `l1_miss` samples resolve to an instruction with a memory operand. Otherwise nothing below is read.
+2. **Named.** A class with `c` ≥ 0.25 is named. On these passes N's excess over stock is about 0.7 L1D misses per insert, from the repeated-phase means, so 0.25 is about a third of it. A candidate may be written against a named class and pre-registered on its own.
+3. **None named.** If no class reaches 0.25, the misses are spread over several loads. No candidate is written, and the classes are reported.
+4. If `BranchB` line 1 is named, the result is recorded beside [the delete sample](#load-sample-result-reference-host): the same load would then carry misses on both 4 Mi phases. That changes no gate of a future candidate by itself.
+- **Reported, not read:**
+  - every class's `l1_miss` and `fb_hit` per insert on pass 0 and on passes 1–3;
+  - N's and S's total `l1_miss` per insert per pass;
+  - how many N processes read above 4.5 L1D-miss loads per insert on pass 0, the first-pass high state.
+
+**Expected** (projected): not predicted.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
