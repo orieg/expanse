@@ -3114,6 +3114,92 @@ L2, C1, C2, the deterministic bounds, `memory-budget`, CI and the empty `crates/
 
 **Verdict.** INTERMEDIATE if every target and every bound holds (on the reference host only, if T3 is pending). Otherwise FAIL, recorded with the cell that broke it. The gate is not restated again for this change. An INTERMEDIATE is not a PASS: whether the change lands on it is the owner's decision.
 
+#### Pre-registration: a `BranchB` without `pop_counts`, level on line 0 ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+A frozen record (§8.8 commit 2), written before the candidate below was built or measured, and never reconciled in place with what the screens or runs measure. Results go to a result section after it.
+
+**The change under test.** `BranchB` in `crates/expanse/src/node.rs` loses `pop_counts`, and its fields are ordered `bitmap` (0..32), `version` (32), `level` (36), padding to 40, `subarrays` (40..104), padding to 128. The node stays 128 bytes at 64-byte alignment. A subexpanse's child count becomes the population count of its 32-bit bitmap word, which sits on line 0; subarray pointers 0..2 sit on line 0 and 3..7 on line 1. Shared and optimistic paths count through `shared_bitmap` (64-bit atomic loads), never through the plain `u32` subword. 64-bit engine only: `BranchB32` (`node32.rs`, `trie32.rs`) is not touched. This differs from the rejected #1740 order (the two records above) in one respect: #1740 kept `pop_counts` on line 1, so a visit that changed a child still read line 1.
+
+**Observed before this commit, and therefore not evidence for it.**
+- Callgrind's cache simulator with the reference host's P-core geometry (`--D1=49152,12,64 --LL=1310720,10,64 --I1=32768,8,64`) on main `20609fded`, C-ABI probe `phase_probe del_4m`: 6.73 simulated D1mr per delete against stock's 3.03, of which the `BranchB` bitmap word and `level` take 1.50 each (`docs/benchmarks/stressng_comparison/README.md`, "Diagnostic: which loads miss on the 4 Mi deletes"; per-load rows not committed).
+- The PEBS sample in the same section: the `level` load at `+0x74` misses L1D 0.628 times per delete on passes 1–3 (median of 12 processes), no `pop_counts` load is sampled as a miss, and the subarray-pointer load of subexpanses ≥ 4 misses 0.273 per delete.
+- #1740's simulated falls: 0.9639 per delete and 1.0688 per insert on the `instructions.rs` gen_4m arms.
+
+**Derived before the build** (`scripts/branchb_line_bounds.py`, commit `a10b1ee14`; unit tests pin every figure here). One byte-3 subtree of the `gen_index` key set is simulated through the ladder constants, counting the visits that touch a `BranchB`'s line 1:
+
+| per operation | inserts (`judy_4m`) | deletes (`del_4m`) |
+|---|---|---|
+| line-1 touches, main | 24831/16384 = 1.5156 | 193/128 = 1.5078 |
+| line-1 touches, this candidate | 3/8 = 0.3750 | 1/4 = 0.2500 |
+| direct fall, this candidate | 18687/16384 = **1.1406** | 161/128 = **1.2578** |
+| direct fall, #1740's order (reference) | 0.8911 | 0.9027 |
+| rebuild events (the model's band) | 0.0080 | 0.0079 |
+
+#1740's measured simulated falls exceed its direct falls by 1.199× (inserts) and 1.068× (deletes): fewer lines touched also evicts fewer others. The direct fall is a count of lines, not a prediction of misses.
+
+**Instruction cost, projected before the build** (x86-64 baseline build, which has no `popcnt` and lowers `count_ones` to a software sequence of about 12 instructions; x86-64-v3 has the instruction). Per visit that changes a `BranchB` child; pass-through visits and every lookup walk are unchanged, since no lookup reads `pop_counts`:
+- map insert adding a digit (`mutate_map.rs`): a `pop_counts` load plus the rank count becomes one fused count of rank and subexpanse population, about +3 instructions;
+- set insert adding a digit (`mutate.rs`, the flat walk): `branch_b_child_count` (two loads, an add and a multiply, #1865) becomes a count of the whole bitmap, about +45 instructions. #1865 measured the reverse change at −6.34% on `set_insert.random` and −6.83% on `set_insert.sparse`, so those two arms are projected to regress by about that much, which is above the CI gate's thresholds (§6);
+- removal that empties a child: a `pop_counts` load becomes one subexpanse count, about +11 instructions.
+These are projections; S4 is read on CI's numbers with call counts. **Projected verdict on S4: at risk on the set insert arms.**
+
+**Screens, deterministic, run first and in this order.** A screen that fails stops the sequence; its number is recorded here in the result section and in the pull request, and no hardware run follows.
+- **S0, correctness.** `scripts/gate.sh` green; Tier-1 Miri green in CI; the validator's `BranchB` check, with its `pop_counts` clause gone, still fails on a corrupted subarray size (a negative control in `validate.rs`'s tests).
+- **S1, deletes.** On `phase_probe del_4m` through the C ABI, under the geometry above (toggle `JudyLDel`), simulated D1mr per delete falls by at least 0.9 × 1.2578 = **1.132** against the merge base, and per-load attribution (`callgrind_annotate --auto=yes`) puts the fall on the `BranchB` header loads (`level`, the subexpanse count).
+- **S2, inserts.** The same on `phase_probe judy_4m` (toggle `JudyLIns`): a fall of at least 0.9 × 1.1406 = **1.027** per insert, on the same loads.
+- **S3, cache bound.** No `instructions.rs` arm's simulated L1D misses, read plus write, rise by more than 0.5% against the merge base (`scripts/cachesim_arms.py`, both builds in one container). This covers every arm, a superset of #1740's bounded families.
+- **S4, instructions.** CI's `instruction-counts` job green with **no** `allow-regression:` line, and every arm above +0.1% on the baseline or the x86-64-v3 suite disclosed with its call counts (§6). The same for `wasm-fuel` against main at the merge base. **Why this differs from #1740's "every arm ≤ +0.1%":** #1740 moved fields and retired identical instructions on all 305 arms; this change replaces a stored count with a computed one by construction, so the bound is the §6 review rule (disclosure with call counts) under the CI gate, not identity. A failing S4 is not overridden.
+
+**Hardware gates, stated now, run only on the owner's approval after S0–S4 hold.** Arms, definitions (G/M, G/S, M/S, BCa, verdict rule, void rule, 12 rounds) are #1740's first record's, unchanged.
+- **T1.** `sng_judy_4m` delete rate (`judy-delete-operations-per-sec`) G/S lower end at least 1.0 at W = 1 and W = 2 in both of two reference-host runs.
+- **T2.** `sng_judy_4m` delete rate G/M lower end above 1.0 at every W in both runs, on the reference host and on the second host (AMD Ryzen 9 9955HX). If the second host's bench lock is not free, T2 is pending there and the verdict says so.
+
+**Bounds, every one of which must hold.** Restated verbatim from #1740's first record where they apply:
+
+| instrument | arm or cell | bound |
+|---|---|---|
+| stress-ng, both hosts | every primary cell-metric (L1) | not SLOWER against stock (G/S) where M/S is FASTER or EQUIVALENT |
+| stress-ng, both hosts | every primary cell-metric (L2) | G/M upper end not below 0.98 in both runs |
+| `compare` | every lookup and iteration cell (C1) | not SLOWER against a competitor at the head where FASTER or EQUIVALENT at the base |
+| `compare` | every lookup and iteration cell (C2) | shift lower end not above 1.02 in both pairings |
+| `memory-budget` | every row | unchanged |
+| CI | full workspace tests (`PROPTEST_CASES=500`), Tier-1 Miri, the differential oracle against stock | pass |
+| `git diff` | `crates/expanse-capi`, `include/` | empty |
+
+L1 is the first record's, not the second record's L1b: this record is no looser than #1740's first. Two bounds are added, and none is dropped:
+- **Inserts.** `sng_judy_4m` insert rate G/M upper end not below 1.0 in both runs at any W, on either host. #1740's T2 required an insert *gain*; this candidate targets deletes, so the insert phase becomes a no-loss bound, which is stricter than L2 for that metric.
+- **`sng_sm_judy_big` W = 8 `judy-gets-per-sec`**, the cell that broke #1740's L1: G/M point estimate at least 0.998 in both runs and upper end at least 1.000 in at least one run, on each host. L1 applies to it as well.
+- The deterministic rows of #1740's table (x86-64, smoke, AArch64 Callgrind and wasm fuel at ≤ +0.1%; the cache-simulator bound on five arm families) are replaced by S3 and S4 above, for the reason stated under S4.
+
+**Control cells**, reported beside the verdict, with a prediction each:
+- `compare` `map_get/random/1000000/hit` and `set_lookup/random/1000000/hit`: lookups read `level` on line 0 at the head, as under #1740, whose C2 pairings did not slow them; predicted shift ≤ 1.0, not gated beyond C1/C2.
+- `compare` `map_iter/random/10000`, a scan cell #1740 read slower in both pairings (1.003, 1.002): predicted within C2, no direction predicted.
+- `dns_names` `dns_get` `expanse_ordered` at its largest population: the DNS trie has no `BranchB` (`dns.rs`), so a **predicted null**: shift interval containing 1.0.
+- `concurrency` `writer_scaling` map writer cell at W = 2: shared trees count through atomic bitmap loads where they loaded a 16-bit count; reported, no direction predicted.
+
+**Phase counters, pre-registered** (`scripts/diag_phase_counters.py`, `SNG_PHASE_SET=branchb_inc`, `run.sh <run> <host> phase_branchb_inc`; written with this commit, not run). Arms G, M (`SNG_INC_HEAD`, `SNG_INC_BASE`) and S. Shapes `del_4m` and `judy_4m`, each four repetitions in one process, and `del_1k` (10,000 repetitions) as the placement control. Groups `mem` and `stall` under `perf stat`, and `pf` self-counted per repetition (`SNG_SELFCOUNT=1`, `SNG_LAYOUT=3`, as in the repeated-phase diagnostic). 12 rounds, two runs, reference host, under the bench lock and the comparison's pin.
+- *Per-process state.* A 4 Mi repetition is in the high-miss state if its `l1d.hwpf_miss` reads 0 (the association the repeated-phase diagnostic recorded), and low otherwise. Readings use repetitions 1–3 in the low state only; the count of high-state repetitions per arm is reported.
+- *Reading.* G/M of `mem_load_retired.l1_miss` per delete, BCa 95% over process means: the candidate is read as removing hardware misses if the upper end is below 1.0 in both runs. The fall in misses per delete is compared with the PEBS ceiling below. `del_1k` G/M is reported; a `del_1k` interval excluding 1.0 in both runs is read as a placement effect and noted against the 4 Mi readings.
+
+**Expected (projected, not measured).** Scaling #1740's measured G/M point estimates by the ratio of direct falls (1.2578 / 0.9027 = 1.393 on deletes, 1.1406 / 0.8911 = 1.280 on inserts), on the hypothesis that the rate gain is proportional to the line-1 touches removed: delete rate +4.6% to +6.0% on the reference host and +2.2% to +3.6% on the second host; insert rate +2.6% to +4.1% on the reference host and −0.3% to +1.0% on the second. The second host did not show #1740's insert gain, which this scaling cannot represent. Hardware ceiling from the PEBS sample: of 0.628 `level`-load misses per delete, the visits that stop touching line 1 carry 0.524 if the misses spread evenly over the visits (an unmeasured assumption); T1 asks the candidate to close most of the delete gap to stock, and nothing above predicts that it will.
+
+**Verdict.** PASS only if S0–S4, T1, T2 and every bound hold. Otherwise FAIL, recorded with the screen, target or cell that broke it; the change is not merged and no bound is moved (§8.19).
+
+#### Result: a `BranchB` without `pop_counts`, the deterministic screens ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+*Recorded apart from the frozen record above, which is not edited. Verdict under that record: **FAIL at S3**, so the sequence stopped there: S4 was not read on CI and no hardware run follows (§8.19). The candidate is not merged.*
+
+(measured: Callgrind 3.22.0 cache simulator, `--D1=49152,12,64 --LL=1310720,10,64 --I1=32768,8,64`, rustc 1.99.1, Ubuntu 24.04 container on an x86-64 host; base `2c654f4e4`, head `56884b927`, each built in its own tree and target directory; artifacts `docs/benchmarks/stressng_comparison/results/branchb_no_popcounts/cachesim_probe.json` and `cachesim_arms.json`) (workloads: phase_del_4m, phase_judy_4m, core_instructions)
+
+- **S0: met locally, Miri not read.** `scripts/gate.sh` green at `56884b927` (98 test binaries, 2,439 tests passed; `expanse-php` and `expanse-py` excluded as the gate excludes them). The validator's negative control (`validate::tests::branch_b_subarray_sized_by_the_bitmap`) fails a ninth bit set over a spare slot. Tier-1 Miri runs only on a full CI run, which a failed screen does not start.
+- **S1: met.** `phase_probe del_4m`: 6.7325 → 5.3488 simulated D1mr per delete, a fall of **1.3837** against the 1.132 floor. Per load: the `level` load 1.5024 → 1.4460 (it is now the first touch of line 0), the bitmap-word load 1.5006 → 0.0000 (same line, already present), and the subarray-pointer add for subexpanses 3–7 0 → 0.2499, the 1/4 per delete the bound derives for line-1 touches that remain.
+- **S2: met.** `phase_probe judy_4m`: 5.3161 → 3.9530 per insert, a fall of **1.3631** against the 1.027 floor. Per load: `level` 1.4968 → 1.4018, bitmap word 1.4967 → 0.0000, subarray-pointer loads on line 1 0 → 0.3621 (0.2803 + 0.0819), against the derived 0.375.
+- **S3: FAIL.** 23 of 319 `instructions.rs` arms have simulated L1D misses (read + write) more than 0.5% above the base. 22 are 32-bit arms (`map32_*`, `set32_*`, `sync32_*`), whose engine this change does not touch: all 53 32-bit arms retire identical instructions at base and head, the counts are small (4 → 5 on `set32_iterate.sequential`, 193 → 212 on `map32_remove.clustered`), and the extra misses sit in `trie32.rs`, glibc `malloc` and the bench harness. The 23rd is `sync_set_next_after_scan.sequential`, 126 → 127 (+0.79%), its extra miss in `sync_nav.rs`. The cause of these moves is not measured; the bound is applied as registered and is not moved.
+- **Beside the screens, not read as a verdict.** On the same replica, the x86-64 baseline build changes the instructions of 113 of 319 arms: 77 rise above +0.1%, the largest `set_subtree_split.e1024` +9.89%, `set_insert.random` +5.89% and `set_insert.sparse` +5.26% (projected above at about #1865's 6.3% and 6.8%), and 14 fall below −0.1%. On the probe, the C ABI's inserts retire 13.7 more instructions each (+2.15%) and its deletes 7.4 more (+1.06%). CI's `instruction-counts` job, which S4 reads, did not run; by its >5% single-arm rule these replica counts would fail it. Lookups are unchanged in instructions and lose misses: `map_get.random` 123,139 → 118,412 D1mr, `set_contains.random` 98,471 → 94,819.
+- **Disassembly.** No `%fs:` access in any map or set insert or remove walk of either library; every walk loads `level` as one byte (`movzbl 0x24(…)`), so no load merges `version` and `level`.
+
+**Where this leaves the candidate.** The line saving is real in the model and larger than the bound required on both 4 Mi phases. It fails a cache bound on arms of an engine it does not change, and the replica's instruction counts show the cost the pre-registration projected on set inserts. Recorded as a negative and not re-registered: the candidate is closed unmerged with [PR 1890](https://github.com/orieg/expanse/pull/1890). Its code, and the commits this section and the record above cite (`a10b1ee14`, `56884b927`), stay on the branch `perf/1679-branchb-line0` at `8800b59e`; only the bounds script, the pre-registration and these artifacts are on `main`. A further attempt on this layout would be a new record with its own label ceiling (§8.19), and would first need a subexpanse count that costs set inserts less than a software population count on the baseline build.
+
 **Trie-adversarial key classes (workload: `core_compare`)** *(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0, `performance` governor, pinned to CPUs 0-15; commit `4659016f`; runs [43126394060](https://github.com/orieg/expanse/actions/runs/43126394060) and [43133695465](https://github.com/orieg/expanse/actions/runs/43133695465), host guard quiet; artifacts [`results/baseline_compare_adversarial.json`](../results/baseline_compare_adversarial.json) and [`results/baseline_compare_adversarial_run2.json`](../results/baseline_compare_adversarial_run2.json))*. The `set_lookup` and `map_get` groups also run the five classes of [Barrett's Judy versus hash-table comparison](https://www.nothings.org/computer/judy/) (`workload_common::KeyGen`): `rand22`, 22 random bits in the low bytes (a dense random $2^{22}$ sub-range; 890,427 distinct keys of 1M draws, 9,986 of 10k); `rand22_bswap`, the same keys byte-reversed into the top bytes; `ascii_upper` and `ascii_alnum`, one character per byte; and `stride64`, `i * 64`. `map_get` gained a `miss` arm on every distribution, listed below for the four TESTING.md classes too. Misses come from the population's own generator resumed at N and rejected on membership (AGENTS.md §8.6). Cells and ratios are built as in the tables above: unions of the two runs' BCa intervals, † where a cell's two run intervals do not overlap; every ratio interval is a plain BCa interval (`bca`) in both runs. Worst foreign load in any arm's window: 0.02 core-equivalents in run 1 and 0.03 in run 2. Only the new arms are published from this pair; the other arms it re-measured are in the artifacts, and the tables above stay on the 82eb56af pair. `HashSet`/`HashMap` here are `std::collections`'s, with SipHash-1-3.
 
 **`ExpanseSet`, 10,000 keys** (ns per lookup; ratios are Expanse's time over the competitor's):
