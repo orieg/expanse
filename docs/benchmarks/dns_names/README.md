@@ -1544,6 +1544,31 @@ Held bytes of the DNS map at n = 1,000 against `knot_qp`'s 46,472, NodeAlloc::by
 
 In shuffled order both changes together stay above `knot_qp` until empty pages are returned, which is what M1 and N1 would have read. The loss at n = 1,000 in the A11 section stands.
 
+## How much of a Knot DNS server's time its name lookup takes
+
+Every section above times an index by itself. This one profiles a running Knot DNS server, to bound what a faster index could save it. It is a diagnostic: one `perf` profile per row, no prediction, no verdict and no interval, and the spread between two profiles of one row was not measured. The figures are `results/knot_lookup_share.json` (measured: 2 x Intel(R) Xeon(R) CPU E5-2697 v4 @ 2.30GHz, 72 threads, Linux 5.15.0-198-generic, Knot DNS 3.6.2 `a6dada04`). No result here has had independent review.
+
+- Server: `third_party/knot` built with `-O2 -g -fno-omit-frame-pointer` in a container on a host that is not the suite's reference host, not pinned and not quiet; the load generator ran on the same machine.
+- Zone: example. with N names h{i}.z{i mod 1000}, one A record each, loaded from a zone file. Queries: up to 1,000,000 A queries, half for stored h-names and half for absent x-names under the same 1,000 parents, shuffled with Python random.Random(1800).
+- Profile: `perf record -F 1999 -g -p <knotd> for 20 s, started 10 s into the load; perf report --children --sort symbol,dso`. No sample was lost in any row.
+
+Each share is of the server process's sampled cycles and includes what the function calls. `zone_contents_find_dname` calls `zone_tree_get_less_or_equal` (`src/knot/zone/contents.c`), which calls the qp-trie's `trie_get_leq` (`src/knot/zone/zone-tree.c`), so the three columns nest and do not add.
+
+| Serving path | Names | Replies per second | Kernel | `zone_contents_find_dname` | `zone_tree_get_less_or_equal` | `trie_get_leq` | `trie_get_try` | `nsec_prove_nxdomain` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| UDP, unsigned zone | 10,000 | 669,811 | 76.8% | 8.4% | 6.4% | 5.5% | 0.3% | not sampled |
+| UDP, unsigned zone | 1,000,000 | 731,612 | 70.4% | 14.5% | 12.3% | 9.4% | 0.4% | not sampled |
+| UDP, signed zone, DO bit set | 10,000 | 548,665 | 62.2% | 9.8% | 7.5% | 6.5% | 0.3% | 7.2% |
+| UDP, signed zone, DO bit set | 1,000,000 | 514,042 | 59.1% | 13.7% | 11.5% | 9.1% | 0.3% | 7.1% |
+| XDP on a veth pair, unsigned zone | 10,000 | 156,886 | 59.0% | 14.3% | 10.8% | 9.1% | 0.5% | not sampled |
+| XDP on a veth pair, unsigned zone | 1,000,000 | 166,320 | 49.4% | 25.7% | 22.3% | 16.4% | 0.7% | not sampled |
+
+- The server answers through the ordered lookup, the name at or before the one asked: the exact lookup `trie_get_try` is at most 0.7% in any row.
+- An index whose ordered lookup cost nothing would free at most the `trie_get_leq` share: 5.5% to 9.4% over UDP, 6.5% to 9.1% with a signed zone and 9.1% to 16.4% on the XDP rows. What an index that is faster, not free, would save is smaller, and was not measured here.
+- Over UDP most of the server's time is in the kernel. With a signed zone the kernel's share falls and the denial proof `nsec_prove_nxdomain` appears, at a share close to the lookup's.
+- The XDP rows describe a veth pair, not a network card: the server ran 1 XDP queue in native mode on one end of a veth pair, server end in a network namespace, offloads off, and was overloaded, answering 38.6% to 39.2% of the queries sent. The kernel share there is the veth path's; on a card with a native XDP driver it is unmeasured.
+- Not covered: NSEC3 zones, TCP, DoT and DoQ, more than one zone, a zone shape other than this one, and a pinned or quiet host.
+
 ## Reproduce
 
 ```bash

@@ -770,6 +770,72 @@ def a12_section(results: Path) -> list[str]:
     return out
 
 
+def knot_share_section(results: Path) -> list[str]:
+    """Share of a running Knot DNS server's CPU time spent in its zone-tree lookup."""
+    path = results / "knot_lookup_share.json"
+    if not path.is_file():
+        return []
+    d = json.loads(path.read_text(encoding="utf-8"))
+    cols = ("zone_contents_find_dname", "zone_tree_get_less_or_equal", "trie_get_leq",
+            "trie_get_try", "nsec_prove_nxdomain")
+    label = {"udp": "UDP, unsigned zone", "signed": "UDP, signed zone, DO bit set",
+             "xdp": "XDP on a veth pair, unsigned zone"}
+
+    def share(p: dict, sym: str) -> str:
+        v = p["symbols"].get(sym)
+        return f"{v['inclusive_pct']:.1f}%" if v else "not sampled"
+
+    def leq_range(mode: str) -> str:
+        v = [p["symbols"]["trie_get_leq"]["inclusive_pct"] for p in d["profiles"]
+             if p["mode"] == mode]
+        return f"{min(v):.1f}% to {max(v):.1f}%"
+
+    xdp = [p["load"]["answered_pct"] for p in d["profiles"] if p["mode"] == "xdp"]
+    exact = max(p["symbols"]["trie_get_try"]["inclusive_pct"] for p in d["profiles"])
+    host, knot = d["host"], d["knot"]
+    out = ["## How much of a Knot DNS server's time its name lookup takes", "",
+           "Every section above times an index by itself. This one profiles a running Knot DNS "
+           "server, to bound what a faster index could save it. It is a diagnostic: one `perf` "
+           "profile per row, no prediction, no verdict and no interval, and the spread between "
+           "two profiles of one row was not measured. The figures are "
+           f"`results/knot_lookup_share.json` (measured: {host['cpu']}, {host['threads']} "
+           f"threads, Linux {host['kernel']}, Knot DNS {knot['version']} `{knot['commit']}`). "
+           "No result here has had independent review.", "",
+           f"- Server: `{knot['source']}` built with `{knot['cflags']}` in a container on a "
+           "host that is not the suite's reference host, not pinned and not quiet; the load "
+           "generator ran on the same machine.",
+           f"- Zone: {d['zone']}. Queries: {d['queries']}.",
+           f"- Profile: `{d['profile']}`. No sample was lost in any row.", "",
+           "Each share is of the server process's sampled cycles and includes what the "
+           "function calls. `zone_contents_find_dname` calls `zone_tree_get_less_or_equal` "
+           "(`src/knot/zone/contents.c`), which calls the qp-trie's `trie_get_leq` "
+           "(`src/knot/zone/zone-tree.c`), so the three columns nest and do not add.", "",
+           "| Serving path | Names | Replies per second | Kernel | `zone_contents_find_dname` "
+           "| `zone_tree_get_less_or_equal` | `trie_get_leq` | `trie_get_try` "
+           "| `nsec_prove_nxdomain` |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for p in d["profiles"]:
+        out.append(f"| {label[p['mode']]} | {p['names']:,} | {p['load']['replies_per_s']:,} | "
+                   f"{p['kernel_pct']:.1f}% | " + " | ".join(share(p, c) for c in cols) + " |")
+    out += ["",
+            "- The server answers through the ordered lookup, the name at or before the one "
+            f"asked: the exact lookup `trie_get_try` is at most {exact:.1f}% in any row.",
+            "- An index whose ordered lookup cost nothing would free at most the `trie_get_leq` "
+            f"share: {leq_range('udp')} over UDP, {leq_range('signed')} with a signed zone and "
+            f"{leq_range('xdp')} on the XDP rows. What an index that is faster, not free, "
+            "would save is smaller, and was not measured here.",
+            "- Over UDP most of the server's time is in the kernel. With a signed zone the "
+            "kernel's share falls and the denial proof `nsec_prove_nxdomain` appears, at a "
+            "share close to the lookup's.",
+            f"- The XDP rows describe a veth pair, not a network card: the server ran {d['modes']['xdp'].split(';')[0]}, and was "
+            f"overloaded, answering {min(xdp):.1f}% to {max(xdp):.1f}% of the queries sent. "
+            "The kernel share there is the veth path's; on a card with a native XDP driver "
+            "it is unmeasured.",
+            "- Not covered: NSEC3 zones, TCP, DoT and DoQ, more than one zone, a zone shape "
+            "other than this one, and a pinned or quiet host.", ""]
+    return out
+
+
 def walk_line(results: Path) -> str:
     """The predecessor steps' move to the slot walk: its counts, from the committed replica."""
     path = results / "callgrind_a10_slot_walk.json"
@@ -1640,6 +1706,7 @@ def render(results: Path = RESULTS) -> str:
     if i_any:
         out += a11_section(i_mem, V)
     out += a12_section(results)
+    out += knot_share_section(results)
 
     out += ["## Reproduce", "",
             "```bash", "docs/benchmarks/dns_names/run.sh          # full run, on the Linux reference host",
