@@ -42,7 +42,7 @@ SECTIONS
     . = ALIGN(. - 0xb80, 4096) + 0xb80;
     *(.text.JudyLIns)
     . = ALIGN(. - 0xcc0, 4096) + 0xcc0;
-    *(.text._R*12expanse_trie10mutate_map25map_insert_with_path_flat)
+    *(.text._R*12expanse_trie10mutate_map25map_insert_with_path_flatK*)
     . = ALIGN(. - 0xe80, 4096) + 0xe80;
     *(.text._R*12expanse_trie10mutate_map15write_map_immedK*)
     . = ALIGN(. - 0x280, 4096) + 0x280;
