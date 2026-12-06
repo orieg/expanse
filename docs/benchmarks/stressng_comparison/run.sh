@@ -2,7 +2,7 @@
 # ==============================================================================
 # One independent run of the stress-ng x Judy comparison (METHODOLOGY.md).
 #
-#   docs/benchmarks/stressng_comparison/run.sh <run_number> <host_label> [lib_ab|counters|layout|phase|delete|delete_main|phase_delete|phase_delete_fe|phase_delete_ms|phase_delete_acct|phase_promote2|ms_attribution|misp_attribution|misp_increment|phase_big_main|phase_big_layout|phase_big_pfn|phase_big_pf|phase_branchb_inc|phase_insert_blocks|sm_main|hj_main|hj_leak|hj_perf|increment]
+#   docs/benchmarks/stressng_comparison/run.sh <run_number> <host_label> [lib_ab|counters|layout|phase|delete|delete_main|phase_delete|phase_delete_fe|phase_delete_ms|phase_delete_acct|phase_promote2|ms_attribution|misp_attribution|misp_increment|phase_big_main|phase_big_layout|phase_big_pfn|phase_big_pf|phase_branchb_inc|phase_insert_blocks|phase_insert_inc|sm_main|hj_main|hj_leak|hj_perf|increment]
 #
 # With `lib_ab`, the run is the old-vs-new library diagnostic of README.md
 # (scripts/diag_lib_ab.py) instead of the pre-registered comparison; it needs
@@ -146,6 +146,10 @@ case "${MODE}" in
   # (#1892), N the latency sample's library (SNG_MAIN) against stock.
   phase_insert_blocks) SNG_PHASE_SET=insert_blocks SNG_PHASE_ROUNDS=12 python3 "${SCRIPT_DIR}/scripts/diag_phase_counters.py" "${RUN}" "${HOST_LABEL}" \
                 "${SNG_D}/results/diag_insert_blocks_${SNG_MAIN:?}_${HOST_LABEL}_run${RUN}" ;;
+  # An insert-path increment, head G against merge base M and stock, on the
+  # 4 Mi inserts (#1892; SNG_INC_HEAD, SNG_INC_BASE; libraries built first).
+  phase_insert_inc) SNG_PHASE_SET=insert_inc SNG_PHASE_ROUNDS=12 python3 "${SCRIPT_DIR}/scripts/diag_phase_counters.py" "${RUN}" "${HOST_LABEL}" \
+                "${SNG_D}/results/diag_insert_inc_${SNG_INC_HEAD:?}_${HOST_LABEL}_run${RUN}" ;;
   ms_attribution) SNG_PHASE_SET=delete_ms python3 "${SCRIPT_DIR}/scripts/diag_ms_attribution.py" "${RUN}" "${HOST_LABEL}" \
                 "${SNG_D}/results/diag_ms_attribution_${HOST_LABEL}_run${RUN}" ;;
   misp_attribution) SNG_ATTR=misp SNG_PHASE_SET=gets_main python3 "${SCRIPT_DIR}/scripts/diag_ms_attribution.py" "${RUN}" "${HOST_LABEL}" \
