@@ -449,30 +449,13 @@ unsafe fn map_insert_flat_step<const KEEP: bool, const POP: bool>(
             map_insert_flat_swar::<KEEP>(a, edge, key, val, level, path)
         }
     }
+    // No dispatch on this target: a direct self-call, as before the
+    // dispatch existed, so the walk stays recursive and out of line here.
     #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
     // SAFETY: forwarded contract.
     unsafe {
-        map_insert_flat_plain::<KEEP>(a, edge, key, val, level, path)
+        map_insert_with_path_flat::<KEEP, false>(a, edge, key, val, level, path)
     }
-}
-
-/// The flat walk's re-entry on targets with no `popcnt` dispatch.
-///
-/// # Safety
-///
-/// Same contract as [`map_insert_with_path`] for a plain tree.
-#[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
-#[inline(never)]
-unsafe fn map_insert_flat_plain<const KEEP: bool>(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    val: u64,
-    level: u8,
-    path: &mut InsertPathMap,
-) -> (Option<u64>, *mut u64) {
-    // SAFETY: forwarded caller contract.
-    unsafe { map_insert_with_path_flat::<KEEP, false>(a, edge, key, val, level, path) }
 }
 
 /// Iterative flat descent without function recursion or version checks for single-threaded maps.
@@ -2201,8 +2184,18 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
         // SAFETY: forwarded contract; `available()` reported `popcnt`.
         return unsafe { map_remove_popcnt::<NESTED>(a, edge, key, level, cover) };
     }
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
     // SAFETY: forwarded contract.
-    unsafe { map_remove_swar::<NESTED>(a, edge, key, level, cover) }
+    unsafe {
+        map_remove_swar::<NESTED>(a, edge, key, level, cover)
+    }
+    // No dispatch on this target: the body runs here, and its recursion
+    // calls back into this function, as before the dispatch existed.
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_body::<false, NESTED, false>(a, edge, key, level, cover)
+    }
 }
 
 /// One recursive step of the plain walk, staying in the clone `POP` names.
@@ -2225,8 +2218,16 @@ unsafe fn map_remove_step<const OCC: bool, const NESTED: bool, const POP: bool>(
         // clone, which runs only where `popcnt_rt::available()` held.
         return unsafe { map_remove_popcnt::<NESTED>(a, edge, key, level, cover) };
     }
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
     // SAFETY: forwarded contract.
-    unsafe { map_remove_swar::<NESTED>(a, edge, key, level, cover) }
+    unsafe {
+        map_remove_swar::<NESTED>(a, edge, key, level, cover)
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove::<OCC, NESTED>(a, edge, key, level, cover)
+    }
 }
 
 /// The portable clone of the plain walk.
@@ -2234,6 +2235,7 @@ unsafe fn map_remove_step<const OCC: bool, const NESTED: bool, const POP: bool>(
 /// # Safety
 ///
 /// Same contract as [`map_remove`].
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
 #[inline(never)]
 unsafe fn map_remove_swar<const NESTED: bool>(
     a: &NodeAlloc,
