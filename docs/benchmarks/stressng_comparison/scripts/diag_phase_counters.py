@@ -143,6 +143,15 @@ elif SET == "branchb_inc":
     SHAPES = [("del_4m", REPS, REPS * 4_194_304), ("judy_4m", REPS, REPS * 4_194_304),
               ("del_1k", 10_000, 10_000 * 1024)]
     PREFLIGHT = ("del_4m", 1, "G")
+elif SET == "insert_blocks":
+    # Blocked loads, memory clears and store-buffer stalls on the 4 Mi
+    # inserts (README.md, "Diagnostic: blocked loads and memory clears on the
+    # 4 Mi inserts", #1892): N is the library the latency sample measured
+    # (SNG_MAIN, `067d41e0…`), against stock. The shape and its four passes
+    # are the latency sample's; all four passes are counted.
+    ARMS = {"N": f"{driver.D}/expcompat-{os.environ['SNG_MAIN']}/lib", "S": driver.ARMS["S"]}
+    SHAPES = [("judy_4m", 4, 4 * 4_194_304)]
+    PREFLIGHT = ("judy_4m", 1, "N")
 else:
     sys.exit(f"STOP: unknown SNG_PHASE_SET {SET}")
 # Shapes whose probe prints per-repetition counts and frames (SNG_LAYOUT=3).
@@ -175,6 +184,18 @@ elif SET == "promote2":
 elif SET == "delete_acct":
     GROUPS = {"acct": ["slots", "idq_uops_not_delivered.core", "cycle_activity.stalls_total",
                        "br_inst_retired.near_taken"]}
+elif SET == "insert_blocks":
+    GROUPS = {
+        "blk": ["ld_blocks.store_forward", "ld_blocks.data_unknown", "ld_blocks.no_sr",
+                "ld_blocks.address_alias"],
+        "clr": ["machine_clears.memory_ordering", "machine_clears.disambiguation",
+                "int_misc.recovery_cycles", "resource_stalls.sb"],
+        # bound_on_loads and stalls_l1d_miss share a process, so their
+        # difference is the execution stall with only L1D-hitting loads out.
+        "exe": ["exe_activity.bound_on_loads", "cycle_activity.stalls_l1d_miss",
+                "exe_activity.bound_on_stores", "cycle_activity.stalls_total"],
+        "ls": ["mem_inst_retired.all_loads", "mem_inst_retired.all_stores"],
+    }
 if SET in ("big_layout", "big_pfn"):
     GROUPS = {"mem": GROUPS["mem"]}
 elif SET in ("big_pf", "branchb_inc"):
@@ -337,7 +358,8 @@ def main():
     if SET == "delete_acct" and driver.sha256(f"{ARMS['A']}/libJudy.so.1") == driver.sha256(f"{ARMS['D']}/libJudy.so.1"):
         sys.exit("STOP: arms A and D are the same file, so the feature did not build in")
     prov = bp.new_provenance(
-        "stressng_comparison", 1679 if SET.startswith("delete") or SET == "branchb_inc" else 1680,
+        "stressng_comparison", (1679 if SET.startswith("delete") or SET == "branchb_inc"
+                                 else 1892 if SET == "insert_blocks" else 1680),
         "N/S, N64/S and N64/N: the ratio of two arms' means of one user-mode counter over the "
         "measured phase, with a two-sample BCa 95% interval over the run's rounds",
         repo_root=driver.REPO_ROOT, host_label=host, run=run, rounds=ROUNDS,

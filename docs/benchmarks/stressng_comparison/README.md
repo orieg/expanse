@@ -3277,6 +3277,37 @@ The total sampled `L` per insert reads N 9.879–10.167 against S 8.365–8.470 
 
 **What the failed sample still shows, as a lead only.** `other` carries most of N's sampled latency, and it is not a class the insert load sample named: 23 of the 40 N addresses with the most `ins_lat` on passes 1–3 are stack reloads (`mov …(%rsp)`), adding to 5.434 of the 8.124 cycles per insert, almost all served from L1D. A miss count could not see them, because they hit. Why a stack reload served from L1D shows an instruction latency near 15 cycles is not measured here (hypothesis: a dependency on a recent store); the throttled sample cannot rank it, and stock's addresses are never resolved, so the two arms' stack traffic is not compared.
 
+## Diagnostic: blocked loads and memory clears on the 4 Mi inserts ([#1892](https://github.com/orieg/expanse/issues/1892))
+
+**A diagnostic, not a pre-registered result.** METHODOLOGY.md does not cover it, and nothing below changes a verdict above.
+
+**Question.** [The latency sample](#latency-sample-result-reference-host) failed its treatment check. As a lead only, it showed stack reloads in N's `map_insert_with_path_flat` with high instruction latency (`ins_lat`) but almost no cache latency (`weight`). `ins_lat` runs from the load's dispatch to its completion, and `weight` covers only the cache access, so the reloads wait before they reach the cache. N's disassembly puts most of that latency at two sites: one reload at the top of the descent loop, after the child `Edge` tag load, and seven reloads in the `BranchB` new-child block, after its stores to the node. Is the wait a blocked load or a memory clear that stock's inserts do not pay? If it is, removing those reloads becomes a candidate. If not, the lead is closed. A second explanation is not excluded: the reloads may complete quickly and then wait behind an older miss, in which case they cost nothing. That explanation predicts no excess in these counters, so the lead is closed in that case too. Whole-program counts are compared, so no stock address is resolved.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_blocks`, which runs `scripts/diag_phase_counters.py` with `SNG_PHASE_SET=insert_blocks`; `SNG_MAIN=60890316`):
+- **Arms.** N is the latency sample's library, `067d41e0…`. S is stock, `76f121a8…`.
+- **Shape.** `phase_probe judy_4m 4`, the latency sample's shape. The counters are enabled around all four passes, 16,777,216 inserts per process.
+- **Groups**, each beside the fixed `cycles` and `instructions`, user mode on `cpu_core`:
+  - `blk`: `ld_blocks.store_forward`, `ld_blocks.data_unknown`, `ld_blocks.no_sr`, `ld_blocks.address_alias`;
+  - `clr`: `machine_clears.memory_ordering`, `machine_clears.disambiguation`, `int_misc.recovery_cycles`, `resource_stalls.sb`;
+  - `exe`: `exe_activity.bound_on_loads`, `cycle_activity.stalls_l1d_miss`, `exe_activity.bound_on_stores`, `cycle_activity.stalls_total`;
+  - `ls`: `mem_inst_retired.all_loads`, `mem_inst_retired.all_stores`.
+- **Preflight, rounds, discard and void rules** as in the phase-counter design. Each event first counts alone and then in its group on one N process, and the run stops if an event counts alone but reads 0 in its group, or if any row runs below 100% of the time. There are 12 rounds per run, each round running every group on both arms in a shuffled order. Two runs, one after the other, under the bench lock.
+- `scripts/diag_phase_counters_analyze.py` writes `results/diagnostic_insert_blocks_ref_run{1,2}.json`.
+
+**Reading rule, N against S, over both runs.**
+1. **Gap.** If N's `cycles` lower bound does not exceed 1 in both runs, the reading is NO GAP and the lead is closed. Otherwise let d be N's mean cycles per insert minus S's.
+2. **Mechanisms.** A mechanism is named when one of its counters, in both runs, has an N/S lower bound above 1 and an excess of N over S per insert at least the bound below. A counter that reads 0 in every S process meets the ratio condition when N's mean is above 0.
+   - STORE-FORWARD: `ld_blocks.store_forward` or `ld_blocks.data_unknown`, 0.02 per insert;
+   - ALIAS: `ld_blocks.address_alias`, 0.02 per insert;
+   - CLEAR: `machine_clears.memory_ordering` or `machine_clears.disambiguation`, 0.002 per insert;
+   - STORE-BUFFER: `resource_stalls.sb`, an excess of at least 0.25 × d;
+   - L1HIT-LOAD-BOUND: `exe_activity.bound_on_loads` minus `cycle_activity.stalls_l1d_miss`, read in the same processes. These are execution stalls while a load is outstanding and no L1D miss is. It is named when `exe_activity.bound_on_loads` has an N/S lower bound above 1 and N's excess of the difference over S is at least 0.25 × d. This covers a load held behind older stores without a block or clear being counted, which the other counters cannot see.
+3. **Decision.** If any mechanism is named, the lead is kept, and a candidate that removes those reloads is written against it under its own pre-registration. Otherwise the lead is closed, and no spill-reduction candidate is written on this evidence.
+
+The bounds are margins, fixed here and not moved; they are not measured costs. Reported, not read: every counter per insert with its N/S interval, the other counters' excesses and shares of d, and loads and stores per insert.
+
+**Expected** (projected): not predicted.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

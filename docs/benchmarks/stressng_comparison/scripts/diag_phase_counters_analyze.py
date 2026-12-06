@@ -27,11 +27,12 @@ PAIRS_BY_SET = {"gets": [("N", "S"), ("N64", "S"), ("N64", "N")], "delete": [("D
                 "promote2": [("P", "M"), ("P", "S"), ("M", "S")],
                 "big_main": [("N", "S"), ("N", "E"), ("E", "S")],
                 "big_layout": [("N", "S"), ("NR", "SR"), ("N", "NR")],
-                "big_pfn": [("N", "S")], "big_pf": [("N", "S")]}
+                "big_pfn": [("N", "S")], "big_pf": [("N", "S")], "insert_blocks": [("N", "S")]}
 NAME_BY_SET = {"gets": "phase_counters", "delete": "delete_phase", "delete_fe": "delete_fe",
                "delete_ms": "delete_ms", "delete_acct": "delete_acct",
                "promote2": "promote2", "big_main": "big_main",
-               "big_layout": "big_layout", "big_pfn": "big_pfn", "big_pf": "big_pf"}
+               "big_layout": "big_layout", "big_pfn": "big_pfn", "big_pf": "big_pf",
+               "insert_blocks": "insert_blocks"}
 # The delete_acct set's rule (README.md, "Diagnostic: unlocked accounting on
 # the delete phase"): the share of D's cycle excess over S that A removes, at
 # which the locked counters are said to matter.
@@ -49,6 +50,18 @@ LATENCY = {"UOP-CACHE": "dsb2mite_switches.penalty_cycles", "ICACHE": "icache_da
            "ITLB": "icache_tag.stalls", "LCP": "decode.lcp"}
 SOURCES = ["idq.dsb_uops", "idq.mite_uops", "idq.ms_uops", "lsd.uops"]
 NAMED_SHARE, SOURCE_SHIFT = 0.25, 0.10
+# The insert_blocks set's rule (README.md, "Diagnostic: blocked loads and
+# memory clears on the 4 Mi inserts", #1892): per mechanism, its counters and
+# the excess over stock it needs in both runs, as a count per insert ("count")
+# or as a share of N's extra cycles ("share"). Margins fixed before the run,
+# not measured costs.
+BLOCK_RULES = {
+    "STORE-FORWARD": (["ld_blocks.store_forward", "ld_blocks.data_unknown"], "count", 0.02),
+    "ALIAS": (["ld_blocks.address_alias"], "count", 0.02),
+    "CLEAR": (["machine_clears.memory_ordering", "machine_clears.disambiguation"], "count", 0.002),
+    "STORE-BUFFER": (["resource_stalls.sb"], "share", 0.25),
+}
+L1HIT_SHARE = 0.25
 PAIRS = PAIRS_BY_SET["gets"]
 POOLED = ["cycles", "instructions"]
 MEM = "cycle_activity.stalls_l1d_miss"
@@ -114,6 +127,72 @@ def shares(k, shape, num="N", den="S"):
 
 def mean(k, shape, metric, arm, pair):
     return k[(shape, metric, pair)][f"mean_{arm}"]
+
+
+def per_op(c, arm, ops):
+    """An arm's mean per operation, from a cell with or without a ratio."""
+    return c[f"mean_{arm}"] / ops
+
+
+def block_reading(keyed, recs_by_run, shape):
+    """README.md's blocked-load and clear rule for one shape, N against S, over both runs.
+
+    Returns (verdict, named, per-run detail). An event with a zero count in an
+    arm has no interval: it clears the ratio condition only when S reads 0 in
+    every valid process and N does not.
+    """
+    ops = next(r["ops"] for r in recs_by_run[0] if r["cell"] == shape)
+    cyc = [k[(shape, "cycles", "N/S")] for k in keyed]
+    if any(c["ci_lower"] is None for c in cyc):
+        return "NO READING (a run has too few valid processes for an interval)", [], []
+    d = [per_op(c, "N", ops) - per_op(c, "S", ops) for c in cyc]
+    if not all(c["ci_lower"] > 1.0 for c in cyc):
+        return ("NO GAP (N's cycles are not above S's in both runs); the stack-reload lead is closed",
+                [], [{"run": n + 1, "extra_cycles_per_op": x} for n, x in enumerate(d)])
+    named, detail = [], []
+    for name, (events, kind, bound) in BLOCK_RULES.items():
+        hit = False
+        for e in events:
+            ok = True
+            for n, k in enumerate(keyed):
+                c = k[(shape, e, "N/S")]
+                if "mean_N" not in c:
+                    # Too few valid processes for this event: it cannot be named.
+                    ok = False
+                    continue
+                excess = per_op(c, "N", ops) - per_op(c, "S", ops)
+                if c["ratio"] is not None:
+                    above = c["ci_lower"] > 1.0
+                else:
+                    sel = [r for r in recs_by_run[n] if r["cell"] == shape and e in r["counters"] and valid(r)]
+                    above = all(r["counters"][e] == 0 for r in sel if r["arm"] == "S") and c["mean_N"] > 0
+                size = excess if kind == "count" else excess / d[n]
+                detail.append({"run": n + 1, "mechanism": name, "event": e, "excess_per_op": excess,
+                               "share_of_extra_cycles": excess / d[n], "ratio_above_1": above,
+                               "clears_bound": size >= bound})
+                ok = ok and above and size >= bound
+            hit = hit or ok
+        if hit:
+            named.append(name)
+    # L1HIT-LOAD-BOUND: execution stalls with a load outstanding and no L1D
+    # miss outstanding, the two counters read in the same processes.
+    bol, sl1 = "exe_activity.bound_on_loads", "cycle_activity.stalls_l1d_miss"
+    ok = True
+    for n, k in enumerate(keyed):
+        cb, cs = k[(shape, bol, "N/S")], k[(shape, sl1, "N/S")]
+        if cb.get("ci_lower") is None or "mean_N" not in cs:
+            ok = False
+            continue
+        excess = ((per_op(cb, "N", ops) - per_op(cs, "N", ops))
+                  - (per_op(cb, "S", ops) - per_op(cs, "S", ops)))
+        detail.append({"run": n + 1, "mechanism": "L1HIT-LOAD-BOUND", "event": f"{bol} - {sl1}",
+                       "excess_per_op": excess, "share_of_extra_cycles": excess / d[n],
+                       "ratio_above_1": cb["ci_lower"] > 1.0, "clears_bound": excess / d[n] >= L1HIT_SHARE})
+        ok = ok and cb["ci_lower"] > 1.0 and excess / d[n] >= L1HIT_SHARE
+    if ok:
+        named.append("L1HIT-LOAD-BOUND")
+    verdict = ("KEPT: " + ", ".join(named)) if named else "CLOSED (no mechanism named)"
+    return verdict, named, detail
 
 
 def fe_reading(keyed, shape, num, den="S"):
@@ -524,6 +603,15 @@ def main():
         print("\nreading rule (README.md), A against D and S per shape:")
         for shape in sorted({k[0] for k in keyed[0]}):
             acct_reading(keyed, shape)
+        return
+    if arts[0]["provenance"].get("phase_set") == "insert_blocks":
+        print("\nreading rule (README.md), N against S, blocked loads and clears:")
+        recs_by_run = [[json.loads(ln) for ln in open(f"{p}.jsonl")] for p in prefixes]
+        for shape in sorted({k[0] for k in keyed[0]}):
+            verdict, _, detail = block_reading(keyed, recs_by_run, shape)
+            for x in detail:
+                print("  " + json.dumps(x))
+            print(f"  {shape}: {verdict}")
         return
     if arts[0]["provenance"].get("phase_set") == "big_pf":
         print("\nreading rule (README.md), per process and repetition:")
