@@ -72,7 +72,7 @@ fn definition(source: &str, name: &str) -> Option<bool> {
 fn every_pattern_names_a_defined_function() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let listed = patterns(&script_code(&root));
-    assert_eq!(listed.len(), 15, "hot_layout.ld lists {listed:?}");
+    assert_eq!(listed.len(), 16, "hot_layout.ld lists {listed:?}");
     for (i, pattern) in listed.iter().enumerate() {
         assert!(
             !listed[..i].contains(pattern),
