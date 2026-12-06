@@ -75,3 +75,10 @@ path = "fuzz_targets/map32_ops.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "dnsmap_ops"
+path = "fuzz_targets/dnsmap_ops.rs"
+test = false
+doc = false
+bench = false
