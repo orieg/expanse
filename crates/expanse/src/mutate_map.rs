@@ -2101,6 +2101,112 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
     // The plain walk only: it edits edges through `&mut`, which a shared
     // tree's readers would alias (#1086); a shared tree takes the copy.
     const { assert!(!OCC, "the plain walk serves unshared trees only") };
+    // One `popcnt` check per operation, here at walk entry (see
+    // `get::test_set`); the walk's recursion stays inside the clone chosen.
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    if crate::bits::popcnt_rt::available() {
+        // SAFETY: forwarded contract; `available()` reported `popcnt`.
+        return unsafe { map_remove_popcnt::<NESTED>(a, edge, key, level, cover) };
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_swar::<NESTED>(a, edge, key, level, cover)
+    }
+    // No dispatch on this target: the body runs here, and its recursion
+    // calls back into this function, as before the dispatch existed.
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_body::<false, NESTED, false>(a, edge, key, level, cover)
+    }
+}
+
+/// One recursive step of the plain walk, staying in the clone `POP` names.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`].
+#[inline(always)]
+unsafe fn map_remove_step<const OCC: bool, const NESTED: bool, const POP: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    const { assert!(!OCC, "the plain walk serves unshared trees only") };
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    if POP {
+        // SAFETY: forwarded contract; `POP` is set only inside the popcnt
+        // clone, which runs only where `popcnt_rt::available()` held.
+        return unsafe { map_remove_popcnt::<NESTED>(a, edge, key, level, cover) };
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_swar::<NESTED>(a, edge, key, level, cover)
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove::<OCC, NESTED>(a, edge, key, level, cover)
+    }
+}
+
+/// The portable clone of the plain walk.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`].
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[inline(never)]
+unsafe fn map_remove_swar<const NESTED: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    // SAFETY: forwarded contract.
+    unsafe { map_remove_body::<false, NESTED, false>(a, edge, key, level, cover) }
+}
+
+/// The plain walk compiled with `popcnt`: the `inline(always)` body adopts
+/// the feature, so its bitmap ranks and counts lower to `popcnt`.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`]; the CPU must support `popcnt`.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[target_feature(enable = "popcnt")]
+unsafe fn map_remove_popcnt<const NESTED: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    // SAFETY: forwarded contract; `popcnt` support is the caller's.
+    unsafe { map_remove_body::<false, NESTED, true>(a, edge, key, level, cover) }
+}
+
+/// The plain walk's body, shared by both clones.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`].
+#[inline(always)]
+unsafe fn map_remove_body<const OCC: bool, const NESTED: bool, const POP: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    // The plain walk only: it edits edges through `&mut`, which a shared
+    // tree's readers would alias (#1086); a shared tree takes the copy.
+    const { assert!(!OCC, "the plain walk serves unshared trees only") };
     debug_assert!((1..=8).contains(&level));
     let tag = edge.tag().expect("valid edge tag");
     match tag {
@@ -2469,7 +2575,13 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     let slot = (*b).hdr.find(d)?;
                     let inner = Cover::Node(&raw mut (*b).hdr.version);
                     inner.nest_begin::<OCC, NESTED>(a);
-                    let r = map_remove::<OCC, NESTED>(a, &mut (*b).edges[slot], key, bl - 1, inner);
+                    let r = map_remove_step::<OCC, NESTED, POP>(
+                        a,
+                        &mut (*b).edges[slot],
+                        key,
+                        bl - 1,
+                        inner,
+                    );
                     inner.nest_end::<OCC, NESTED>(a);
                     let child_null = r.is_some() && (*b).edges[slot].is_null();
                     if child_null {
@@ -2492,7 +2604,13 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     let slot = (*b).hdr.find(d)?;
                     let inner = Cover::Node(&raw mut (*b).hdr.version);
                     inner.nest_begin::<OCC, NESTED>(a);
-                    let r = map_remove::<OCC, NESTED>(a, &mut (*b).edges[slot], key, bl - 1, inner);
+                    let r = map_remove_step::<OCC, NESTED, POP>(
+                        a,
+                        &mut (*b).edges[slot],
+                        key,
+                        bl - 1,
+                        inner,
+                    );
                     inner.nest_end::<OCC, NESTED>(a);
                     let child_null = r.is_some() && (*b).edges[slot].is_null();
                     if child_null {
@@ -2568,7 +2686,7 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
             // SAFETY: bitmap/subarray consistency invariant. The descent is
             // not bracketed; the child frame takes `inner` for its stores.
             let old = match unsafe {
-                map_remove::<OCC, NESTED>(
+                map_remove_step::<OCC, NESTED, POP>(
                     a,
                     &mut *(*b).subarrays[sub].add(rank),
                     key,
@@ -2661,7 +2779,13 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
             // (or null). The descent is not bracketed; the child frame
             // takes `inner` for its stores into this node's slot.
             let old = match unsafe {
-                map_remove::<OCC, NESTED>(a, &mut (*b).edges[d as usize], key, level - 1, inner)
+                map_remove_step::<OCC, NESTED, POP>(
+                    a,
+                    &mut (*b).edges[d as usize],
+                    key,
+                    level - 1,
+                    inner,
+                )
             } {
                 Some(v) => v,
                 None => {

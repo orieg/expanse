@@ -27,12 +27,13 @@ PAIRS_BY_SET = {"gets": [("N", "S"), ("N64", "S"), ("N64", "N")], "delete": [("D
                 "promote2": [("P", "M"), ("P", "S"), ("M", "S")],
                 "big_main": [("N", "S"), ("N", "E"), ("E", "S")],
                 "big_layout": [("N", "S"), ("NR", "SR"), ("N", "NR")],
-                "big_pfn": [("N", "S")], "big_pf": [("N", "S")], "insert_blocks": [("N", "S")]}
+                "big_pfn": [("N", "S")], "big_pf": [("N", "S")], "insert_blocks": [("N", "S")],
+                "insert_inc": [("G", "M"), ("G", "S"), ("M", "S")]}
 NAME_BY_SET = {"gets": "phase_counters", "delete": "delete_phase", "delete_fe": "delete_fe",
                "delete_ms": "delete_ms", "delete_acct": "delete_acct",
                "promote2": "promote2", "big_main": "big_main",
                "big_layout": "big_layout", "big_pfn": "big_pfn", "big_pf": "big_pf",
-               "insert_blocks": "insert_blocks"}
+               "insert_blocks": "insert_blocks", "insert_inc": "insert_inc"}
 # The delete_acct set's rule (README.md, "Diagnostic: unlocked accounting on
 # the delete phase"): the share of D's cycle excess over S that A removes, at
 # which the locked counters are said to matter.
@@ -62,6 +63,10 @@ BLOCK_RULES = {
     "STORE-BUFFER": (["resource_stalls.sb"], "share", 0.25),
 }
 L1HIT_SHARE = 0.25
+# The insert_inc set's rule (README.md, "Pre-registration: the insert walk's
+# result in registers"): the held-load excess G must remove, in cycles per
+# insert, for the reading to say the change reached those loads.
+HELD_MOVED = 1.0
 PAIRS = PAIRS_BY_SET["gets"]
 POOLED = ["cycles", "instructions"]
 MEM = "cycle_activity.stalls_l1d_miss"
@@ -193,6 +198,29 @@ def block_reading(keyed, recs_by_run, shape):
         named.append("L1HIT-LOAD-BOUND")
     verdict = ("KEPT: " + ", ".join(named)) if named else "CLOSED (no mechanism named)"
     return verdict, named, detail
+
+
+def inc_reading(keyed, recs_by_run, shape):
+    """README.md's rule for an insert increment, G against M, over both runs."""
+    ops = next(r["ops"] for r in recs_by_run[0] if r["cell"] == shape)
+    cyc = [k[(shape, "cycles", "G/M")] for k in keyed]
+    if any(c["ci_lower"] is None for c in cyc):
+        return "NO READING (a run has too few valid processes for an interval)"
+    if all(c["ci_upper"] < 1.0 for c in cyc):
+        verdict = "FASTER"
+    elif all(c["ci_lower"] > 1.0 for c in cyc):
+        verdict = "SLOWER"
+    else:
+        verdict = "NO CHANGE"
+    held = []
+    for k in keyed:
+        b, l = k[(shape, "exe_activity.bound_on_loads", "G/M")], k[(shape, "cycle_activity.stalls_l1d_miss", "G/M")]
+        held.append((per_op(b, "G", ops) - per_op(l, "G", ops)) - (per_op(b, "M", ops) - per_op(l, "M", ops)))
+    moved = all(h <= -HELD_MOVED for h in held)
+    for n, (c, h) in enumerate(zip(cyc, held), 1):
+        print(f"  {shape} run {n}: G/M cycles {c['ratio']:.4f} [{c['ci_lower']:.4f}, {c['ci_upper']:.4f}]; "
+              f"held-load stall G - M {h:+.3f} cycles/insert")
+    return f"{verdict}; held loads {'MOVED' if moved else 'NOT MOVED'} (bound {-HELD_MOVED} cycles/insert)"
 
 
 def fe_reading(keyed, shape, num, den="S"):
@@ -603,6 +631,12 @@ def main():
         print("\nreading rule (README.md), A against D and S per shape:")
         for shape in sorted({k[0] for k in keyed[0]}):
             acct_reading(keyed, shape)
+        return
+    if arts[0]["provenance"].get("phase_set") == "insert_inc":
+        print("\nreading rule (README.md), G against M:")
+        recs_by_run = [[json.loads(ln) for ln in open(f"{p}.jsonl")] for p in prefixes]
+        for shape in sorted({k[0] for k in keyed[0]}):
+            print(f"  {shape}: {inc_reading(keyed, recs_by_run, shape)}")
         return
     if arts[0]["provenance"].get("phase_set") == "insert_blocks":
         print("\nreading rule (README.md), N against S, blocked loads and clears:")

@@ -152,6 +152,15 @@ elif SET == "insert_blocks":
     ARMS = {"N": f"{driver.D}/expcompat-{os.environ['SNG_MAIN']}/lib", "S": driver.ARMS["S"]}
     SHAPES = [("judy_4m", 4, 4 * 4_194_304)]
     PREFLIGHT = ("judy_4m", 1, "N")
+elif SET == "insert_inc":
+    # An insert-path increment against its merge base and stock on the 4 Mi
+    # inserts (README.md, "Pre-registration: the insert walk's result in
+    # registers"): G the head, M the merge base (SNG_INC_HEAD, SNG_INC_BASE).
+    ARMS = {"G": f"{driver.D}/expcompat-{os.environ['SNG_INC_HEAD']}/lib",
+            "M": f"{driver.D}/expcompat-{os.environ['SNG_INC_BASE']}/lib",
+            "S": driver.ARMS["S"]}
+    SHAPES = [("judy_4m", 4, 4 * 4_194_304)]
+    PREFLIGHT = ("judy_4m", 1, "G")
 else:
     sys.exit(f"STOP: unknown SNG_PHASE_SET {SET}")
 # Shapes whose probe prints per-repetition counts and frames (SNG_LAYOUT=3).
@@ -197,6 +206,13 @@ elif SET == "insert_blocks":
         "exe": ["exe_activity.bound_on_loads", "cycle_activity.stalls_l1d_miss",
                 "exe_activity.bound_on_stores", "cycle_activity.stalls_total"],
         "ls": ["mem_inst_retired.all_loads", "mem_inst_retired.all_stores"],
+    }
+elif SET == "insert_inc":
+    GROUPS = {
+        "exe": ["exe_activity.bound_on_loads", "cycle_activity.stalls_l1d_miss",
+                "exe_activity.bound_on_stores", "cycle_activity.stalls_total"],
+        "blk": ["ld_blocks.store_forward", "machine_clears.memory_ordering",
+                "mem_inst_retired.all_loads", "mem_inst_retired.all_stores"],
     }
 if SET in ("big_layout", "big_pfn"):
     GROUPS = {"mem": GROUPS["mem"]}
@@ -357,11 +373,13 @@ def main():
             sys.exit(f"STOP: arm {arm} mapped an Expanse object: {proof}")
     if SET == "promote2" and driver.sha256(f"{ARMS['P']}/libJudy.so.1") == driver.sha256(f"{ARMS['M']}/libJudy.so.1"):
         sys.exit("STOP: arms P and M are the same file")
+    if SET == "insert_inc" and driver.sha256(f"{ARMS['G']}/libJudy.so.1") == driver.sha256(f"{ARMS['M']}/libJudy.so.1"):
+        sys.exit("STOP: arms G and M are the same file")
     if SET == "delete_acct" and driver.sha256(f"{ARMS['A']}/libJudy.so.1") == driver.sha256(f"{ARMS['D']}/libJudy.so.1"):
         sys.exit("STOP: arms A and D are the same file, so the feature did not build in")
     prov = bp.new_provenance(
         "stressng_comparison", (1679 if SET.startswith("delete") or SET == "branchb_inc"
-                                 else 1892 if SET == "insert_blocks" else 1680),
+                                 else 1892 if SET in ("insert_blocks", "insert_inc") else 1680),
         "N/S, N64/S and N64/N: the ratio of two arms' means of one user-mode counter over the "
         "measured phase, with a two-sample BCa 95% interval over the run's rounds",
         repo_root=driver.REPO_ROOT, host_label=host, run=run, rounds=ROUNDS,
