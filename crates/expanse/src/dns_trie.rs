@@ -293,6 +293,30 @@ impl Leaf {
         }
     }
 
+    /// The least name of the block whose remainder is strictly after `rem`,
+    /// with that remainder written at `out[off..]`: the key's length and the
+    /// value.
+    unsafe fn key_after(
+        self,
+        rem: &[u8],
+        out: &mut [u8; KEY_OUT],
+        off: usize,
+    ) -> Option<(usize, u64)> {
+        // SAFETY: a live block, and `i < n` where a name is read.
+        unsafe {
+            let i = match self.search(rem) {
+                Ok(i) => i + 1,
+                Err(at) => at,
+            };
+            if i >= self.n() {
+                return None;
+            }
+            let part = self.part(i);
+            out[off..off + part.len()].copy_from_slice(part);
+            Some((off + part.len(), self.value(i)))
+        }
+    }
+
     /// The longest name of the block that is a prefix of `key` past
     /// `off + CHUNK` and ends where `key` ends or just after a `sep` of it:
     /// the length of `key` it covers, and its value.
@@ -857,6 +881,167 @@ impl DnsTrie {
             (chunk, word) = entry_at_or_before(unsafe { &*(word as *const MapCore) }, u64::MAX)
                 .expect("a linked child node is never empty");
         }
+    }
+
+    /// The least stored key, written to the front of `out`: its length and
+    /// its value.
+    pub(crate) fn first_key(&self, out: &mut [u8; KEY_OUT]) -> Option<(usize, u64)> {
+        let (chunk, word) = self.root.first()?;
+        // SAFETY: an entry of the root, which is a live node at depth 0.
+        Some(unsafe { Self::least_key_under(chunk, word, out, 0) })
+    }
+
+    /// The least stored key strictly after `key`, written to the front of
+    /// `out`: its length and its value. `key` need not be stored.
+    pub(crate) fn key_after(&self, key: &[u8], out: &mut [u8; KEY_OUT]) -> Option<(usize, u64)> {
+        // SAFETY: the root is a live node at depth 0.
+        unsafe { Self::key_after_in(&self.root, key, out, 0) }
+    }
+
+    /// [`key_after`](Self::key_after) below `node`, whose keys start `off`
+    /// bytes into the stored key; `key` is what is left of the key there.
+    ///
+    /// # Safety
+    ///
+    /// `node` is a live node of this trie at depth `off / CHUNK`.
+    #[inline(never)]
+    unsafe fn key_after_in(
+        node: &MapCore,
+        key: &[u8],
+        out: &mut [u8; KEY_OUT],
+        off: usize,
+    ) -> Option<(usize, u64)> {
+        let (chunk, terminal) = chunk_at(key);
+        if !terminal && let Some(word) = node.get(chunk) {
+            // Keys under the key's own chunk come first: they are after
+            // every key under a smaller chunk and before every key under a
+            // greater one.
+            let rem = &key[CHUNK..];
+            out[off..off + CHUNK].copy_from_slice(&chunk.to_be_bytes());
+            // SAFETY: the word of a non-terminal entry addresses a live leaf
+            // block or a live child node one level down. The recursion is
+            // one level per chunk of the key.
+            let below = unsafe {
+                if word & TAG_LEAF != 0 {
+                    Leaf::from_word(word).key_after(rem, out, off + CHUNK)
+                } else {
+                    Self::key_after_in(&*(word as *const MapCore), rem, out, off + CHUNK)
+                }
+            };
+            if below.is_some() {
+                return below;
+            }
+        }
+        // A terminal chunk is the key itself, and nothing under a full chunk
+        // is after the key: the answer is the least key under the next chunk
+        // of this node. A terminal chunk ends in a zero octet, so it is
+        // never `u64::MAX`; a full chunk that is has no next.
+        let (k, w) = node.next_after(chunk)?;
+        // SAFETY: an entry of a live node at depth `off / CHUNK`.
+        Some(unsafe { Self::least_key_under(k, w, out, off) })
+    }
+
+    /// The least key under the entry `(chunk, word)`, written from
+    /// `out[off..]`: the key's length and the value.
+    ///
+    /// # Safety
+    ///
+    /// The entry is one of a live node of this trie at depth `off / CHUNK`.
+    unsafe fn least_key_under(
+        mut chunk: u64,
+        mut word: u64,
+        out: &mut [u8; KEY_OUT],
+        mut off: usize,
+    ) -> (usize, u64) {
+        loop {
+            out[off..off + CHUNK].copy_from_slice(&chunk.to_be_bytes());
+            if is_terminal(chunk) {
+                // The key ends where the chunk's zero padding starts.
+                let padding = (chunk.trailing_zeros() as usize / 8).min(CHUNK);
+                return (off + CHUNK - padding, word);
+            }
+            off += CHUNK;
+            if word & TAG_LEAF != 0 {
+                let leaf = Leaf::from_word(word);
+                // SAFETY: a live block, which holds at least one name; its
+                // remainder ends the stored key.
+                unsafe {
+                    let part = leaf.part(0);
+                    out[off..off + part.len()].copy_from_slice(part);
+                    return (off + part.len(), leaf.value(0));
+                }
+            }
+            // SAFETY: an untagged word addresses a live child node, and a
+            // linked child holds at least one entry.
+            (chunk, word) = unsafe { &*(word as *const MapCore) }
+                .first()
+                .expect("a linked child node is never empty");
+        }
+    }
+
+    /// Calls `f` with every stored key and its value, in byte order of the
+    /// keys. The slice is valid for the call only.
+    pub(crate) fn for_each(&self, f: &mut dyn FnMut(&[u8], u64)) {
+        let mut buf = [0u8; KEY_OUT];
+        // SAFETY: the root is a live node at depth 0.
+        unsafe { Self::for_each_in(&self.root, &mut buf, 0, f) };
+    }
+
+    /// [`for_each`](Self::for_each) below `node`, whose keys start `off`
+    /// bytes into the stored key; `buf[..off]` holds those bytes.
+    ///
+    /// # Safety
+    ///
+    /// `node` is a live node of this trie at depth `off / CHUNK`.
+    unsafe fn for_each_in(
+        node: &MapCore,
+        buf: &mut [u8; KEY_OUT],
+        off: usize,
+        f: &mut dyn FnMut(&[u8], u64),
+    ) {
+        for (chunk, word) in node.iter() {
+            buf[off..off + CHUNK].copy_from_slice(&chunk.to_be_bytes());
+            let at = off + CHUNK;
+            if is_terminal(chunk) {
+                let padding = (chunk.trailing_zeros() as usize / 8).min(CHUNK);
+                f(&buf[..at - padding], word);
+            } else if word & TAG_LEAF != 0 {
+                let leaf = Leaf::from_word(word);
+                // SAFETY: a tagged word addresses a live leaf block, which
+                // the shared borrow of the trie keeps live across `f`. The
+                // lengths sum to the length of the bytes, and there is a
+                // value for each.
+                unsafe {
+                    let bytes = leaf.bytes();
+                    let mut from = 0;
+                    for (i, &len) in leaf.lengths().iter().enumerate() {
+                        let len = len as usize;
+                        buf[at..at + len].copy_from_slice(&bytes[from..from + len]);
+                        from += len;
+                        f(&buf[..at + len], leaf.value(i));
+                    }
+                }
+            } else {
+                // SAFETY: an untagged word addresses a live child node one
+                // level down. The recursion is one level per chunk of a key.
+                unsafe { Self::for_each_in(&*(word as *const MapCore), buf, at, f) };
+            }
+        }
+    }
+
+    /// Removes every key, and returns the blocks and pages the allocator
+    /// would keep for reuse to the system allocator.
+    ///
+    /// `Drop` does not come through here: the allocator is dropped straight
+    /// after it and frees its own pages, so a release there would only walk
+    /// them first.
+    pub(crate) fn clear(&mut self) {
+        let root = &raw mut self.root;
+        // SAFETY: as `insert`; nothing below the root is reached afterwards.
+        unsafe { Self::clear_at(&self.alloc, root) };
+        self.len = 0;
+        debug_assert_eq!(self.alloc.bytes_in_use(), 0);
+        self.alloc.release_free();
     }
 
     /// Frees everything below `node` and empties it.
