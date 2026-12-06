@@ -849,96 +849,8 @@ pub(crate) unsafe fn insert_with_path<const OCC: bool, const NESTED: bool>(
         unsafe { insert_with_path_occ::<true, NESTED>(a, edge, key, level, path, cover) }
     } else {
         let _ = cover;
-        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-        // SAFETY: forwarded contract; `available()` gates the popcnt clone.
-        unsafe {
-            // One check per operation, at walk entry (see `get::test_set`):
-            // both arms are outlined calls so the flat walk's bitmap ranks
-            // compile with the feature in one clone and as SWAR in the other.
-            if crate::bits::popcnt_rt::available() {
-                insert_flat_popcnt(a, edge as *mut Edge, key, level, path)
-            } else {
-                insert_flat_swar(a, edge as *mut Edge, key, level, path)
-            }
-        }
-        #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
         // SAFETY: forwarded contract.
-        unsafe {
-            insert_with_path_flat::<false>(a, edge as *mut Edge, key, level, path)
-        }
-    }
-}
-
-/// The portable half of the plain insert walk's `popcnt` dispatch.
-///
-/// # Safety
-///
-/// Same contract as [`insert_with_path`] for a plain tree.
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[inline(never)]
-unsafe fn insert_flat_swar(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    level: u8,
-    path: &mut InsertPath,
-) -> bool {
-    // SAFETY: forwarded caller contract.
-    unsafe { insert_with_path_flat::<false>(a, edge, key, level, path) }
-}
-
-/// The plain insert walk compiled with `popcnt`: the `inline(always)` body
-/// adopts the feature, so its bitmap ranks and counts lower to `popcnt`.
-///
-/// # Safety
-///
-/// Same contract as [`insert_with_path`] for a plain tree; the CPU must
-/// support `popcnt`.
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[target_feature(enable = "popcnt")]
-unsafe fn insert_flat_popcnt(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    level: u8,
-    path: &mut InsertPath,
-) -> bool {
-    // SAFETY: forwarded caller contract; `popcnt` support is the caller's.
-    unsafe { insert_with_path_flat::<true>(a, edge, key, level, path) }
-}
-
-/// The flat walk's own re-entry (a split re-inserts the old leaf's keys),
-/// staying in the clone `POP` names: a direct self-call would make the walk
-/// recursive, and `inline(always)` cannot fold a recursive body into the
-/// `popcnt` clone.
-///
-/// # Safety
-///
-/// Same contract as [`insert_with_path`] for a plain tree.
-#[inline(always)]
-unsafe fn insert_flat_step<const POP: bool>(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    level: u8,
-    path: &mut InsertPath,
-) -> bool {
-    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-    // SAFETY: forwarded contract; `POP` is set only inside the popcnt clone,
-    // which runs only where `popcnt_rt::available()` held.
-    unsafe {
-        if POP {
-            insert_flat_popcnt(a, edge, key, level, path)
-        } else {
-            insert_flat_swar(a, edge, key, level, path)
-        }
-    }
-    // No dispatch on this target: a direct self-call, as before the
-    // dispatch existed, so the walk stays recursive and out of line here.
-    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
-    // SAFETY: forwarded contract.
-    unsafe {
-        insert_with_path_flat::<false>(a, edge, key, level, path)
+        unsafe { insert_with_path_flat(a, edge as *mut Edge, key, level, path) }
     }
 }
 
@@ -958,7 +870,7 @@ pub(crate) unsafe fn valid_ancestors(
 
 /// Iterative flat descent without function recursion or version checks for single-threaded sets.
 #[inline(always)]
-unsafe fn insert_with_path_flat<const POP: bool>(
+unsafe fn insert_with_path_flat(
     a: &NodeAlloc,
     mut edge: *mut Edge,
     key: Key,
@@ -1519,7 +1431,7 @@ unsafe fn insert_with_path_flat<const POP: bool>(
                                 write_decode(&mut *edge, bl, level, keys[0]);
                             }
                             for &k in &keys {
-                                let ins = insert_flat_step::<POP>(a, edge, k, level, path);
+                                let ins = insert_with_path_flat(a, edge, k, level, path);
                                 debug_assert!(ins);
                             }
                             (*edge).set_pop0(bl, keys.len() as u64 - 1);
@@ -4708,7 +4620,7 @@ mod tests {
 
         let mut path = InsertPath::empty();
         // SAFETY: edge is a valid Leaf1 node.
-        unsafe { insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 1, &mut path) };
+        unsafe { insert_with_path_flat(&alloc, &mut edge, 0x07, 1, &mut path) };
     }
 
     /// Positive companion: covered Leaf1 in-place mutation succeeds quietly.
@@ -4739,8 +4651,7 @@ mod tests {
         let mut path = InsertPath::empty();
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid Leaf1 node.
-        let inserted =
-            unsafe { insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 1, &mut path) };
+        let inserted = unsafe { insert_with_path_flat(&alloc, &mut edge, 0x07, 1, &mut path) };
         alloc.bracket_leave_any();
         assert!(inserted);
     }
@@ -4774,7 +4685,7 @@ mod tests {
 
         let mut path = InsertPath::empty();
         // SAFETY: edge is a valid Leaf2 node.
-        unsafe { insert_with_path_flat::<false>(&alloc, &mut edge, 0x0107, 2, &mut path) };
+        unsafe { insert_with_path_flat(&alloc, &mut edge, 0x0107, 2, &mut path) };
     }
 
     /// Positive companion: covered Leaf2 in-place mutation succeeds quietly.
@@ -4805,8 +4716,7 @@ mod tests {
         let mut path = InsertPath::empty();
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid Leaf2 node.
-        let inserted =
-            unsafe { insert_with_path_flat::<false>(&alloc, &mut edge, 0x0107, 2, &mut path) };
+        let inserted = unsafe { insert_with_path_flat(&alloc, &mut edge, 0x0107, 2, &mut path) };
         alloc.bracket_leave_any();
         assert!(inserted);
     }

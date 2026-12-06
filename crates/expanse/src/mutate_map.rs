@@ -365,102 +365,14 @@ pub(crate) unsafe fn map_insert_with_path<const KEEP: bool, const OCC: bool, con
             map_insert_with_path_occ::<KEEP, true, NESTED>(a, edge, key, val, level, path, cover)
         }
     } else {
-        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-        // SAFETY: forwarded contract; `available()` gates the popcnt clone.
-        unsafe {
-            // One check per operation, at walk entry (see `get::test_set`).
-            if crate::bits::popcnt_rt::available() {
-                map_insert_flat_popcnt::<KEEP>(a, edge as *mut Edge, key, val, level, path)
-            } else {
-                map_insert_flat_swar::<KEEP>(a, edge as *mut Edge, key, val, level, path)
-            }
-        }
-        #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
         // SAFETY: forwarded contract.
-        unsafe {
-            map_insert_with_path_flat::<KEEP, false>(a, edge as *mut Edge, key, val, level, path)
-        }
-    }
-}
-
-/// The portable half of the plain map insert walk's `popcnt` dispatch.
-///
-/// # Safety
-///
-/// Same contract as [`map_insert_with_path`] for a plain tree.
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[inline(never)]
-unsafe fn map_insert_flat_swar<const KEEP: bool>(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    val: u64,
-    level: u8,
-    path: &mut InsertPathMap,
-) -> (Option<u64>, *mut u64) {
-    // SAFETY: forwarded caller contract.
-    unsafe { map_insert_with_path_flat::<KEEP, false>(a, edge, key, val, level, path) }
-}
-
-/// The plain map insert walk compiled with `popcnt`: the `inline(always)`
-/// body adopts the feature, so its bitmap ranks and counts lower to `popcnt`.
-///
-/// # Safety
-///
-/// Same contract as [`map_insert_with_path`] for a plain tree; the CPU must
-/// support `popcnt`.
-#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-#[target_feature(enable = "popcnt")]
-unsafe fn map_insert_flat_popcnt<const KEEP: bool>(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    val: u64,
-    level: u8,
-    path: &mut InsertPathMap,
-) -> (Option<u64>, *mut u64) {
-    // SAFETY: forwarded caller contract; `popcnt` support is the caller's.
-    unsafe { map_insert_with_path_flat::<KEEP, true>(a, edge, key, val, level, path) }
-}
-
-/// The flat walk's own re-entry (a split re-inserts the old leaf's
-/// entries), staying in the clone `POP` names; see
-/// `mutate::insert_flat_step`.
-///
-/// # Safety
-///
-/// Same contract as [`map_insert_with_path`] for a plain tree.
-#[inline(always)]
-unsafe fn map_insert_flat_step<const KEEP: bool, const POP: bool>(
-    a: &NodeAlloc,
-    edge: *mut Edge,
-    key: Key,
-    val: u64,
-    level: u8,
-    path: &mut InsertPathMap,
-) -> (Option<u64>, *mut u64) {
-    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
-    // SAFETY: forwarded contract; `POP` is set only inside the popcnt clone,
-    // which runs only where `popcnt_rt::available()` held.
-    unsafe {
-        if POP {
-            map_insert_flat_popcnt::<KEEP>(a, edge, key, val, level, path)
-        } else {
-            map_insert_flat_swar::<KEEP>(a, edge, key, val, level, path)
-        }
-    }
-    // No dispatch on this target: a direct self-call, as before the
-    // dispatch existed, so the walk stays recursive and out of line here.
-    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
-    // SAFETY: forwarded contract.
-    unsafe {
-        map_insert_with_path_flat::<KEEP, false>(a, edge, key, val, level, path)
+        unsafe { map_insert_with_path_flat::<KEEP>(a, edge as *mut Edge, key, val, level, path) }
     }
 }
 
 /// Iterative flat descent without function recursion or version checks for single-threaded maps.
 #[inline(always)]
-unsafe fn map_insert_with_path_flat<const KEEP: bool, const POP: bool>(
+unsafe fn map_insert_with_path_flat<const KEEP: bool>(
     a: &NodeAlloc,
     mut edge: *mut Edge,
     key: Key,
@@ -952,7 +864,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool, const POP: bool>(
                                     write_decode(&mut *edge, bl, level, entries[0].0);
                                 }
                                 for &(k, v) in &entries {
-                                    let prev = map_insert_flat_step::<KEEP, POP>(
+                                    let prev = map_insert_with_path_flat::<KEEP>(
                                         a, edge, k, v, level, path,
                                     );
                                     debug_assert!(prev.0.is_none());
@@ -3666,9 +3578,7 @@ mod tests {
 
         let mut path = InsertPathMap::empty();
         // SAFETY: edge is a valid Leaf1 map node.
-        unsafe {
-            map_insert_with_path_flat::<false, false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
-        };
+        unsafe { map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
     }
 
     /// Positive companion: covered map Leaf1 in-place mutation succeeds quietly.
@@ -3704,7 +3614,7 @@ mod tests {
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid Leaf1 map node.
         let (old, _slot) = unsafe {
-            map_insert_with_path_flat::<false, false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
+            map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
         };
         alloc.bracket_leave_any();
         assert_eq!(old, None);
@@ -3743,9 +3653,7 @@ mod tests {
 
         let mut path = InsertPathMap::empty();
         // SAFETY: edge is a valid immediate node.
-        unsafe {
-            map_insert_with_path_flat::<false, false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
-        };
+        unsafe { map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
     }
 
     /// Positive companion: covered map flat immediate in-place shift succeeds quietly.
@@ -3781,7 +3689,7 @@ mod tests {
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid immediate node.
         let (old, _slot) = unsafe {
-            map_insert_with_path_flat::<false, false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
+            map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
         };
         alloc.bracket_leave_any();
         assert_eq!(old, None);
