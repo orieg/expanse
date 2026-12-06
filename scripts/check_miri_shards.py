@@ -28,7 +28,10 @@ Rules (each fatal):
 - The matrix `shard:` list in `nightly.yml` equals the lib shard names plus
   the integration targets that are not `#![cfg(not(miri))]`.
 - Every entry in the matrix that is not a lib shard is an existing file under
-  `crates/expanse/tests/`.
+  `crates/expanse/tests/`, or `capi-<name>` for a C ABI target
+  `crates/expanse-capi/tests/<name>.rs`.
+- The `capi-` entries of the matrix equal `CAPI_SHARDS`, and each names an
+  existing file that is not file-level `#![cfg(not(miri))]`.
 
 Tier 1 (per-PR, `ci.yml` job `miri`) is a matrix whose shards carry libtest
 *substring* filters, written out again in `scripts/gate.sh` and `AGENTS.md`
@@ -101,6 +104,17 @@ LIB_SHARDS: dict[str, list[str]] = {
 }
 REST_SHARD = "lib-rest"
 
+# C ABI integration targets (`crates/expanse-capi/tests/<name>.rs`) the nightly
+# lane runs whole, as the matrix entry `capi-<name>`. Declared rather than
+# discovered: most of that crate's targets drive the `Judy*` drop-in or the
+# shared containers' threaded paths, and the three single-threaded shared-map
+# targets run per PR (`ci.yml`, job `miri`). A target belongs here when its
+# handles' `Box` round trips and raw out-pointer writes are reached by no
+# other Miri lane.
+CAPI_TESTS_DIR = ROOT / "crates" / "expanse-capi" / "tests"
+CAPI_PREFIX = "capi-"
+CAPI_SHARDS: list[str] = ["test_dnsmap_capi"]
+
 FILE_LEVEL_NOT_MIRI = re.compile(r"^#!\[cfg\(not\(miri\)\)\]", re.M)
 SHARD_LINE = re.compile(r"^\s*shard:\s*\[([^\]]*)\]", re.M)
 
@@ -147,7 +161,31 @@ def integration_targets(tests_dir: Path) -> tuple[list[str], list[str]]:
     return runnable, excluded
 
 
-def census(tests: list[str], nightly_text: str, tests_dir: Path) -> list[str]:
+def capi_census(actual: list[str], capi_dir: Path, capi_shards: list[str]) -> list[str]:
+    """The matrix's `capi-` entries against the declared C ABI targets."""
+    errors: list[str] = []
+    listed = [s[len(CAPI_PREFIX) :] for s in actual if s.startswith(CAPI_PREFIX)]
+    for name in capi_shards:
+        f = capi_dir / f"{name}.rs"
+        if not f.exists():
+            errors.append(f"CAPI_SHARDS names `{name}` but crates/expanse-capi/tests/{name}.rs does not exist")
+        elif FILE_LEVEL_NOT_MIRI.search(f.read_text(encoding="utf-8")):
+            errors.append(f"CAPI_SHARDS lists `{name}`, which is `#![cfg(not(miri))]` and cannot run")
+        if name not in listed:
+            errors.append(f"nightly.yml matrix is missing C ABI target `{CAPI_PREFIX}{name}`")
+    for name in listed:
+        if name not in capi_shards:
+            errors.append(f"nightly.yml matrix names `{CAPI_PREFIX}{name}`, which CAPI_SHARDS does not declare")
+    return errors
+
+
+def census(
+    tests: list[str],
+    nightly_text: str,
+    tests_dir: Path,
+    capi_dir: Path | None = None,
+    capi_shards: list[str] | None = None,
+) -> list[str]:
     errors: list[str] = []
     by_shard = assign(tests)
 
@@ -175,7 +213,14 @@ def census(tests: list[str], nightly_text: str, tests_dir: Path) -> list[str]:
         if s not in actual:
             kind = "lib shard" if s.startswith("lib-") else "integration target"
             errors.append(f"nightly.yml matrix is missing {kind} `{s}`")
+    errors += capi_census(
+        actual,
+        CAPI_TESTS_DIR if capi_dir is None else capi_dir,
+        CAPI_SHARDS if capi_shards is None else capi_shards,
+    )
     for s in actual:
+        if s.startswith(CAPI_PREFIX):
+            continue
         if s.startswith("lib-") and s not in (*LIB_SHARDS, REST_SHARD):
             errors.append(f"nightly.yml matrix names unknown lib shard `{s}`")
         elif not s.startswith("lib-") and not (tests_dir / f"{s}.rs").exists():
@@ -604,33 +649,53 @@ def self_test() -> None:
         (d / "linearizability.rs").write_text("fn main(){}\n")
         (d / "proptest_model.rs").write_text("//! doc\n#![cfg(not(miri))]\n")
         good_yaml = "    shard: [lib-cursor, lib-set, lib-map, lib-sync, lib-sync32, lib-blobmap-bits, lib-strmap, lib-bytesmap, lib-rest, linearizability]\n"
-        assert census(tests, good_yaml, d) == [], census(tests, good_yaml, d)
+        assert census(tests, good_yaml, d, d, []) == [], census(tests, good_yaml, d, d, [])
 
         # 1. New integration file with no shard and no not(miri) gate → fatal.
         (d / "test_new_thing.rs").write_text("#[test] fn t(){}\n")
-        errs = census(tests, good_yaml, d)
+        errs = census(tests, good_yaml, d, d, [])
         assert any("missing integration target `test_new_thing`" in e for e in errs), errs
         (d / "test_new_thing.rs").unlink()
 
         # 2. Matrix names a file that does not exist → fatal.
-        errs = census(tests, good_yaml.replace("linearizability", "linearizability, ghost"), d)
+        errs = census(tests, good_yaml.replace("linearizability", "linearizability, ghost"), d, d, [])
         assert any("ghost.rs does not exist" in e for e in errs), errs
 
         # 3. Matrix lists a not(miri) target → fatal.
-        errs = census(tests, good_yaml.replace("linearizability", "linearizability, proptest_model"), d)
+        errs = census(tests, good_yaml.replace("linearizability", "linearizability, proptest_model"), d, d, [])
         assert any("proptest_model" in e and "cannot run" in e for e in errs), errs
 
         # 4. Matrix drops a lib shard → fatal.
-        errs = census(tests, good_yaml.replace("lib-sync, ", ""), d)
+        errs = census(tests, good_yaml.replace("lib-sync, ", ""), d, d, [])
         assert any("missing lib shard `lib-sync`" in e for e in errs), errs
 
         # 5. Stale module in the map → fatal.
-        errs = census([t for t in tests if not t.startswith("cursor32::")], good_yaml, d)
+        errs = census([t for t in tests if not t.startswith("cursor32::")], good_yaml, d, d, [])
         assert any("`cursor32` has no tests" in e for e in errs), errs
+
+        # 7. C ABI targets: the matrix's `capi-` entries equal the declared
+        # list, each a file that Miri can run. One control per clause.
+        c = d / "capi"
+        c.mkdir()
+        (c / "test_x_capi.rs").write_text("#[test] fn t(){}\n")
+        (c / "test_gated_capi.rs").write_text("#![cfg(not(miri))]\n")
+        capi_yaml = good_yaml.replace("linearizability]", "linearizability, capi-test_x_capi]")
+        assert census(tests, capi_yaml, d, c, ["test_x_capi"]) == []
+        assert census(tests, good_yaml, d, c, []) == []
+        errs = census(tests, good_yaml, d, c, ["test_x_capi"])
+        assert any("missing C ABI target `capi-test_x_capi`" in e for e in errs), errs
+        errs = census(tests, capi_yaml, d, c, [])
+        assert any("`capi-test_x_capi`, which CAPI_SHARDS does not declare" in e for e in errs), errs
+        errs = census(tests, capi_yaml.replace("test_x_capi", "test_ghost_capi"), d, c, ["test_ghost_capi"])
+        assert any("test_ghost_capi.rs does not exist" in e for e in errs), errs
+        errs = census(tests, capi_yaml.replace("test_x_capi", "test_gated_capi"), d, c, ["test_gated_capi"])
+        assert any("test_gated_capi" in e and "cannot run" in e for e in errs), errs
+        # The declared list names real files in this checkout.
+        assert capi_census([CAPI_PREFIX + n for n in CAPI_SHARDS], CAPI_TESTS_DIR, CAPI_SHARDS) == []
 
         # 6. Matrix line absent → loud failure, not a pass.
         try:
-            census(tests, "steps: []\n", d)
+            census(tests, "steps: []\n", d, d, [])
         except RuntimeError as e:
             assert "no `shard:" in str(e)
         else:
@@ -893,7 +958,10 @@ def main() -> int:
     for name, words in shards:
         picked = [t for t in tests if any(w in t for w in words)]
         print(f"  Tier-1 {name:<11} {len(picked):3d} tests  filters: {' '.join(words)}")
-    print(f"check_miri_shards.py: {len(tests)} lib tests in {len(LIB_SHARDS) + 1} shards, integration targets covered; Tier-1 shards partition their filter; ok")
+    print(
+        f"check_miri_shards.py: {len(tests)} lib tests in {len(LIB_SHARDS) + 1} shards, integration targets covered, "
+        f"{len(CAPI_SHARDS)} C ABI target(s) listed; Tier-1 shards partition their filter; ok"
+    )
     return 0
 
 

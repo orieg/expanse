@@ -44,7 +44,9 @@ jobs:
       matrix:
         # lib shards are module groups sized from a measured run (docs/CI.md §5,
         # Tier 3); `lib-rest` is every module the other eight do not name. The map lives in scripts/check_miri_shards.py.
-        shard: [lib-cursor, lib-set, lib-map, lib-sync, lib-sync32, lib-blobmap-bits, lib-strmap, lib-bytesmap, lib-rest, linearizability, no_heap_churn, test_blobmap, test_boundary_invariants, test_domain, test_mem_used_order_invariant, test_nav_slot_walk, test_ordered_bytesmap, test_snapshot_clone, test_value_compression]
+        # A `capi-<name>` entry is the C ABI target crates/expanse-capi/tests/<name>.rs
+        # (`CAPI_SHARDS` in the same script).
+        shard: [lib-cursor, lib-set, lib-map, lib-sync, lib-sync32, lib-blobmap-bits, lib-strmap, lib-bytesmap, lib-rest, linearizability, no_heap_churn, test_blobmap, test_boundary_invariants, test_domain, test_mem_used_order_invariant, test_nav_slot_walk, test_ordered_bytesmap, test_snapshot_clone, test_value_compression, capi-test_dnsmap_capi]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -76,6 +78,14 @@ jobs:
               echo "$names" | sed 's/^/  /'
               # shellcheck disable=SC2086
               cargo miri test -p expanse-trie --lib -- --exact $names ;;
+            capi-*)
+              # A C ABI target, whole. It must report a non-zero pass count:
+              # a target whose tests are all gated off Miri exits 0.
+              set -o pipefail
+              shard="${{ matrix.shard }}"
+              cargo miri test -p expanse-capi --test "${shard#capi-}" 2>&1 | tee capi-miri.log
+              grep -Eq 'test result: ok\. [1-9][0-9]* passed' capi-miri.log \
+                || { echo "::error::C ABI Miri shard ${shard} ran zero tests"; exit 1; } ;;
             *)
               cargo miri test -p expanse-trie --test "${{ matrix.shard }}" ;;
           esac
@@ -99,7 +109,7 @@ jobs:
               '',
               `- **Commit**: [${context.sha}](${context.payload.repository?.html_url}/commit/${context.sha})`,
               `- **Workflow Run**: [View Failed Run Logs](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
-              '- **Failing Target**: `cargo miri test -p expanse-trie` shard `${{ matrix.shard }}`',
+              '- **Failing Target**: `cargo miri test` shard `${{ matrix.shard }}` (`-p expanse-trie`, or `-p expanse-capi` for a `capi-` shard)',
               '',
               '#### Local Reproduction Command:',
               '```bash',
@@ -655,7 +665,7 @@ jobs:
       matrix:
         # Keep in lockstep with fuzz/Cargo.toml [[bin]] targets (fuzz-smoke in
         # ci.yml discovers them via `cargo fuzz list`; this matrix is hand-listed).
-        target: [set_ops, set_algebra, map_ops, bytesmap_ops, strmap_ops, blobmap_image_corrupt, set32_ops, map32_ops]
+        target: [set_ops, set_algebra, map_ops, bytesmap_ops, strmap_ops, blobmap_image_corrupt, set32_ops, map32_ops, dnsmap_ops]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
