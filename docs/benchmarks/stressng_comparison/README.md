@@ -3257,6 +3257,26 @@ The reading changes as follows:
 - Data sources are read from the sample's `mem_lvl_num` field, or from its `mem_lvl` bits when that field is unset.
 - The 80% L2 rule, the arms, the shape, the process order and the class map are unchanged.
 
+### Latency sample result (reference host)
+
+Artifact: `results/diagnostic_pebs_insert_latency_ref.json` (measured: reference host, 60890316). N is `067d41e0…`, byte-identical to the insert load sample's N, so its class map applies unchanged; S is `76f121a8…`; the probe is `01d29c8e…`. The preflight passed on the first N process (`config1 0x8`, period 1,009, `exclude_kernel: 1`, data source and weight sampled), all 18 processes exited 0 and split into four passes, and no foreign CPU load was recorded in any cell's window.
+
+**The treatment check failed, and nothing past it is read.** Every process, N and S, logged 6–8 throttle records in `perf report --stats` (for example 8 among 7,383 records in `N_0_0`). Rule 1 requires none. The sample therefore makes no choice between the two named classes and records nothing beside #1740. The known-source share was 1.000 over 67,613 N samples in Expanse, so throttling was the only failed condition. The period of 1,009 was fixed by the design and is not changed after the run; a re-run at another period is a new design.
+
+**Reported, not read** (passes 1–3, N's 12 processes, median sampled `ins_lat` cycles per insert):
+
+| Class | `L` | `L_weight` | Samples | Main source |
+|---|---|---|---|---|
+| `edge_tag` (child `Edge` read) | 0.725 | 0.483 | 5,520 | L2 36%, fill buffer 33%, L1D 30% |
+| `branchb_line1` (`level` load) | 0.143 | 0.123 | 1,211 | L2 97% |
+| `allocator` | 0.746 | 0.241 | 5,893 | L1D 87% |
+| `memcpy` | 0.245 | 0.221 | 833 | fill buffer 65% |
+| `other` | 8.124 | 0.594 | 43,216 | L1D 99% |
+
+The total sampled `L` per insert reads N 9.879–10.167 against S 8.365–8.470 on passes 1–3 (workload: phase_judy_4m). It is a sum of overlapping load latencies, not lost cycles, and the throttling applies to both arms.
+
+**What the failed sample still shows, as a lead only.** `other` carries most of N's sampled latency, and it is not a class the insert load sample named: 23 of the 40 N addresses with the most `ins_lat` on passes 1–3 are stack reloads (`mov …(%rsp)`), adding to 5.434 of the 8.124 cycles per insert, almost all served from L1D. A miss count could not see them, because they hit. Why a stack reload served from L1D shows an instruction latency near 15 cycles is not measured here (hypothesis: a dependency on a recent store); the throttled sample cannot rank it, and stock's addresses are never resolved, so the two arms' stack traffic is not compared.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
