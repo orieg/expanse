@@ -3214,6 +3214,37 @@ The allocator and libc class is 0.007 under the floor and is not named; the floo
 
 **Where this leaves the insert gap.** A candidate may be written against either named class and pre-registered on its own. The rule does not choose between them, and neither class's share of the 0.73 excess is measured.
 
+## Diagnostic: the 4 Mi insert loads ranked by latency ([#1892](https://github.com/orieg/expanse/issues/1892))
+
+**A diagnostic, not a pre-registered result.** [The insert load sample](#insert-load-sample-result-reference-host) named two classes, the child `Edge` read (1.173 `l1_miss` per insert) and the `BranchB` `level` load (0.863), and its rule did not choose between them. A miss count does not say what a miss costs: a load served from L2 and one served from memory count the same. This sample records each sampled load's latency and data source, so the two classes can be compared by the cycles their loads wait.
+
+**The gap this targets, restated.** #1892 quotes 0.87–0.89× stock on the 4 Mi inserts. Those rows measure `6ec29a656` and are superseded for the `sng_judy_*` cells. On main at `5f4892932` the insert rate N/S reads 0.951–0.966 at W = 1, 2 and 4 and 0.992–0.993 at W = 8, every upper bound below 1 (workload: sng_judy_4m; `results/diagnostic_delete_main_ref_run{1,2}.json`). In the phase probe, passes 1–3 take 1.007–1.010× stock's cycles per insert on `c386578f8` ([the repeated-phase result](#repeated-phase-result-reference-host)). Neither figure has been re-measured on main since.
+
+**What is already bounded.** [#1740's increment](#rejected-increment-a-branchbs-level-on-its-first-cache-line) moved `level` onto the node's first line. On this probe's keys every `BranchB` visited is at level 3 and uses digits 0–63, whose subarray pointers are on line 0, so that increment took the `level` read off line 1 on every insert visit. Against its base, the 4 Mi insert rate read 1.020–1.032× on the reference host and 0.998–1.008× on the second host (workload: sng_judy_4m). That is the measured effect of removing the `level` read from line 1 on these inserts. This sample does not re-measure it.
+
+**Branches are not sampled.** On the hardware N mispredicts 0.174 branches per insert against stock's 0.149–0.151 (`br_misp_retired.all_branches`, [the attribution result](#attribution-result); workload: phase_judy_4m), about 0.02 more per insert. Callgrind's simulated conditional mispredicts, 1.786 against 0.440 per insert (workload: phase_judy_4m), do not reproduce on the hardware and are not used.
+
+**Design, fixed before the run** (`scripts/diag_pebs_loads.py` with a latency mode; read with `PEBS_PASSES=4` by `scripts/diag_pebs_loads_analyze.py` with a latency mode; both changes land and are committed before the run):
+- **Arms.** N, main at the merge commit of this design, built by `scripts/build_layout_lib.sh` with no flag, its sha256 recorded before the run. S, stock `76f121a8…`, for per-insert totals only. No sampled S address is resolved, read or classified.
+- **Shape.** `phase_probe judy_4m 4`, as in the insert load sample. Passes 1–3 are read and pass 0 is reported apart.
+- **Event.** The load-latency event that `perf mem record -t load --ldlat 8 -U` selects on the `cpu_core` PMU, period 1,009, with the probe's perf control, so only the four passes are sampled. Each sample carries the instruction address, the data address, the load's latency (perf's `weight`) and its data source. A load is sampled only when its latency exceeds 8 core cycles, so ordinary L1D hits are left out.
+- **Preflight**, on one N process before anything is read: the recording's event list (`perf evlist -v`) must show the `cpu_core` load-latency event at period 1,009 and threshold 8, with the weight and data-source sample fields. Otherwise the run stops. The resolved event string is recorded in the artifact.
+- **Processes.** 18, in the order N, N, S repeated six times, each pinned to one P-core of `0,2,…,14` in turn, with one load window each. One run under the host bench lock, between the host's hourly sync and the next.
+- **Symbols and classes.** N's addresses resolved by function symbol and offset against N's own disassembly, into the insert load sample's classes.
+
+**Per class**, over N's 12 processes on passes 1–3:
+- `L`: the median of the class's summed `weight` × 1,009 / (4,194,304 × 3), the sampled load latency in cycles per insert. It is not the cycles the core loses: loads that wait at the same time each count their whole latency.
+- the class's samples by data source: L1D, fill buffer, L2, L3, and beyond L3;
+- the median latency of the class's samples.
+
+**Reading rule.**
+1. **Treatment check.** The preflight passes, every process exits 0 and splits into four passes, and every pass yields samples. At least 95% of N's samples in Expanse carry a non-zero weight and a data source other than unknown, and `perf report --stats` shows no throttle or lost-sample records. Otherwise nothing below is read.
+2. **Choice.** If one of the two named classes has `L` at least 1.5× the other's, it is the class a candidate is written against. Otherwise this sample does not choose. 1.5 is a margin, not a measured spread; it is fixed here and not moved.
+3. **The `level` load and #1740.** If at least 80% of the `BranchB` line 1 class's samples come from L2, that is recorded beside #1740's result as the source of the misses it removed. It changes no gate.
+- **Reported, not read:** every class's `L`, data sources and median latency on pass 0 and on passes 1–3; N's and S's total `L` per insert per pass, and its difference.
+
+**Expected** (projected): not predicted.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
