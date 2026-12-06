@@ -366,20 +366,58 @@ pub(crate) unsafe fn map_insert_with_path<const KEEP: bool, const OCC: bool, con
         }
     } else {
         // SAFETY: forwarded contract.
-        unsafe { map_insert_with_path_flat::<KEEP>(a, edge as *mut Edge, key, val, level, path) }
+        unsafe { map_insert_flat_kv::<KEEP>(a, edge as *mut Edge, key, val, level, path) }
+    }
+}
+
+/// [`map_insert_with_path_flat`] with the `(previous value, slot)` result:
+/// on a hit, reads the old value and, unless `KEEP`, stores `val`.
+///
+/// # Safety
+///
+/// Same contract as [`map_insert`].
+#[inline(always)]
+unsafe fn map_insert_flat_kv<const KEEP: bool>(
+    a: &NodeAlloc,
+    edge: *mut Edge,
+    key: Key,
+    val: u64,
+    level: u8,
+    path: &mut InsertPathMap,
+) -> (Option<u64>, *mut u64) {
+    // SAFETY: forwarded contract.
+    let (slot, hit) = unsafe { map_insert_with_path_flat(a, edge, key, val, level, path) };
+    if !hit {
+        return (None, slot);
+    }
+    // SAFETY: on a hit `slot` is the live, writable value slot of `key`.
+    unsafe {
+        let old = *slot;
+        if !KEEP {
+            slot.write(val);
+        }
+        (Some(old), slot)
     }
 }
 
 /// Iterative flat descent without function recursion or version checks for single-threaded maps.
+///
+/// Returns the key's value slot and whether the key was already present; it
+/// never overwrites an existing value ([`map_insert_flat_kv`] does, for
+/// `KEEP = false`). The two-word result returns in registers. The
+/// three-word `(Option<u64>, *mut u64)` it replaced returned through a
+/// hidden pointer argument, which made `path` a seventh argument and so a
+/// stack argument under the x86-64 SysV convention (six in registers). It
+/// also keeps `KEEP` out of this function, so one copy serves both modes.
 #[inline(always)]
-unsafe fn map_insert_with_path_flat<const KEEP: bool>(
+unsafe fn map_insert_with_path_flat(
     a: &NodeAlloc,
     mut edge: *mut Edge,
     key: Key,
     val: u64,
     mut level: u8,
     path: &mut InsertPathMap,
-) -> (Option<u64>, *mut u64) {
+) -> (*mut u64, bool) {
     let mut ancestors: [core::mem::MaybeUninit<(*mut Edge, u8)>; 8] =
         [core::mem::MaybeUninit::uninit(); 8];
     let mut anc_depth = 0;
@@ -408,7 +446,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         bump_pop0(anc, al, 1);
                         path.record_ancestor(anc, al);
                     }
-                    return (None, (&raw mut *edge).cast::<u64>());
+                    return ((&raw mut *edge).cast::<u64>(), false);
                 }
             }
 
@@ -615,14 +653,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                 let node = unsafe { &mut *(*edge).node_ptr().cast::<LeafBitmapL>() };
                 if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
                     // SAFETY: rank is in-bounds for subarray; slot is readable/writable.
-                    unsafe {
-                        let slot = node.values[sub].add(rank);
-                        let old = *slot;
-                        if !KEEP {
-                            slot.write(val);
-                        }
-                        return (Some(old), slot);
-                    }
+                    return (unsafe { node.values[sub].add(rank) }, true);
                 }
                 let rank = node.bitmap.subexpanse_rank(d) as usize;
                 let old_n = node.bitmap.subexpanse_count(sub) as usize;
@@ -677,7 +708,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         path.record_ancestor(anc, al);
                     }
                 }
-                return (None, slot);
+                return (slot, false);
             }
 
             0x05..=0x0B => {
@@ -717,14 +748,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                 match if hit { Ok(pos) } else { Err(pos) } {
                     Ok(pos) => {
                         // SAFETY: pos is within live leaf value slots.
-                        unsafe {
-                            let slot = base.cast::<u64>().add(pos);
-                            let old = *slot;
-                            if !KEEP {
-                                slot.write(val);
-                            }
-                            return (Some(old), slot);
-                        }
+                        return (unsafe { base.cast::<u64>().add(pos) }, true);
                     }
                     Err(pos) => {
                         let cap = if kb == 1 { LEAF1_CAP } else { LEAF_CAP };
@@ -756,7 +780,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                     path.record_ancestor(anc, al);
                                 }
                             }
-                            return (None, slot);
+                            return (slot, false);
                         }
                         let old_ptr = base;
                         let old_size = leaf::size_map(kb, pop);
@@ -795,7 +819,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                     path.record_ancestor(anc, al);
                                 }
                             }
-                            return (None, slot);
+                            return (slot, false);
                         }
                         // SAFETY: edge is a live linear leaf edge of pop entries.
                         let mut entries = unsafe { read_map_leaf(&*edge, kb, pop) };
@@ -864,10 +888,9 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                     write_decode(&mut *edge, bl, level, entries[0].0);
                                 }
                                 for &(k, v) in &entries {
-                                    let prev = map_insert_with_path_flat::<KEEP>(
-                                        a, edge, k, v, level, path,
-                                    );
-                                    debug_assert!(prev.0.is_none());
+                                    let (_, hit) =
+                                        map_insert_with_path_flat(a, edge, k, v, level, path);
+                                    debug_assert!(!hit);
                                 }
                                 (*edge).set_pop0(bl, entries.len() as u64 - 1);
                             }
@@ -887,7 +910,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         let slot = unsafe { crate::get::locate_slot(&raw mut *edge, key, level) }
                             .expect("just-inserted key")
                             .as_ptr();
-                        return (None, slot);
+                        return (slot, false);
                     }
                 }
             }
@@ -911,13 +934,9 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                     // SAFETY: live 1-key immediate edge; read aux_word.
                     let existing_k = unsafe { (*edge).aux_word() } & mask;
                     if existing_k == k {
-                        // SAFETY: live 1-key immediate edge; read word0.
-                        let old = unsafe { (*edge).word0() };
-                        if !KEEP {
-                            // SAFETY: edge is a live 1-key immediate.
-                            unsafe { (*edge).set_imm_bytes(val.to_le_bytes()) };
-                        }
-                        return (Some(old), (&raw mut *edge).cast::<u64>());
+                        // The value is word 0 of the edge (little-endian only,
+                        // `node.rs`), so the slot is the edge itself.
+                        return (edge.cast::<u64>(), true);
                     }
                     // SAFETY: live 1-key immediate edge; read word0.
                     let old_val = unsafe { (*edge).word0() };
@@ -943,7 +962,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                 bump_pop0(anc, al, 1);
                                 path.record_ancestor(anc, al);
                             }
-                            return (None, vals.as_ptr().add(pos));
+                            return (vals.as_ptr().add(pos), false);
                         }
                     } else {
                         let entries = [(slot0_k, slot0_v), (slot1_k, slot1_v)];
@@ -954,7 +973,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                 bump_pop0(anc, al, 1);
                                 path.record_ancestor(anc, al);
                             }
-                            return (None, (*edge).node_ptr().cast::<u64>().add(pos));
+                            return ((*edge).node_ptr().cast::<u64>().add(pos), false);
                         }
                     }
                 }
@@ -962,14 +981,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                 let pos = match unsafe { leaf::locate((*edge).aux_bytes().as_ptr(), n, kb, k) } {
                     Ok(p) => {
                         // SAFETY: p is in-bounds of live value array.
-                        let slot = unsafe { (*edge).node_ptr().cast::<u64>().add(p) };
-                        // SAFETY: slot is in-bounds and readable.
-                        let old = unsafe { *slot };
-                        if !KEEP {
-                            // SAFETY: slot is writable.
-                            unsafe { slot.write(val) };
-                        }
-                        return (Some(old), slot);
+                        return (unsafe { (*edge).node_ptr().cast::<u64>().add(p) }, true);
                     }
                     Err(p) => p,
                 };
@@ -1001,7 +1013,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                 bump_pop0(anc, al, 1);
                                 path.record_ancestor(anc, al);
                             }
-                            return (None, old_vals.add(pos));
+                            return (old_vals.add(pos), false);
                         }
                     }
                     let new_vals = a.alloc_bytes_plain(map_immed_val_size(n + 1)).cast::<u64>();
@@ -1035,7 +1047,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                             bump_pop0(anc, al, 1);
                             path.record_ancestor(anc, al);
                         }
-                        return (None, new_vals.as_ptr().add(pos));
+                        return (new_vals.as_ptr().add(pos), false);
                     }
                 }
                 let ptr = a.alloc_bytes_plain(leaf::size_map(kb, n + 1));
@@ -1077,7 +1089,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         bump_pop0(anc, al, 1);
                         path.record_ancestor(anc, al);
                     }
-                    return (None, vals.add(pos));
+                    return (vals.add(pos), false);
                 }
             }
         }
@@ -3454,7 +3466,7 @@ mod tests {
 
         let mut path = InsertPathMap::empty();
         // SAFETY: edge is a valid Leaf1 map node.
-        unsafe { map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
+        unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
     }
 
     /// Positive companion: covered map Leaf1 in-place mutation succeeds quietly.
@@ -3489,9 +3501,8 @@ mod tests {
         let mut path = InsertPathMap::empty();
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid Leaf1 map node.
-        let (old, _slot) = unsafe {
-            map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
-        };
+        let (old, _slot) =
+            unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
         alloc.bracket_leave_any();
         assert_eq!(old, None);
     }
@@ -3529,7 +3540,7 @@ mod tests {
 
         let mut path = InsertPathMap::empty();
         // SAFETY: edge is a valid immediate node.
-        unsafe { map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
+        unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
     }
 
     /// Positive companion: covered map flat immediate in-place shift succeeds quietly.
@@ -3564,9 +3575,8 @@ mod tests {
         let mut path = InsertPathMap::empty();
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid immediate node.
-        let (old, _slot) = unsafe {
-            map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
-        };
+        let (old, _slot) =
+            unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
         alloc.bracket_leave_any();
         assert_eq!(old, None);
     }
