@@ -3374,6 +3374,36 @@ N and S columns are run 1's means. `ld_blocks.no_sr` read 0 in an arm and has no
 
 **Expected** (projected): not predicted.
 
+### Outcome on the reference host: the insert walk's result in registers
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, perf 6.8.12, harness `4ca9fae80`; artifacts `results/diagnostic_insert_inc_ref_run{1,2}.json`) (workload: phase_judy_4m)
+
+**Hygiene.**
+- The first attempt, at 15:19 UTC, stopped before any process ran: the host's hourly sync was still running.
+- Run 1 ran 16:19–16:20 UTC and run 2 16:20–16:21, each under the bench lock, with 72 processes and none discarded.
+- The worst foreign load over any process was 0.03 core-equivalents (run 1) and 0.02 (run 2); max load1 was 0.70 and 0.93.
+- Library hashes: G `80a755f3…`, M `62d976cb…`, S `76f121a8…`.
+
+**Reading: FASTER; held loads MOVED.**
+
+| Counter (per insert) | G | M | G/M run 1 | G/M run 2 |
+|---|---|---|---|---|
+| `cycles` | 158.9 | 164.1 | 0.9686 [0.9631, 0.9749] | 0.9731 [0.9684, 0.9797] |
+| `instructions` | 642.0 | 647.6 | 0.9913 (exact) | 0.9913 (exact) |
+| `exe_activity.bound_on_loads` | 17.88 | 20.61 | 0.8673 [0.8472, 0.8872] | 0.8807 [0.8575, 0.9034] |
+| `cycle_activity.stalls_l1d_miss` | 5.416 | 6.500 | 0.8332 [0.7999, 0.8653] | 0.8601 [0.8224, 0.8974] |
+| `machine_clears.memory_ordering` | 0.01404 | 0.02561 | 0.5481 [0.5351, 0.5617] | 0.5234 [0.5121, 0.5354] |
+| `ld_blocks.store_forward` | 0.04968 | 0.05140 | 0.9665 [0.9599, 0.9728] | 0.9637 [0.9570, 0.9710] |
+| `mem_inst_retired.all_stores` | 74.82 | 77.59 | 0.9643 (exact) | 0.9643 (exact) |
+
+G and M columns are run 1's means.
+
+- **Held loads.** G's held-load stall is 1.65 cycles per insert below M's in run 1 and 1.55 below in run 2. Both clear the −1.0 bound.
+- **Against stock.** G/S `cycles` reads 0.9830 [0.9783, 0.9884] and 0.9871 [0.9829, 0.9928], so G takes fewer cycles than stock on this phase in both runs. M/S reads 1.0149 [1.0108, 1.0193] and 1.0144 [1.0109, 1.0176]. That is a phase-probe result on one shape, not the stress-ng cells.
+- **Size of the effect.** G removes 0.9% of the instructions, and cycles fall by about three times that. Memory-ordering clears fall by about half. Why one argument moving off the stack changes the clear rate is not measured.
+
+**What follows.** By the rule, #1902 is left to its instruction-count gate. Its current head, `f6fea86d`, differs from the measured `6b388d90` in its callers. In CI, `f6fea86d` regresses `map_insert` on the WebAssembly fuel instrument (clustered +1.64%, random +0.94%). Its x86 Callgrind table was not complete when this was written. This result does not carry over to that head.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
