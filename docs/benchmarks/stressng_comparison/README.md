@@ -3313,6 +3313,41 @@ The bounds are margins, fixed here and not moved; they are not measured costs. R
 - STORE-FORWARD is read from `ld_blocks.store_forward` alone, and CLEAR from `machine_clears.memory_ordering` alone. A store whose data is not ready, or a disambiguation clear, is then not counted by its own event. L1HIT-LOAD-BOUND is the clause that can still see the first. `machine_clears.count` and `resource_stalls.scoreboard` are reported, not read.
 - The bounds, arms, shape, rounds and every other rule are unchanged.
 
+### Blocked-load and clear result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, perf 6.8.12, harness `5b9fac203`; artifacts `results/diagnostic_insert_blocks_ref_run{1,2}.json`) (workload: phase_judy_4m)
+
+**Hygiene.** Run 1 ran 11:19–11:20 UTC and run 2 11:20–11:21, each under the bench lock, 96 processes each with none discarded. The worst foreign load over any process was 0.14 core-equivalents (run 1) and 0.02 (run 2); max load1 was 0.71 and 0.91 against a void limit of 12. N is `067d41e0…`, S `76f121a8…`, the probe `01d29c8e…`.
+
+**Reading: KEPT, with STORE-FORWARD, CLEAR and L1HIT-LOAD-BOUND named.** N's cycles lower bound exceeds 1 in both runs, so the rule applies. d, N's extra cycles per insert, is 2.40 (run 1) and 3.18 (run 2).
+
+| Counter (per insert) | N | S | N/S run 1 | N/S run 2 |
+|---|---|---|---|---|
+| `cycles` | 163.6 | 161.2 | 1.0149 [1.0123, 1.0181] | 1.0197 [1.0168, 1.0237] |
+| `instructions` | 647.6 | 782.0 | 0.8281 (exact) | 0.8281 (exact) |
+| `mem_inst_retired.all_loads` | 136.1 | 153.0 | 0.8898 (exact) | 0.8898 (exact) |
+| `mem_inst_retired.all_stores` | 77.59 | 158.3 | 0.4900 (exact) | 0.4900 (exact) |
+| `exe_activity.bound_on_loads` | 20.34 | 8.123 | 2.5043 [2.4497, 2.5746] | 2.5237 [2.4730, 2.5644] |
+| `cycle_activity.stalls_l1d_miss` | 6.277 | 3.497 | 1.7949 [1.7265, 1.8844] | 1.8382 [1.7828, 1.8748] |
+| `cycle_activity.stalls_total` | 24.37 | 13.82 | 1.7638 [1.7289, 1.8078] | 1.7763 [1.7457, 1.7982] |
+| `resource_stalls.sb` | 1.638 | 8.087 | 0.2026 [0.1973, 0.2105] | 0.2092 [0.2017, 0.2187] |
+| `exe_activity.bound_on_stores` | 1.072 | 7.118 | 0.1506 [0.1474, 0.1542] | 0.1490 [0.1452, 0.1524] |
+| `ld_blocks.store_forward` | 0.05123 | 0.01490 | 3.4371 [3.4310, 3.4442] | 3.4517 [3.4321, 3.4792] |
+| `machine_clears.memory_ordering` | 0.02671 | 0.009275 | 2.8800 [2.8124, 2.9394] | 2.8888 [2.8327, 2.9601] |
+| `int_misc.recovery_cycles` | 1.178 | 0.7414 | 1.5894 [1.5801, 1.5986] | 1.5861 [1.5746, 1.5987] |
+| `ld_blocks.address_alias` | 0.4882 | 0.3639 | 1.3416 [0.5478, 2.7885] | 0.3619 [0.1462, 0.7908] |
+
+N and S columns are run 1's means. `ld_blocks.no_sr` read 0 in an arm and has no ratio.
+
+- **L1HIT-LOAD-BOUND:** N's excess of `exe_activity.bound_on_loads` − `cycle_activity.stalls_l1d_miss` over S is 9.44 (run 1) and 9.65 (run 2) cycles per insert, 3.9 and 3.0 × d.
+- **STORE-FORWARD:** N blocks 0.0363 and 0.0366 more forwards per insert than S.
+- **CLEAR:** 0.0174 and 0.0175 more memory-ordering clears per insert.
+- ALIAS's interval contains 1 in run 1 and lies below 1 in run 2, and STORE-BUFFER goes the other way: S stalls on a full store buffer about five times as many cycles as N.
+
+**What this says, as counts.** N retires 17% fewer instructions, 11% fewer loads and 51% fewer stores than stock, yet takes 1.5–2.0% more cycles. N's execution stalls with a load outstanding but no L1D miss outstanding exceed stock's by more than three times N's whole cycle excess, while stock spends about 6.4 more cycles per insert than N with a full store buffer (`resource_stalls.sb`). Stalls overlap, so these excesses are not additive shares of d, and how they net out is not measured. They do not say which N loads are held. The latency sample's stack reloads are the lead, not a measurement.
+
+**Next, by the rule.** A candidate that removes the stack reloads in `map_insert_with_path_flat` is written against these named mechanisms under its own pre-registration. Its first check is whether the reloads are the held loads.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
