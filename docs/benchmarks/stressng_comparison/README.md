@@ -3224,7 +3224,7 @@ The allocator and libc class is 0.007 under the floor and is not named; the floo
 
 **Branches are not sampled.** On the hardware N mispredicts 0.174 branches per insert against stock's 0.149–0.151 (`br_misp_retired.all_branches`, [the attribution result](#attribution-result); workload: phase_judy_4m), about 0.02 more per insert. Callgrind's simulated conditional mispredicts, 1.786 against 0.440 per insert (workload: phase_judy_4m), do not reproduce on the hardware and are not used.
 
-**Design, fixed before the run** (`scripts/diag_pebs_loads.py` with a latency mode; read with `PEBS_PASSES=4` by `scripts/diag_pebs_loads_analyze.py` with a latency mode; both changes land and are committed before the run):
+**Design, fixed before the run, and amended before it ran (below)** (`scripts/diag_pebs_loads.py` with a latency mode; read with `PEBS_PASSES=4` by `scripts/diag_pebs_loads_analyze.py` with a latency mode; both changes land and are committed before the run):
 - **Arms.** N, main at the merge commit of this design, built by `scripts/build_layout_lib.sh` with no flag, its sha256 recorded before the run. S, stock `76f121a8…`, for per-insert totals only. No sampled S address is resolved, read or classified.
 - **Shape.** `phase_probe judy_4m 4`, as in the insert load sample. Passes 1–3 are read and pass 0 is reported apart.
 - **Event.** The load-latency event that `perf mem record -t load --ldlat 8 -U` selects on the `cpu_core` PMU, period 1,009, with the probe's perf control, so only the four passes are sampled. Each sample carries the instruction address, the data address, the load's latency (perf's `weight`) and its data source. A load is sampled only when its latency exceeds 8 core cycles, so ordinary L1D hits are left out.
@@ -3244,6 +3244,18 @@ The allocator and libc class is 0.007 under the floor and is not named; the floo
 - **Reported, not read:** every class's `L`, data sources and median latency on pass 0 and on passes 1–3; N's and S's total `L` per insert per pass, and its difference.
 
 **Expected** (projected): not predicted.
+
+**Amendment, before the run.** A format check on the reference host, recording a Python sort with no Expanse or stock process, found three premises of the design above false. The design is amended here, before any process of the sample has run, and the text above is left as written.
+- **Threshold.** `perf mem record --ldlat 8` programs a threshold of 11, not 8: the `cpu_core` `mem-loads` alias carries `ldlat=3` and perf ORs the requested value into it (`config1` read `0xb`; `--ldlat 30` read `0x1f`). The sample records the raw event `cpu_core/event=0xcd,umask=0x1,ldlat=8/`, grouped behind `cpu_core/mem-loads-aux/` as perf mem groups it, with `-W -d`, which programs `config1 0x8`.
+- **User mode.** `perf mem record -U` left the load events counting in the kernel: kernel addresses were sampled and the event list showed no `exclude_kernel`. The raw event carries `:u`, and the preflight now also requires `exclude_kernel: 1`.
+- **What `weight` is.** The threshold filters on the instruction latency, which perf reports as `ins_lat`: all 260 samples had `ins_lat` of at least 9. `weight` is the cache latency, a different value: 193 of the 260 were below 8 and 72 were 0, most of them L1 hits. Ordinary L1 hits are therefore not excluded by the threshold, and a treatment check on non-zero `weight` would fail on samples that are valid.
+
+The reading changes as follows:
+- `L` is computed from `ins_lat`, the latency the threshold measured; the same sum over `weight` is reported beside it as `L_weight`.
+- The treatment check's 95% floor applies to samples with `ins_lat` above 0 and a known data source.
+- The choice needs one class's `L` at least 1.5× the other's, and that class's `L_weight` higher as well. If the two measures disagree on which class leads, the sample does not choose.
+- Data sources are read from the sample's `mem_lvl_num` field, or from its `mem_lvl` bits when that field is unset.
+- The 80% L2 rule, the arms, the shape, the process order and the class map are unchanged.
 
 ## Reproduce
 
