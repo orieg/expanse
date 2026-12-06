@@ -3308,6 +3308,11 @@ The bounds are margins, fixed here and not moved; they are not measured costs. R
 
 **Expected** (projected): not predicted.
 
+**Amendment, before any measurement.** The first run stopped at its first `perf stat` call, before any process was counted: `ld_blocks.data_unknown` and `machine_clears.disambiguation` exist on this host only on the `cpu_atom` PMU (a `perf stat -e cpu_core/<event>/u true` check for each event of the design). The design above is left as written and amended here:
+- `blk` is `ld_blocks.store_forward`, `ld_blocks.no_sr`, `ld_blocks.address_alias` and `machine_clears.count`. `clr` is `machine_clears.memory_ordering`, `int_misc.recovery_cycles`, `resource_stalls.sb` and `resource_stalls.scoreboard`. `exe` and `ls` are unchanged.
+- STORE-FORWARD is read from `ld_blocks.store_forward` alone, and CLEAR from `machine_clears.memory_ordering` alone. A store whose data is not ready, or a disambiguation clear, is then not counted by its own event. L1HIT-LOAD-BOUND is the clause that can still see the first. `machine_clears.count` and `resource_stalls.scoreboard` are reported, not read.
+- The bounds, arms, shape, rounds and every other rule are unchanged.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

@@ -186,10 +186,12 @@ elif SET == "delete_acct":
                        "br_inst_retired.near_taken"]}
 elif SET == "insert_blocks":
     GROUPS = {
-        "blk": ["ld_blocks.store_forward", "ld_blocks.data_unknown", "ld_blocks.no_sr",
-                "ld_blocks.address_alias"],
-        "clr": ["machine_clears.memory_ordering", "machine_clears.disambiguation",
-                "int_misc.recovery_cycles", "resource_stalls.sb"],
+        # ld_blocks.data_unknown and machine_clears.disambiguation exist only
+        # on cpu_atom on this host (README.md, the design's amendment).
+        "blk": ["ld_blocks.store_forward", "ld_blocks.no_sr", "ld_blocks.address_alias",
+                "machine_clears.count"],
+        "clr": ["machine_clears.memory_ordering", "int_misc.recovery_cycles",
+                "resource_stalls.sb", "resource_stalls.scoreboard"],
         # bound_on_loads and stalls_l1d_miss share a process, so their
         # difference is the execution stall with only L1D-hitting loads out.
         "exe": ["exe_activity.bound_on_loads", "cycle_activity.stalls_l1d_miss",
