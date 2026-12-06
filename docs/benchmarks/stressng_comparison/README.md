@@ -3348,6 +3348,32 @@ N and S columns are run 1's means. `ld_blocks.no_sr` read 0 in an arm and has no
 
 **Next, by the rule.** A candidate that removes the stack reloads in `map_insert_with_path_flat` is written against these named mechanisms under its own pre-registration. Its first check is whether the reloads are the held loads.
 
+## Pre-registration: the insert walk's result in registers ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**A diagnostic on one increment, not a METHODOLOGY.md result.** [The blocked-load result](#blocked-load-and-clear-result-reference-host) kept the stack-reload lead. #1902 is the first candidate written against it. `map_insert_with_path_flat` now returns its two-word result in registers instead of through a hidden pointer. The old three-word result pushed `path` to a seventh argument, which went on the stack. In the local Callgrind replica this lowers the executed stack stores on `map_ins_slot.gen_4m` by 19.7% and the stack loads by 0.9% (projected for this host; not measured here).
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc`, which runs `scripts/diag_phase_counters.py` with `SNG_PHASE_SET=insert_inc`):
+- **Arms.** G is #1902's head (`6b388d90`) and M its merge base (`b77e15ad`). Each is built by `scripts/build_layout_lib.sh` with no flag, and its sha256 is recorded before the run. S is stock, `76f121a8…`. If G and M are the same file, the run stops.
+- **Shape.** `phase_probe judy_4m 4`, all four passes counted, as in the blocked-load design.
+- **Groups**, each beside `cycles` and `instructions`:
+  - `exe`: `exe_activity.bound_on_loads`, `cycle_activity.stalls_l1d_miss`, `exe_activity.bound_on_stores`, `cycle_activity.stalls_total`
+  - `blk`: `ld_blocks.store_forward`, `machine_clears.memory_ordering`, `mem_inst_retired.all_loads`, `mem_inst_retired.all_stores`
+- **Run conditions.** Preflight, discard and void rules as in the phase-counter design. Twelve rounds per run cover the six orders of the three arms twice. Two runs, under the bench lock.
+
+**Reading rule, G against M, over both runs.**
+1. **Cycles.**
+   - FASTER if the G/M `cycles` upper bound is below 1 in both runs.
+   - SLOWER if the lower bound is above 1 in both runs.
+   - NO CHANGE otherwise.
+2. **Held loads.** The change reached the held loads (MOVED) if G's held-load stall minus M's is at most −1.0 cycle per insert in both runs. The held-load stall is `exe_activity.bound_on_loads` − `cycle_activity.stalls_l1d_miss`. The bound is about a tenth of the 9.4–9.7 cycles per insert by which N exceeded stock. It is a margin, fixed here.
+3. **Decision.**
+   - SLOWER holds #1902 back from merging.
+   - FASTER or NO CHANGE leaves it to its instruction-count gate.
+   - If the held loads did not move, the stack-reload lead is not closed by this result; this candidate simply did not reach those loads.
+- **Reported, not read:** every counter per insert with its G/M, G/S and M/S intervals.
+
+**Expected** (projected): not predicted.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
