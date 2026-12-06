@@ -56,9 +56,9 @@ NAMED_SHARE, SOURCE_SHIFT = 0.25, 0.10
 # or as a share of N's extra cycles ("share"). Margins fixed before the run,
 # not measured costs.
 BLOCK_RULES = {
-    "STORE-FORWARD": (["ld_blocks.store_forward", "ld_blocks.data_unknown"], "count", 0.02),
+    "STORE-FORWARD": (["ld_blocks.store_forward"], "count", 0.02),
     "ALIAS": (["ld_blocks.address_alias"], "count", 0.02),
-    "CLEAR": (["machine_clears.memory_ordering", "machine_clears.disambiguation"], "count", 0.002),
+    "CLEAR": (["machine_clears.memory_ordering"], "count", 0.002),
     "STORE-BUFFER": (["resource_stalls.sb"], "share", 0.25),
 }
 L1HIT_SHARE = 0.25
