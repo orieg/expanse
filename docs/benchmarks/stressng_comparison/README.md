@@ -3487,6 +3487,36 @@ G and M columns are run 1's means.
 
 **Expected** (projected): T1 holds at W = 1, given the phase A/B's 2.7–3.1% fewer cycles per insert. W = 2 and above are not predicted.
 
+### Outcome on the reference host: #1902 under the named-arm exemption
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `63532ebd0`; artifacts `results/diagnostic_increment_insert_flat_1902_ref_run{1,2}.json`) (workloads: every `sng_*` cell)
+
+**Hygiene.**
+- Run 1 ran 01:20–01:29 UTC and run 2 01:30–01:40, each under the bench lock.
+- Each run had 720 processes and none was discarded.
+- The worst foreign load over any process was 0.10 and 0.09 core-equivalents; max load1 was 5.24 and 4.90, against a void limit of 12.
+- Library hashes: G `7e556590…`, M `7afbc418…`, S `76f121a8…`; the stress-ng binary is `490c0595…`.
+
+**Verdict: FAIL. #1902 does not merge on this evidence.** T1 holds, but L2 does not:
+
+| cell | W | metric | G/M run 1 | G/M run 2 | rule |
+|---|---|---|---|---|---|
+| `sng_judy_4m` | 1 | insert rate | 1.031 [1.023, 1.039] | 1.033 [1.024, 1.042] | T1 met |
+| `sng_judy_4m` | 2 | insert rate | 1.030 [1.023, 1.038] | 1.029 [1.022, 1.038] | T1 met |
+| `sng_judy_4m` | 4 | insert rate | 1.036 [1.028, 1.043] | 1.038 [1.033, 1.043] | reported |
+| `sng_judy_4m` | 8 | insert rate | 1.035 [1.033, 1.036] | 1.034 [1.031, 1.036] | reported |
+| `sng_judy_1k` | 1 | insert rate | 0.970 [0.965, 0.976] | 0.970 [0.963, 0.979] | **L2 broken** |
+| `sng_judy_1k` | 2 | insert rate | 0.968 [0.963, 0.974] | 0.973 [0.967, 0.979] | **L2 broken** |
+| `sng_judy_1k` | 8 | insert rate | 0.965 [0.961, 0.968] | 0.964 [0.961, 0.967] | **L2 broken** |
+| `sng_judy_1k` | 4 | insert rate | 0.972 [0.968, 0.976] | 0.974 [0.969, 0.980] | within L2 by run 2's upper end |
+| `sng_judy_256k` | 4 | insert rate | 0.977 [0.972, 0.983] | 0.973 [0.967, 0.977] | within L2 by run 1's upper end |
+
+**What else moved:** G/M on the find and delete rates is above 1 on every `judy` cell, for example 1 Ki finds at 1.095–1.123. L1 holds.
+
+**The 1 Ki loss.** It sits where the x86 Callgrind regressions of #1902 sit: inserts that land in the root leaf and never reach the changed walk (`map_oscillate` +2.6%). That is a pattern match, not a measurement. Neither the 1 Ki loss nor the find and delete gains have been attributed.
+
+**What follows.** The 4 Mi insert gain holds at every W in the real program, at about 3–4%. Against stock, that insert rate moves from SLOWER to FASTER at W = 4 and 8; at W = 1 and 2 it stays SLOWER. A candidate that keeps the descent's change without changing the callers' code would meet this record's T1 and might keep L2. That candidate has not been built.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
