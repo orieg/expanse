@@ -3599,6 +3599,58 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 
 **What this says.** The added undelivered slots are not uop-cache misses, instruction-cache or TLB stalls, decoder stalls or mispredict resteers. One explanation remains open (unmeasured): the uop cache delivering fewer uops per cycle from the recompiled code's layout, a bandwidth loss these counters do not separate. The next instrument would be the top-down front-end bandwidth metrics. The next candidate would hold the insert code's layout fixed: function alignment, or the hot-layout script, measured on both shapes.
 
+## Pre-registration: #1902 in the release build ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**A diagnostic on one increment, not a METHODOLOGY.md result.** Every #1902 record above built both Expanse arms by `scripts/build_layout_lib.sh` with no flag. The x86_64 Linux release library is built differently: `.github/workflows/release.yml` sets `-C llvm-args=-align-all-functions=6`, which starts every function on a 64-byte boundary, and `EXPANSE_LINK_HOT_LAYOUT=1`, which applies `crates/expanse-capi/hot_layout.ld` and fixes the page offset of `JudyLIns`, `JudyLGet`, `JudyLDel` and the walks they call. [The front-end resource result](#front-end-resource-result-reference-host) left one open explanation for the 1 Ki loss: the uop cache delivering fewer uops per cycle from the recompiled code's layout. This record measures #1902 with the layout the release build already holds fixed. It changes no code.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc`):
+- **Arms.**
+  - G is #1902's head `ccd7b733`, M its merge base `54f018fa`. Both are built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1` into `expcompat-ccd7b733-rel` and `expcompat-54f018fa-rel`, and run with `SNG_INC_HEAD=ccd7b733-rel` and `SNG_INC_BASE=54f018fa-rel`.
+  - S is stock, `76f121a8…`.
+  - Each library's sha256 is recorded before the run. The run stops if G and M are the same file, or if `JudyLIns` does not start at page offset `0xb80` in both (`nm`).
+- **Shapes and groups.** The two earlier designs, unchanged:
+  - `phase_probe ins_1k 6000` (`SNG_INC_SHAPE=ins_1k`), groups `exe`, `blk` and `fe`;
+  - `phase_probe judy_4m 4`, groups `exe` and `blk`.
+- **Runs.** 12 rounds × 2 runs per shape, under the bench lock, with the preflight, discard and void rules of the phase-counter design.
+
+**Reading rule, G against M, per shape, over both runs.**
+- FASTER if the G/M `cycles` upper bound is below 1 in both runs; SLOWER if the lower bound is above 1 in both runs; NO CHANGE otherwise.
+
+**Decision.**
+- **The layout carries the 1 Ki loss** if `ins_1k` is FASTER or NO CHANGE and `judy_4m` is FASTER. #1902 then goes back to the [named-arm exemption](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) with release-built arms: its deciding cell, T1, L1 and L2 are run again, with the same named-arm bounds, under a new pre-registration.
+- **The release layout does not remove it** if `ins_1k` is SLOWER. Holding function starts fixed is then not enough, and the record says so.
+- **The 4 Mi gain does not survive the release layout** if `judy_4m` is not FASTER. #1902 is then not worth carrying in the release build, whatever `ins_1k` reads.
+- **Reported, not read:** every counter per insert with its G/M, G/S and M/S intervals, and `idq_uops_not_delivered.core` on `ins_1k` beside the unflagged builds' 1.35–1.37.
+
+**Expected** (projected): not predicted.
+
+### Outcome on the reference host: #1902 in the release build
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `c220b88a0`; artifacts `results/diagnostic_insert_inc_ins_1k_rel_ref_run{1,2}.json`, `results/diagnostic_insert_inc_rel_ref_run{1,2}.json`) (workloads: `phase_ins_1k`, `phase_judy_4m`)
+
+**Hygiene.**
+- All four runs ran between 16:19 and 16:22 UTC under the bench lock, in this order: `ins_1k` run 1, `ins_1k` run 2, `judy_4m` run 1, `judy_4m` run 2.
+- `ins_1k` ran 108 processes per run and `judy_4m` 72; none was discarded. Max load1 was 0.60, 0.81, 0.93 and 0.98, against a void limit of 12.
+- Library hashes: G `05df2409…`, M `49087de6…`, S `76f121a8…`. G and M are different files. `JudyLIns` starts at `0x53b80` in both (page offset `0xb80`), so the stop rule did not fire.
+- The run did not set `EXPANSE_BENCH_COMMIT`, and the harness tree was an export of `c220b88a0` with no `.git`, so each artifact recorded its commit as `unknown`. The commit was written in afterwards, and each artifact's `provenance.commit_source` says so.
+
+**Reading: both shapes FASTER in both runs.**
+
+| shape | counter | G/M run 1 | G/M run 2 | reading |
+|---|---|---|---|---|
+| `ins_1k` | `cycles` | 0.974 [0.972, 0.980] | 0.972 [0.970, 0.975] | FASTER |
+| `judy_4m` | `cycles` | 0.973 [0.967, 0.980] | 0.973 [0.968, 0.978] | FASTER |
+
+**Decision: the layout carries the 1 Ki loss.** With function starts aligned and the hot layout applied, the 1 Ki shape that was SLOWER in the unflagged builds is about 3% faster, and the 4 Mi gain holds at the same size. By this record's rule, #1902 goes back to the named-arm exemption with release-built arms, under a new pre-registration with the same bounds. That run has not been done.
+
+**Reported, not read.**
+- On `ins_1k`, `idq_uops_not_delivered.core` G/M is 0.886 [0.873, 0.899] and 0.874 [0.859, 0.889]. In the unflagged builds it was 1.35–1.37. `slots` G/M is 0.977 [0.972, 0.993] and 0.973 [0.968, 0.978].
+- On `ins_1k`, `exe_activity.bound_on_loads` G/M is 1.152 [1.133, 1.172] and 1.152 [1.115, 1.176], and `cycle_activity.stalls_total` is 1.096 and 1.097. G spends more cycles bound on loads than M but still runs fewer cycles. Retired loads are 0.916× M's and instructions 0.985× (exact counts).
+- On `judy_4m`, G/S `cycles` is 0.981 [0.976, 0.987] and 0.980 [0.976, 0.984], and M/S is 1.008 [1.002, 1.013] and 1.007 [1.003, 1.011]. In this single-insert-phase probe, the release-built merge base is slower than stock and #1902 is faster. That is a probe reading, not the `sng_judy_4m` cell of the evaluation.
+- On `ins_1k`, G/S `cycles` is 0.661 and 0.660, M/S 0.679 in both runs.
+
+**What this does not show.** It shows that holding the release layout fixed turns the 1 Ki shape from slower to faster. It does not name the front-end resource behind the unflagged builds' loss. Nor does it show that the stress-ng cells pass L2 in the release build; only the exemption re-run measures those.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
