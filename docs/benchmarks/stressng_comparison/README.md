@@ -3404,6 +3404,89 @@ G and M columns are run 1's means.
 
 **What follows.** By the rule, #1902 is left to its instruction-count gate. Its current head, `f6fea86d`, differs from the measured `6b388d90` in its callers. In CI, `f6fea86d` regresses `map_insert` on the WebAssembly fuel instrument (clustered +1.64%, random +0.94%). Its x86 Callgrind table was not complete when this was written. This result does not carry over to that head.
 
+## Pre-registration: #1902 under the named-arm exemption ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**What this decides.** Whether #1902 merges. [The phase A/B](#outcome-on-the-reference-host-the-insert-walks-result-in-registers) found its walk faster on the 4 Mi inserts. Its current form also raises 53 deterministic arms above +0.1%. The owner allowed one route for such a change: name each arm with a bound before any data of the deciding cell, then require a wall-clock gain in the real program, with a BCa 95% lower bound above 1 in two runs. The owner approved applying that route to #1902 on 2026-12-06.
+
+**Head and base.** G is #1902's head `ccd7b733` (`7e556590…`). M is its merge base, main `54f018fa` (`7afbc418…`). S is stock `76f121a8…`. Each Expanse arm is built by `scripts/build_layout_lib.sh` with no flag.
+
+**Named arms and bounds.** Each delta below is the CI or local value for `ccd7b733` against `54f018fa`. Where a CI run of main at `54f018fa` lacks an instrument, the base is main's run at `e03f19b3`, which differs only in DNS code; the sources are listed in #1902's body. The deterministic counts were known when the bounds were set. Each bound is the observed delta plus 0.1 point, rounded up to a tenth. Every arm not listed stays within +0.1% on every instrument: 50 search arms, 12 rmw arms, 30 wasm32 arms and 18 RocksDB-bound rows included.
+
+| instrument | arm | observed | bound |
+|---|---|---|---|
+| x86 baseline (`instructions`, 319 arms) | `map_oscillate random` | +2.628% | +2.8% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_overwrite routes` | +1.122% | +1.3% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_refill_small routes` | +0.529% | +0.7% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_refill routes` | +0.452% | +0.6% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_churn routes` | +0.354% | +0.5% |
+| x86 baseline (`instructions`, 319 arms) | `map_small_tree hashjudy` | +0.274% | +0.4% |
+| x86 baseline (`instructions`, 319 arms) | `sync_map_churn leaf` | +0.216% | +0.4% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_fixed8_insert zmap` | +0.156% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_insert routes` | +0.140% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_transcode_insert clean` | +0.133% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_churn routes` | +0.128% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `sync_bytesmap_update routes` | +0.102% | +0.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_ins_slot gen_4m` | +2.207% | +2.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_overwrite random` | +1.943% | +2.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_overwrite routes` | +1.832% | +2.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_ins_slot random` | +1.603% | +1.8% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_collect random_sorted` | +1.503% | +1.7% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_collect random` | +1.240% | +1.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert sequential` | +1.115% | +1.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_fixed8_insert zmap` | +1.102% | +1.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert random` | +1.009% | +1.2% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_churn routes` | +0.999% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_insert routes` | +0.990% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_insert_inline random` | +0.954% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_clear_refill random` | +0.941% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_churn random` | +0.897% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_churn random` | +0.880% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_insert random` | +0.876% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_clone random` | +0.852% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `short_bytesmap_insert zmap` | +0.811% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_oscillate routes` | +0.800% | +0.9% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_collect sequential` | +0.758% | +0.9% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_refill_small routes` | +0.662% | +0.8% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_regrow_after_shrink random60` | +0.658% | +0.8% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert small` | +0.499% | +0.6% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_refill routes` | +0.427% | +0.6% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_refill random` | +0.397% | +0.5% |
+| x86-64-v3 (`instructions`, 319 arms) | `sync_map_churn leaf` | +0.382% | +0.5% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert clustered` | +0.336% | +0.5% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_transcode_insert escaped` | +0.262% | +0.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `sync_bytesmap_update routes` | +0.216% | +0.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `sync_bytesmap_compare_exchange routes` | +0.150% | +0.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_rebuild_drained random60` | +0.115% | +0.3% |
+| `vs_stock` (195 arms) | `judyhs_long_insert_expanse_dl routes` | +0.275% | +0.4% |
+| `vs_stock` (195 arms) | `judysl_insert_expanse_dl clustered` | +0.158% | +0.3% |
+| x86 Fast Smoke (34 arms) | `bytesmap_churn routes` | +0.408% | +0.6% |
+| wasm64 fuel (30 arms) | `map_insert/clustered` | +1.636% | +1.8% |
+| wasm64 fuel (30 arms) | `map_insert/random` | +0.944% | +1.1% |
+| wasm64 fuel (30 arms) | `map_insert/sequential` | +0.374% | +0.5% |
+| AArch64 Fast Smoke (34 arms) | `bytesmap_insert routes` | +0.302% | +0.5% |
+| AArch64 Fast Smoke (34 arms) | `strmap_churn routes` | +0.272% | +0.4% |
+| AArch64 Fast Smoke (34 arms) | `map_ins_slot random` | +0.265% | +0.4% |
+| AArch64 Fast Smoke (34 arms) | `judyl_insert random (C ABI)` | +0.118% | +0.3% |
+
+**The deciding cell, in the real program** (`run.sh <run> ref increment`, `scripts/diag_increment.py`, with `SNG_INC_HEAD=ccd7b733`, `SNG_INC_BASE=54f018fa` and `SNG_INC_ISSUE=1892`; every stress-ng cell, 12 rounds, two runs):
+- **T1.** On `sng_judy_4m`, the insert rate (`judy-insert-operations-per-sec`) has a G/M lower bound above 1.0 at W = 1 and at W = 2, in both runs.
+- **L1 and L2** are #1740's first-record bounds, as `scripts/diag_increment_analyze.py` applies them.
+  - **L1:** no primary cell-metric is SLOWER against stock where M is FASTER or EQUIVALENT.
+  - **L2:** no primary cell-metric has a G/M upper bound below 0.98 in both runs.
+
+**Decision.**
+- #1902 merges when all of these hold:
+  - T1 holds;
+  - L1 and L2 hold;
+  - every named arm is within its bound;
+  - no other arm on any instrument rises above +0.1%.
+- Its `allow-regression:` line then cites this section, the two runs' artifacts and the CI run.
+- Otherwise #1902 does not merge on this evidence, and the result is recorded.
+
+**Reported, not gated:** T1's ratio at W = 4 and W = 8, the find and delete rates, and G/S on every cell.
+
+**Expected** (projected): T1 holds at W = 1, given the phase A/B's 2.7–3.1% fewer cycles per insert. W = 2 and above are not predicted.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
