@@ -3558,6 +3558,24 @@ G and M columns are run 1's means.
 - The next diagnostic would name the front-end resource: the `delete_fe` groups (uop cache, instruction cache, decoders) on `ins_1k`.
 - The next candidate would hold the hot insert code's layout steady: function alignment, or the hot-layout script, measured on both shapes.
 
+### Diagnostic: the front-end resource of #1902's 1 Ki loss
+
+**A diagnostic, not a decision.** [The 1 Ki result](#result-reference-host) put #1902's 1 Ki insert loss in the front end: undelivered uop slots rose about 36%. That result did not say which resource. This diagnostic applies the [front-end resource rule](#front-end-resource-result) to the same shape, with G in D's place and M in S's.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc` with `SNG_INC_SHAPE=ins_1k` and `SNG_INC_FE=1`):
+- **Arms and shape.** The arms, the shape (`phase_probe ins_1k 6000`), the rounds and the two runs are those of the 1 Ki diagnostic.
+- **Groups.** The 1k find diagnostic's four groups (`uops`, `fe`, `misc`, `br`), each beside `cycles` and `instructions`.
+- **Output.** `scripts/diag_phase_counters_analyze.py` writes `results/diagnostic_insert_inc_ins_1k_fe_ref_run{1,2}.json`.
+
+**Reading rule.** The front-end resource rule, unchanged. It applies where G's `cycles` lower bound exceeds M's in both runs; d is G's extra cycles.
+- **Named by stall cycles.** A resource is named when its stall counter's G − M excess is at least 0.25 × d in both runs:
+  - UOP-CACHE: `dsb2mite_switches.penalty_cycles`
+  - ICACHE: `icache_data.stalls`
+  - ITLB: `icache_tag.stalls`
+  - LCP: `decode.lcp`
+- **Named by uop source.** UOP-CACHE is also named when G's share of uops from the legacy decoders (`idq.mite_uops`) exceeds M's by at least 0.10 in both runs. LOOP-STREAM is named when G's share from `lsd.uops` is below M's by at least 0.10 in both runs.
+- **Otherwise** the reading is UNNAMED.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

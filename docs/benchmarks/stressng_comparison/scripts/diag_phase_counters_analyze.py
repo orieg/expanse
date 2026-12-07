@@ -621,6 +621,8 @@ def main():
         if name == "insert_inc" and any(c["workload_id"] == "phase_ins_1k" for c in art["cells"]):
             # The 1 Ki shape keeps its own file; the 4 Mi record's stays.
             name = "insert_inc_ins_1k"
+            if any(c["metric"] == "idq.dsb_uops" for c in art["cells"]):
+                name = "insert_inc_ins_1k_fe"
         dest = RESULTS / f"diagnostic_{name}_{host}_run{n}.json"
         dest.write_text(json.dumps(art, indent=1) + "\n")
         v = art["provenance"]["void"]
@@ -656,6 +658,17 @@ def main():
         print("\nreading rule (README.md), A against D and S per shape:")
         for shape in sorted({k[0] for k in keyed[0]}):
             acct_reading(keyed, shape)
+        return
+    if arts[0]["provenance"].get("phase_set") == "insert_inc" and any(k[1] == "idq.dsb_uops" for k in keyed[0]):
+        # README.md, "Diagnostic: the front-end resource of #1902's 1 Ki
+        # loss": the delete_fe rule with G in D's place and M in S's.
+        print("\nreading rule (README.md), front-end resource, G against M:")
+        for shape in sorted({k[0] for k in keyed[0]}):
+            cyc = [k[(shape, "cycles", "G/M")] for k in keyed]
+            if all(c["ci_lower"] > 1.0 for c in cyc):
+                fe_reading(keyed, shape, "G", den="M")
+            else:
+                print(f"  {shape}: NO GAP (G's cycles are not above M's in both runs)")
         return
     if arts[0]["provenance"].get("phase_set") == "insert_inc":
         print("\nreading rule (README.md), G against M:")
