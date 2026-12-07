@@ -618,6 +618,9 @@ def main():
     for n, prefix in enumerate(prefixes, 1):
         art, recs = analyse_run(prefix)
         name = NAME_BY_SET[art["provenance"].get("phase_set", "gets")]
+        if name == "insert_inc" and any(c["workload_id"] == "phase_ins_1k" for c in art["cells"]):
+            # The 1 Ki shape keeps its own file; the 4 Mi record's stays.
+            name = "insert_inc_ins_1k"
         dest = RESULTS / f"diagnostic_{name}_{host}_run{n}.json"
         dest.write_text(json.dumps(art, indent=1) + "\n")
         v = art["provenance"]["void"]
