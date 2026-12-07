@@ -3641,7 +3641,7 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 | `ins_1k` | `cycles` | 0.974 [0.972, 0.980] | 0.972 [0.970, 0.975] | FASTER |
 | `judy_4m` | `cycles` | 0.973 [0.967, 0.980] | 0.973 [0.968, 0.978] | FASTER |
 
-**Decision: the layout carries the 1 Ki loss.** With function starts aligned and the hot layout applied, the 1 Ki shape that was SLOWER in the unflagged builds is about 3% faster, and the 4 Mi gain holds at the same size. By this record's rule, #1902 goes back to the named-arm exemption with release-built arms, under a new pre-registration with the same bounds. That run has not been done.
+**Decision: the layout carries the 1 Ki loss.** With function starts aligned and the hot layout applied, the 1 Ki shape that was SLOWER in the unflagged builds is about 3% faster, and the 4 Mi gain holds at the same size. By this record's rule, #1902 goes back to the named-arm exemption with release-built arms, under a new pre-registration with the same bounds: [its outcome](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption-release-built-arms).
 
 **Reported, not read.**
 - On `ins_1k`, `idq_uops_not_delivered.core` G/M is 0.886 [0.873, 0.899] and 0.874 [0.859, 0.889]. In the unflagged builds it was 1.35–1.37. `slots` G/M is 0.977 [0.972, 0.993] and 0.973 [0.968, 0.978].
@@ -3684,6 +3684,46 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 **Reported, not gated:** T1's ratio at W = 4 and W = 8, the find and delete rates, G/S on every cell, and each cell's G/M beside the first record's.
 
 **Expected** (projected): T1 holds at W = 1 and W = 2, given the first record's G/M of 1.029–1.033 at those cells and the release-build phase A/B's 0.973 cycles on `judy_4m`. L2 is not predicted: the phase probe times inserts alone, while the stress-ng cell interleaves finds and deletes with them.
+
+### Outcome on the reference host: #1902 under the named-arm exemption, release-built arms
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `2eec45b38`; artifacts `results/diagnostic_increment_insert_flat_1902_rel_ref_run{1,2}.json`) (workloads: every `sng_*` cell)
+
+**Hygiene.**
+- Run 1 ran 19:19–19:29 UTC and run 2 19:29–19:40, each under the bench lock.
+- Each run had 720 processes. Run 1 discarded 4: the three arms of `sng_judy_1k` W = 4 round 1, and stock's `sng_sm_judy_default` W = 1 round 1, each for foreign load above the per-process limit. Run 2 discarded none.
+- The worst foreign load over a kept process was 0.34 and 0.09 core-equivalents. Max load1 was 4.87 and 5.46, against a void limit of 12.
+- Before the first run, the run script checked both libraries' sha256 and `JudyLIns` at `0x53b80`. The artifacts record G `05df2409…`, M `49087de6…`, S `76f121a8…`, and the stress-ng binary `490c0595…`.
+
+**Verdict: PASS.** T1, L1 and L2 all hold (`scripts/diag_increment_analyze.py`, tag `insert_flat_1902_rel`):
+
+| cell | W | metric | G/M run 1 | G/M run 2 | rule |
+|---|---|---|---|---|---|
+| `sng_judy_4m` | 1 | insert rate | 1.039 [1.015, 1.136] | 1.019 [1.011, 1.028] | T1 met |
+| `sng_judy_4m` | 2 | insert rate | 1.031 [1.025, 1.038] | 1.023 [1.014, 1.035] | T1 met |
+| `sng_judy_4m` | 4 | insert rate | 1.025 [1.018, 1.031] | 1.023 [1.018, 1.028] | reported |
+| `sng_judy_4m` | 8 | insert rate | 1.030 [1.029, 1.034] | 1.028 [1.026, 1.030] | reported |
+| `sng_judy_1k` | 1 | insert rate | 1.025 [1.019, 1.032] | 1.026 [1.021, 1.033] | within L2 |
+| `sng_judy_1k` | 2 | insert rate | 1.025 [1.022, 1.029] | 1.031 [1.025, 1.039] | within L2 |
+| `sng_judy_1k` | 4 | insert rate | 1.026 [1.021, 1.031] | 1.025 [1.018, 1.028] | within L2 |
+| `sng_judy_1k` | 8 | insert rate | 1.028 [1.027, 1.029] | 1.027 [1.025, 1.029] | within L2 |
+| `sng_judy_4m` | 1 | find rate | 0.952 [0.921, 0.984] | 0.976 [0.949, 1.019] | within L2, the closest cell |
+
+- **L2.** No primary cell-metric has a G/M upper bound below 0.98 in both runs. The closest is the 4 Mi find rate at W = 1, with upper bounds 0.984 and 1.019.
+- **L1.** No cell is SLOWER against stock with G where M is FASTER or EQUIVALENT.
+
+**Beside the first record** (reported, not gated):
+- **1 Ki inserts.** G/M was 0.964–0.974 with unflagged arms and is 1.025–1.031 with release-built arms, at every W in both runs.
+- **4 Mi inserts.** G/M was 1.029–1.038 and is 1.019–1.039.
+- **Finds and deletes.** The first record had G/M above 1 on every `judy` cell, for example 1 Ki finds at 1.095–1.123. With release-built arms these sit at 0.989–1.017 on every `judy` cell except the 4 Mi find rate at W = 1 above. The find and delete gains in the unflagged builds did not survive the release layout. They were never attributed.
+- **Against stock.** The 4 Mi insert rate stays SLOWER at W = 1 and 2, with both G and M. At W = 4 and 8 it is FASTER with G and SLOWER with M.
+
+**What this means for #1902.**
+- The decision rule's measured conditions hold for the release build:
+  - T1, L1 and L2;
+  - the named arms, whose bounds were set from #1902's head `ccd7b733`.
+- The remaining condition is CI on the head that merges. If #1902's head moves, every instrument is re-read against the same bounds before the merge.
+- A library built with no flag keeps the first record's result, a 1 Ki insert rate about 3% lower. The merge record states both results.
 
 ## Reproduce
 
