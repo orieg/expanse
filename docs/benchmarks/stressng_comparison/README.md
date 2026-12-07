@@ -3651,6 +3651,40 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 
 **What this does not show.** It shows that holding the release layout fixed turns the 1 Ki shape from slower to faster. It does not name the front-end resource behind the unflagged builds' loss. Nor does it show that the stress-ng cells pass L2 in the release build; only the exemption re-run measures those.
 
+## Pre-registration: #1902 under the named-arm exemption, release-built arms ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**What this decides.** Whether #1902 merges, measured the way the x86_64 Linux release library is built. [The first exemption run](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) used unflagged arms, met T1 and broke L2 on the 1 Ki inserts. [The release-build phase A/B](#outcome-on-the-reference-host-1902-in-the-release-build) then read the 1 Ki shape FASTER once both arms were built as `release.yml` builds them. This record re-runs the same deciding cell with those builds. Its bounds are those of the first record. Only the arms change. The owner approved pre-registering this re-run on 2026-12-07.
+
+**Head and base.** These are the libraries the release-build phase A/B measured, reused unchanged:
+- G is #1902's head `ccd7b733` (`05df2409…`, `expcompat-ccd7b733-rel`).
+- M is its merge base, main `54f018fa` (`49087de6…`, `expcompat-54f018fa-rel`).
+- Both are built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1`.
+- S is stock `76f121a8…`.
+- The run stops if either library's sha256 differs from the above, or if `JudyLIns` does not start at page offset `0xb80` in both (`nm`).
+- The run sets `EXPANSE_BENCH_COMMIT` to the harness commit.
+
+**Named arms and bounds.** These are unchanged from [the first record](#pre-registration-1902-under-the-named-arm-exemption-1892-1902): the same 53 arms, the same bounds and the same +0.1% limit on every other arm. The named arms are deterministic instruction counts that CI takes on #1902's own code, built without the release flags, and this record changes no code. Function-start alignment and the link script move where code sits, not which instructions an arm runs, so the CI evidence cited by the first record stands for the named arms. If #1902's head moves, every instrument is re-read against these bounds before a merge.
+
+**The deciding cell, in the real program** (`run.sh <run> ref increment`, `scripts/diag_increment.py`, with `SNG_INC_HEAD=ccd7b733-rel`, `SNG_INC_BASE=54f018fa-rel` and `SNG_INC_ISSUE=1892`; every stress-ng cell, 12 rounds, two runs, under the bench lock; analysed as `scripts/diag_increment_analyze.py` tag `insert_flat_1902_rel`):
+- **T1.** On `sng_judy_4m`, the insert rate (`judy-insert-operations-per-sec`) has a G/M lower bound above 1.0 at W = 1 and at W = 2, in both runs.
+- **L1 and L2** are #1740's first-record bounds, as `scripts/diag_increment_analyze.py` applies them.
+  - **L1:** no primary cell-metric is SLOWER against stock where M is FASTER or EQUIVALENT.
+  - **L2:** no primary cell-metric has a G/M upper bound below 0.98 in both runs.
+
+**Decision.**
+- #1902 merges when all of these hold:
+  - T1 holds;
+  - L1 and L2 hold;
+  - every named arm is within its bound;
+  - no other arm on any instrument rises above +0.1%.
+- Its `allow-regression:` line then cites this section, the two runs' artifacts and the CI run.
+- Otherwise #1902 does not merge on this evidence, and the result is recorded.
+- **Scope of a pass.** A pass covers the release build. A library built with no flag keeps the first record's result: the 1 Ki insert rate is about 3% lower (L2 broken). The merge record states both results.
+
+**Reported, not gated:** T1's ratio at W = 4 and W = 8, the find and delete rates, G/S on every cell, and each cell's G/M beside the first record's.
+
+**Expected** (projected): T1 holds at W = 1 and W = 2, given the first record's G/M of 1.029–1.033 at those cells and the release-build phase A/B's 0.973 cycles on `judy_4m`. L2 is not predicted: the phase probe times inserts alone, while the stress-ng cell interleaves finds and deletes with them.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
