@@ -3517,6 +3517,22 @@ G and M columns are run 1's means.
 
 **What follows.** The 4 Mi insert gain holds at every W in the real program, at about 3–4%. Against stock, that insert rate moves from SLOWER to FASTER at W = 4 and 8; at W = 1 and 2 it stays SLOWER. A candidate that keeps the descent's change without changing the callers' code would meet this record's T1 and might keep L2. That candidate has not been built.
 
+### Diagnostic: the 1 Ki insert loss of #1902
+
+**A diagnostic, not a decision.** [The exemption record](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) found the `sng_judy_1k` insert rate about 3% lower with #1902. Under Callgrind on the reference host, the 1 Ki insert phase (`phase_probe ins_1k 1000`, `--toggle-collect=JudyLIns`) retires 547,296,020 instructions with G and 554,720,020 with M, so G retires 1.3% fewer. The loss is therefore not in retired instructions.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc` with `SNG_INC_SHAPE=ins_1k`):
+- **Arms.** The `insert_inc` design's arms: G is `ccd7b733`, M is `54f018fa`, S is stock.
+- **Shape.** `phase_probe ins_1k 6000`.
+- **Groups.** `exe` and `blk` as before, plus `fe`: `slots`, `idq_uops_not_delivered.core`, `br_misp_retired.all_branches` and `br_inst_retired.all_branches`.
+- **Runs.** 12 rounds × 2 runs.
+
+**Reading, reported per run.**
+- G/M `cycles`.
+- Each group's G − M excess per insert, as a share of the cycle difference: held-load stall, `idq_uops_not_delivered.core` divided by the slot width, mispredicts, and clears.
+- A counter is said to carry the loss when its share is at least 0.5 in both runs. Otherwise the loss is unattributed by these counters.
+- These counters overlap, so the shares are not additive.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

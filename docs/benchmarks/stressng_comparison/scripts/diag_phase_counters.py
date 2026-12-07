@@ -161,6 +161,12 @@ elif SET == "insert_inc":
             "S": driver.ARMS["S"]}
     SHAPES = [("judy_4m", 4, 4 * 4_194_304)]
     PREFLIGHT = ("judy_4m", 1, "G")
+    if os.environ.get("SNG_INC_SHAPE") == "ins_1k":
+        # The 1 Ki insert phase (README.md, "Diagnostic: the 1 Ki insert
+        # loss of #1902"): 6,000 repetitions so a process's phase lasts
+        # above the load window's minimum, as in promote2.
+        SHAPES = [("ins_1k", 6_000, 6_000 * 1024)]
+        PREFLIGHT = ("ins_1k", 6_000, "G")
 else:
     sys.exit(f"STOP: unknown SNG_PHASE_SET {SET}")
 # Shapes whose probe prints per-repetition counts and frames (SNG_LAYOUT=3).
@@ -214,6 +220,9 @@ elif SET == "insert_inc":
         "blk": ["ld_blocks.store_forward", "machine_clears.memory_ordering",
                 "mem_inst_retired.all_loads", "mem_inst_retired.all_stores"],
     }
+    if os.environ.get("SNG_INC_SHAPE") == "ins_1k":
+        GROUPS["fe"] = ["slots", "idq_uops_not_delivered.core", "br_misp_retired.all_branches",
+                        "br_inst_retired.all_branches"]
 if SET in ("big_layout", "big_pfn"):
     GROUPS = {"mem": GROUPS["mem"]}
 elif SET in ("big_pf", "branchb_inc"):
