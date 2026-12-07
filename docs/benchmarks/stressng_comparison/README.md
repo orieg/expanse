@@ -3576,6 +3576,29 @@ G and M columns are run 1's means.
 - **Named by uop source.** UOP-CACHE is also named when G's share of uops from the legacy decoders (`idq.mite_uops`) exceeds M's by at least 0.10 in both runs. LOOP-STREAM is named when G's share from `lsd.uops` is below M's by at least 0.10 in both runs.
 - **Otherwise** the reading is UNNAMED.
 
+#### Front-end resource result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `57f3fbb82`; artifacts `results/diagnostic_insert_inc_ins_1k_fe_ref_run{1,2}.json`) (workload: phase_ins_1k)
+
+**Hygiene.** Run 1 ran 08:19–08:20 UTC and run 2 08:20–08:21, each under the bench lock. Each had 144 processes, none discarded, and max load1 was 0.69 and 0.88.
+
+**Reading: UNNAMED.** G's cycles exceed M's in both runs: 1.0313 [1.0299, 1.0327] and 1.0334 [1.0319, 1.0349]. No measured front-end resource carries the excess.
+
+| Share of G's extra cycles | run 1 | run 2 |
+|---|---|---|
+| UOP-CACHE (`dsb2mite_switches.penalty_cycles`) | 0.066 | 0.064 |
+| ICACHE (`icache_data.stalls`) | 0.013 | 0.010 |
+| ITLB (`icache_tag.stalls`) | −0.037 | −0.033 |
+| LCP (`decode.lcp`) | −0.001 | −0.001 |
+
+- **Uop sources.** They are the same in both arms: 92.3% from the uop cache, 6.9% from the legacy decoders, 0.4% from microcode, 0.4–0.5% from the loop stream detector.
+- **Undelivered slots.** `idq_uops_not_delivered.core` still reads 1.3847 [1.3706, 1.4049] and 1.3773 [1.3617, 1.3912]. Divided by the slot width, that is 2.38 and 2.20 times G's extra cycles.
+- **Resteers.** Neither the resteer counts (`baclears.any`, 0.9491 and 0.8615) nor the mispredicts (1.0214 and 1.0297, intervals containing 1) rise.
+
+The analyzer's per-run line labels the difference "G - S", inherited from the `delete_fe` printout; it is G − M in cycles per process. The printed line about option 2 belongs to the `delete_fe` record and does not apply here.
+
+**What this says.** The added undelivered slots are not uop-cache misses, instruction-cache or TLB stalls, decoder stalls or mispredict resteers. One explanation remains open (unmeasured): the uop cache delivering fewer uops per cycle from the recompiled code's layout, a bandwidth loss these counters do not separate. The next instrument would be the top-down front-end bandwidth metrics. The next candidate would hold the insert code's layout fixed: function alignment, or the hot-layout script, measured on both shapes.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
