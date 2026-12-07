@@ -3517,6 +3517,47 @@ G and M columns are run 1's means.
 
 **What follows.** The 4 Mi insert gain holds at every W in the real program, at about 3–4%. Against stock, that insert rate moves from SLOWER to FASTER at W = 4 and 8; at W = 1 and 2 it stays SLOWER. A candidate that keeps the descent's change without changing the callers' code would meet this record's T1 and might keep L2. That candidate has not been built.
 
+### Diagnostic: the 1 Ki insert loss of #1902
+
+**A diagnostic, not a decision.** [The exemption record](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) found the `sng_judy_1k` insert rate about 3% lower with #1902. Under Callgrind on the reference host, the 1 Ki insert phase (`phase_probe ins_1k 1000`, `--toggle-collect=JudyLIns`) retires 547,296,020 instructions with G and 554,720,020 with M, so G retires 1.3% fewer. The loss is therefore not in retired instructions.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc` with `SNG_INC_SHAPE=ins_1k`):
+- **Arms.** The `insert_inc` design's arms: G is `ccd7b733`, M is `54f018fa`, S is stock.
+- **Shape.** `phase_probe ins_1k 6000`.
+- **Groups.** `exe` and `blk` as before, plus `fe`: `slots`, `idq_uops_not_delivered.core`, `br_misp_retired.all_branches` and `br_inst_retired.all_branches`.
+- **Runs.** 12 rounds × 2 runs.
+
+**Reading, reported per run.**
+- G/M `cycles`.
+- Each group's G − M excess per insert, as a share of the cycle difference: held-load stall, `idq_uops_not_delivered.core` divided by the slot width, mispredicts, and clears.
+- A counter is said to carry the loss when its share is at least 0.5 in both runs. Otherwise the loss is unattributed by these counters.
+- These counters overlap, so the shares are not additive.
+
+#### Result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `3c162e14e`; artifacts `results/diagnostic_insert_inc_ins_1k_ref_run{1,2}.json`) (workload: phase_ins_1k)
+
+**Hygiene.** Run 1 ran 06:19–06:20 UTC and run 2 06:20 UTC, each under the bench lock. Each had 108 processes, none discarded, and max load1 was 0.61 and 0.87.
+
+**Reading: the front end carries the loss.**
+- G takes 4.01 (run 1) and 3.25 (run 2) more cycles per insert than M. G/M `cycles` is 1.0372 [1.0340, 1.0470] and 1.0300 [1.0276, 1.0319], while G retires 0.9852× M's instructions.
+- `idq_uops_not_delivered.core` rises from 125.3 to 169.3 slots per insert in run 1: G/M 1.3516 [1.2302, 1.3943] and 1.3749 [1.3564, 1.3958]. Divided by the slot width, that is 1.83 and 2.42 times the cycle difference.
+
+| G − M, share of the cycle difference | run 1 | run 2 |
+|---|---|---|
+| front end (`idq_uops_not_delivered.core` / width) | +1.825 | +2.415 |
+| held-load stall | +0.320 | +0.357 |
+| `cycle_activity.stalls_l1d_miss` | +0.003 | +0.003 |
+| `exe_activity.bound_on_stores` | −0.001 | −0.010 |
+
+- Mispredicts do not move: G/M 1.0110 [0.9747, 1.0473] and 0.9927 [0.9581, 1.0245].
+- Memory-ordering clears fall, G/M 0.6013 and 0.5464, as they did on the 4 Mi phase.
+- The shares overlap, so they do not add up. Which front-end resource is short (uop cache, instruction cache or decoders) is not measured here.
+
+**What this says.** #1902 changes two things on the inserts. The 4 Mi phase gains from fewer held loads and fewer clears. The 1 Ki phase loses more than that through instruction delivery. A variant has to keep the first without the second.
+- The next diagnostic would name the front-end resource: the `delete_fe` groups (uop cache, instruction cache, decoders) on `ins_1k`.
+- The next candidate would hold the hot insert code's layout steady: function alignment, or the hot-layout script, measured on both shapes.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
