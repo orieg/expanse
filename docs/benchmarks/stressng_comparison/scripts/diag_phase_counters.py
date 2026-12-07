@@ -223,6 +223,10 @@ elif SET == "insert_inc":
     if os.environ.get("SNG_INC_SHAPE") == "ins_1k":
         GROUPS["fe"] = ["slots", "idq_uops_not_delivered.core", "br_misp_retired.all_branches",
                         "br_inst_retired.all_branches"]
+    if os.environ.get("SNG_INC_FE") == "1":
+        # The front-end resource groups of the 1k find diagnostic (README.md,
+        # "Diagnostic: the front-end resource of #1902's 1 Ki loss").
+        GROUPS = dfc.GROUPS
 if SET in ("big_layout", "big_pfn"):
     GROUPS = {"mem": GROUPS["mem"]}
 elif SET in ("big_pf", "branchb_inc"):

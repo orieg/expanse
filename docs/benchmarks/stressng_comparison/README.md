@@ -3558,6 +3558,47 @@ G and M columns are run 1's means.
 - The next diagnostic would name the front-end resource: the `delete_fe` groups (uop cache, instruction cache, decoders) on `ins_1k`.
 - The next candidate would hold the hot insert code's layout steady: function alignment, or the hot-layout script, measured on both shapes.
 
+### Diagnostic: the front-end resource of #1902's 1 Ki loss
+
+**A diagnostic, not a decision.** [The 1 Ki result](#result-reference-host) put #1902's 1 Ki insert loss in the front end: undelivered uop slots rose about 36%. That result did not say which resource. This diagnostic applies the [front-end resource rule](#front-end-resource-result) to the same shape, with G in D's place and M in S's.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc` with `SNG_INC_SHAPE=ins_1k` and `SNG_INC_FE=1`):
+- **Arms and shape.** The arms, the shape (`phase_probe ins_1k 6000`), the rounds and the two runs are those of the 1 Ki diagnostic.
+- **Groups.** The 1k find diagnostic's four groups (`uops`, `fe`, `misc`, `br`), each beside `cycles` and `instructions`.
+- **Output.** `scripts/diag_phase_counters_analyze.py` writes `results/diagnostic_insert_inc_ins_1k_fe_ref_run{1,2}.json`.
+
+**Reading rule.** The front-end resource rule, unchanged. It applies where G's `cycles` lower bound exceeds M's in both runs; d is G's extra cycles.
+- **Named by stall cycles.** A resource is named when its stall counter's G − M excess is at least 0.25 × d in both runs:
+  - UOP-CACHE: `dsb2mite_switches.penalty_cycles`
+  - ICACHE: `icache_data.stalls`
+  - ITLB: `icache_tag.stalls`
+  - LCP: `decode.lcp`
+- **Named by uop source.** UOP-CACHE is also named when G's share of uops from the legacy decoders (`idq.mite_uops`) exceeds M's by at least 0.10 in both runs. LOOP-STREAM is named when G's share from `lsd.uops` is below M's by at least 0.10 in both runs.
+- **Otherwise** the reading is UNNAMED.
+
+#### Front-end resource result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `57f3fbb82`; artifacts `results/diagnostic_insert_inc_ins_1k_fe_ref_run{1,2}.json`) (workload: phase_ins_1k)
+
+**Hygiene.** Run 1 ran 08:19–08:20 UTC and run 2 08:20–08:21, each under the bench lock. Each had 144 processes, none discarded, and max load1 was 0.69 and 0.88.
+
+**Reading: UNNAMED.** G's cycles exceed M's in both runs: 1.0313 [1.0299, 1.0327] and 1.0334 [1.0319, 1.0349]. No measured front-end resource carries the excess.
+
+| Share of G's extra cycles | run 1 | run 2 |
+|---|---|---|
+| UOP-CACHE (`dsb2mite_switches.penalty_cycles`) | 0.066 | 0.064 |
+| ICACHE (`icache_data.stalls`) | 0.013 | 0.010 |
+| ITLB (`icache_tag.stalls`) | −0.037 | −0.033 |
+| LCP (`decode.lcp`) | −0.001 | −0.001 |
+
+- **Uop sources.** They are the same in both arms: 92.3% from the uop cache, 6.9% from the legacy decoders, 0.4% from microcode, 0.4–0.5% from the loop stream detector.
+- **Undelivered slots.** `idq_uops_not_delivered.core` still reads 1.3847 [1.3706, 1.4049] and 1.3773 [1.3617, 1.3912]. Divided by the slot width, that is 2.38 and 2.20 times G's extra cycles.
+- **Resteers.** Neither the resteer counts (`baclears.any`, 0.9491 and 0.8615) nor the mispredicts (1.0214 and 1.0297, intervals containing 1) rise.
+
+The analyzer's per-run line labels the difference "G - S", inherited from the `delete_fe` printout; it is G − M in cycles per process. The printed line about option 2 belongs to the `delete_fe` record and does not apply here.
+
+**What this says.** The added undelivered slots are not uop-cache misses, instruction-cache or TLB stalls, decoder stalls or mispredict resteers. One explanation remains open (unmeasured): the uop cache delivering fewer uops per cycle from the recompiled code's layout, a bandwidth loss these counters do not separate. The next instrument would be the top-down front-end bandwidth metrics. The next candidate would hold the insert code's layout fixed: function alignment, or the hot-layout script, measured on both shapes.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
