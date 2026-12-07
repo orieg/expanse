@@ -3599,6 +3599,31 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 
 **What this says.** The added undelivered slots are not uop-cache misses, instruction-cache or TLB stalls, decoder stalls or mispredict resteers. One explanation remains open (unmeasured): the uop cache delivering fewer uops per cycle from the recompiled code's layout, a bandwidth loss these counters do not separate. The next instrument would be the top-down front-end bandwidth metrics. The next candidate would hold the insert code's layout fixed: function alignment, or the hot-layout script, measured on both shapes.
 
+## Pre-registration: #1902 in the release build ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**A diagnostic on one increment, not a METHODOLOGY.md result.** Every #1902 record above built both Expanse arms by `scripts/build_layout_lib.sh` with no flag. The x86_64 Linux release library is built differently: `.github/workflows/release.yml` sets `-C llvm-args=-align-all-functions=6`, which starts every function on a 64-byte boundary, and `EXPANSE_LINK_HOT_LAYOUT=1`, which applies `crates/expanse-capi/hot_layout.ld` and fixes the page offset of `JudyLIns`, `JudyLGet`, `JudyLDel` and the walks they call. [The front-end resource result](#front-end-resource-result-reference-host) left one open explanation for the 1 Ki loss: the uop cache delivering fewer uops per cycle from the recompiled code's layout. This record measures #1902 with the layout the release build already holds fixed. It changes no code.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc`):
+- **Arms.**
+  - G is #1902's head `ccd7b733`, M its merge base `54f018fa`. Both are built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1` into `expcompat-ccd7b733-rel` and `expcompat-54f018fa-rel`, and run with `SNG_INC_HEAD=ccd7b733-rel` and `SNG_INC_BASE=54f018fa-rel`.
+  - S is stock, `76f121a8…`.
+  - Each library's sha256 is recorded before the run. The run stops if G and M are the same file, or if `JudyLIns` does not start at page offset `0xb80` in both (`nm`).
+- **Shapes and groups.** The two earlier designs, unchanged:
+  - `phase_probe ins_1k 6000` (`SNG_INC_SHAPE=ins_1k`), groups `exe`, `blk` and `fe`;
+  - `phase_probe judy_4m 4`, groups `exe` and `blk`.
+- **Runs.** 12 rounds × 2 runs per shape, under the bench lock, with the preflight, discard and void rules of the phase-counter design.
+
+**Reading rule, G against M, per shape, over both runs.**
+- FASTER if the G/M `cycles` upper bound is below 1 in both runs; SLOWER if the lower bound is above 1 in both runs; NO CHANGE otherwise.
+
+**Decision.**
+- **The layout carries the 1 Ki loss** if `ins_1k` is FASTER or NO CHANGE and `judy_4m` is FASTER. #1902 then goes back to the [named-arm exemption](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) with release-built arms: its deciding cell, T1, L1 and L2 are run again, with the same named-arm bounds, under a new pre-registration.
+- **The release layout does not remove it** if `ins_1k` is SLOWER. Holding function starts fixed is then not enough, and the record says so.
+- **The 4 Mi gain does not survive the release layout** if `judy_4m` is not FASTER. #1902 is then not worth carrying in the release build, whatever `ins_1k` reads.
+- **Reported, not read:** every counter per insert with its G/M, G/S and M/S intervals, and `idq_uops_not_delivered.core` on `ins_1k` beside the unflagged builds' 1.35–1.37.
+
+**Expected** (projected): not predicted.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
