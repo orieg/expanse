@@ -149,7 +149,7 @@ case "${MODE}" in
   # An insert-path increment, head G against merge base M and stock, on the
   # 4 Mi inserts (#1892; SNG_INC_HEAD, SNG_INC_BASE; libraries built first).
   phase_insert_inc) SNG_PHASE_SET=insert_inc SNG_PHASE_ROUNDS=12 python3 "${SCRIPT_DIR}/scripts/diag_phase_counters.py" "${RUN}" "${HOST_LABEL}" \
-                "${SNG_D}/results/diag_insert_inc_${SNG_INC_HEAD:?}_${HOST_LABEL}_run${RUN}" ;;
+                "${SNG_D}/results/diag_insert_inc_${SNG_INC_SHAPE:-judy_4m}${SNG_INC_FE:+_fe}_${SNG_INC_HEAD:?}_${HOST_LABEL}_run${RUN}" ;;
   ms_attribution) SNG_PHASE_SET=delete_ms python3 "${SCRIPT_DIR}/scripts/diag_ms_attribution.py" "${RUN}" "${HOST_LABEL}" \
                 "${SNG_D}/results/diag_ms_attribution_${HOST_LABEL}_run${RUN}" ;;
   misp_attribution) SNG_ATTR=misp SNG_PHASE_SET=gets_main python3 "${SCRIPT_DIR}/scripts/diag_ms_attribution.py" "${RUN}" "${HOST_LABEL}" \

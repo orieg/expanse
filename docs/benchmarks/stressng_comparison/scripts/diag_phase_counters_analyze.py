@@ -220,6 +220,28 @@ def inc_reading(keyed, recs_by_run, shape):
     for n, (c, h) in enumerate(zip(cyc, held), 1):
         print(f"  {shape} run {n}: G/M cycles {c['ratio']:.4f} [{c['ci_lower']:.4f}, {c['ci_upper']:.4f}]; "
               f"held-load stall G - M {h:+.3f} cycles/insert")
+    if shape == "ins_1k":
+        # README.md, "Diagnostic: the 1 Ki insert loss of #1902": each
+        # counter's G - M excess per insert as a share of the cycle
+        # difference; named at a share of at least 0.5 in both runs.
+        shares = []
+        for k in keyed:
+            g = lambda m, a: per_op(k[(shape, m, "G/M")], a, ops)
+            d = g("cycles", "G") - g("cycles", "M")
+            width = g("slots", "G") / g("cycles", "G")
+            row = {
+                "held_load_stall": ((g("exe_activity.bound_on_loads", "G") - g("cycle_activity.stalls_l1d_miss", "G"))
+                                    - (g("exe_activity.bound_on_loads", "M") - g("cycle_activity.stalls_l1d_miss", "M"))) / d,
+                "stalls_l1d_miss": (g("cycle_activity.stalls_l1d_miss", "G") - g("cycle_activity.stalls_l1d_miss", "M")) / d,
+                "front_end": (g("idq_uops_not_delivered.core", "G") - g("idq_uops_not_delivered.core", "M")) / width / d,
+                "store_bound": (g("exe_activity.bound_on_stores", "G") - g("exe_activity.bound_on_stores", "M")) / d,
+            }
+            print(f"  {shape}: G - M = {d:+.3f} cycles/insert; shares " + ", ".join(f"{n} {v:+.3f}" for n, v in row.items())
+                  + f"; mispredicts G - M {g('br_misp_retired.all_branches', 'G') - g('br_misp_retired.all_branches', 'M'):+.4f}"
+                  + f", clears G - M {g('machine_clears.memory_ordering', 'G') - g('machine_clears.memory_ordering', 'M'):+.5f} per insert")
+            shares.append(row)
+        named = [n for n in shares[0] if all(r[n] >= 0.5 for r in shares)]
+        return f"{verdict}; carried by: {', '.join(named) if named else 'none (unattributed by these counters)'}"
     return f"{verdict}; held loads {'MOVED' if moved else 'NOT MOVED'} (bound {-HELD_MOVED} cycles/insert)"
 
 
@@ -596,6 +618,11 @@ def main():
     for n, prefix in enumerate(prefixes, 1):
         art, recs = analyse_run(prefix)
         name = NAME_BY_SET[art["provenance"].get("phase_set", "gets")]
+        if name == "insert_inc" and any(c["workload_id"] == "phase_ins_1k" for c in art["cells"]):
+            # The 1 Ki shape keeps its own file; the 4 Mi record's stays.
+            name = "insert_inc_ins_1k"
+            if any(c["metric"] == "idq.dsb_uops" for c in art["cells"]):
+                name = "insert_inc_ins_1k_fe"
         dest = RESULTS / f"diagnostic_{name}_{host}_run{n}.json"
         dest.write_text(json.dumps(art, indent=1) + "\n")
         v = art["provenance"]["void"]
@@ -631,6 +658,17 @@ def main():
         print("\nreading rule (README.md), A against D and S per shape:")
         for shape in sorted({k[0] for k in keyed[0]}):
             acct_reading(keyed, shape)
+        return
+    if arts[0]["provenance"].get("phase_set") == "insert_inc" and any(k[1] == "idq.dsb_uops" for k in keyed[0]):
+        # README.md, "Diagnostic: the front-end resource of #1902's 1 Ki
+        # loss": the delete_fe rule with G in D's place and M in S's.
+        print("\nreading rule (README.md), front-end resource, G against M:")
+        for shape in sorted({k[0] for k in keyed[0]}):
+            cyc = [k[(shape, "cycles", "G/M")] for k in keyed]
+            if all(c["ci_lower"] > 1.0 for c in cyc):
+                fe_reading(keyed, shape, "G", den="M")
+            else:
+                print(f"  {shape}: NO GAP (G's cycles are not above M's in both runs)")
         return
     if arts[0]["provenance"].get("phase_set") == "insert_inc":
         print("\nreading rule (README.md), G against M:")
