@@ -1190,6 +1190,9 @@ pub const PF_LINE_DEDUP: u8 = 3;
 /// last keys share every byte above the low two (a sorted or clustered
 /// group, whose lanes walk the same resident nodes), else [`PF_LINE`].
 pub const PF_ADAPTIVE: u8 = 4;
+/// Lockstep driver only: as [`PF_ADAPTIVE`], but a group under one level-2
+/// subtree runs the single-key walk instead of the lockstep sweep.
+pub const PF_ADAPTIVE_SCALAR: u8 = 5;
 
 /// Issues a read hint for `ptr` on x86-64 and AArch64. Like
 /// [`prefetch_read`], a hint is architecturally a no-op that may be dropped,
@@ -1408,7 +1411,7 @@ macro_rules! batch_driver {
 /// The cost is that the group drains to its deepest lane before the next
 /// group starts — the chunked form #294 replaced, without its branches.
 macro_rules! lockstep_driver {
-    ($g:ident, $pf:ident, $root:ident, $keys:ident, $out:ident, $level:ident, $step:ident, $placeholder:expr) => {{
+    ($g:ident, $pf:ident, $root:ident, $keys:ident, $out:ident, $level:ident, $step:ident, $scalar:ident, $placeholder:expr) => {{
         let n = $keys.len();
         debug_assert_eq!(n, $out.len());
         const { assert!($g > 0, "a group of 0 makes no progress") };
@@ -1425,6 +1428,21 @@ macro_rules! lockstep_driver {
             let m = if n - base < $g { n - base } else { $g };
             let keys_g = &$keys[base..base + m];
             let out_g = &mut $out[base..base + m];
+            if $pf == PF_ADAPTIVE_SCALAR && (keys_g[0] ^ keys_g[m - 1]) >> 16 == 0 {
+                // A group under one level-2 subtree (see `PF_ADAPTIVE`): its
+                // descents share every node above the leaf, so there is no
+                // miss chain to overlap and the lockstep bookkeeping is pure
+                // cost. Run the single-key walk over it instead — the walk
+                // itself, unchanged and not modified here.
+                let mut i = 0;
+                while i < m {
+                    // SAFETY: forwarded caller contract.
+                    out_g[i] = unsafe { $scalar($root, keys_g[i], $level) };
+                    i += 1;
+                }
+                base += m;
+                continue;
+            }
             let mut i = 0;
             while i < m {
                 lanes[i] = Lane {
@@ -1435,7 +1453,18 @@ macro_rules! lockstep_driver {
                 live_idx[i] = i;
                 i += 1;
             }
-            if $pf == PF_ADAPTIVE {
+            if $pf == PF_ADAPTIVE_SCALAR {
+                lockstep_sweep!(
+                    PF_LINE,
+                    m,
+                    lanes,
+                    live_idx,
+                    out_g,
+                    last,
+                    $step,
+                    $placeholder
+                );
+            } else if $pf == PF_ADAPTIVE {
                 // A group whose first and last keys agree above the two low
                 // bytes sits under one level-2 subtree (for sorted input,
                 // every key between them does too): the first lane brings
@@ -1519,7 +1548,7 @@ pub unsafe fn test_set_batch_lockstep<const G: usize, const PF: u8>(
     out: &mut [bool],
     level: u8,
 ) {
-    lockstep_driver!(G, PF, root, keys, out, level, step_set, false)
+    lockstep_driver!(G, PF, root, keys, out, level, step_set, test_set, false)
 }
 
 /// Map-flavor lockstep descent: groups of `G`, read-hint mode `PF`.
@@ -1534,7 +1563,7 @@ pub unsafe fn get_map_batch_lockstep<const G: usize, const PF: u8>(
     out: &mut [Option<u64>],
     level: u8,
 ) {
-    lockstep_driver!(G, PF, root, keys, out, level, step_map, None)
+    lockstep_driver!(G, PF, root, keys, out, level, step_map, get_map, None)
 }
 
 /// Set-flavor batched descent at an explicit interleave width.
