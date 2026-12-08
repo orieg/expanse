@@ -347,7 +347,7 @@ the same on both.
   `ExpanseSet::mem_used()` differs between the sorted and shuffled builds of
   the dense sets, by 64 B on the 10⁶-row `prefix` 1% cell and by up to
   4,928 B on `prefix` 50% at 10⁷ rows. A 257-position prefix reproduces it
-  outside the harness. Cause not investigated.
+  outside the harness. Cause not investigated; tracked in #1918.
 - **M1 confirmed** (24 of 24): `run_optimize()` changes nothing on a sparse
   cell, as `dv_bounds` derived.
 - **M2 confirmed** (16 of 16): on every `prefix` cell and both 10⁷-row
