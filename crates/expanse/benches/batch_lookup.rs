@@ -61,6 +61,7 @@
 //! | `verdict` | ✅ **RESOLVED in #470 — was DEFECT (Class 3)** `[verified: CODE READ]`: Fixed high-bit XOR alternating pattern corrupts batched descent depth (though #467 confirmed not the root of the 40% jump). |
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
+use expanse_trie::get::{PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE};
 use expanse_trie::map::ExpanseMap;
 use expanse_trie::set::ExpanseSet;
 use std::collections::HashSet;
@@ -161,6 +162,38 @@ macro_rules! set_width_arm {
     })*};
 }
 
+/// Level-synchronous driver arms, `lockstep/<G>/<hint mode>`: the driver of
+/// `get::get_map_batch_lockstep` at group size `G` under one read-hint mode
+/// (`none`, `node` — the round-robin driver's shipped hint, `line`,
+/// `dedup`). Compared with `scalar` and with the `batch/<W>` arms above on
+/// identical probes.
+macro_rules! map_lockstep_arm {
+    ($g:expr, $map:expr, $probes:expr, $out:expr, $(($w:literal, $pf:ident, $name:literal)),*) => {$({
+        let mut off = 0usize;
+        $g.bench_function(concat!("lockstep/", $w, "/", $name), |b| {
+            b.iter(|| {
+                let o = advance(&mut off, $probes.len());
+                $map.get_batch_lockstep::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
+                black_box(&$out[..CHUNK]);
+            })
+        });
+    })*};
+}
+
+/// Set-flavor twin of `map_lockstep_arm`.
+macro_rules! set_lockstep_arm {
+    ($g:expr, $set:expr, $probes:expr, $out:expr, $(($w:literal, $pf:ident, $name:literal)),*) => {$({
+        let mut off = 0usize;
+        $g.bench_function(concat!("lockstep/", $w, "/", $name), |b| {
+            b.iter(|| {
+                let o = advance(&mut off, $probes.len());
+                let n = $set.contains_batch_lockstep::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
+                black_box(n);
+            })
+        });
+    })*};
+}
+
 fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     let ks = random_keys(pop);
     let probes = mixed_probes(&ks, probe_count);
@@ -192,6 +225,25 @@ fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
     });
 
     map_width_arm!(g, map, probes, out, 1, 2, 3, 4, 6, 8, 10, 12, 16, 32);
+    map_lockstep_arm!(
+        g,
+        map,
+        probes,
+        out,
+        (8, PF_NONE, "none"),
+        (16, PF_NONE, "none"),
+        (32, PF_NONE, "none"),
+        (64, PF_NONE, "none"),
+        (16, PF_NODE, "node"),
+        (32, PF_NODE, "node"),
+        (8, PF_LINE, "line"),
+        (16, PF_LINE, "line"),
+        (32, PF_LINE, "line"),
+        (64, PF_LINE, "line"),
+        (16, PF_LINE_DEDUP, "dedup"),
+        (32, PF_LINE_DEDUP, "dedup"),
+        (64, PF_LINE_DEDUP, "dedup")
+    );
     g.finish();
 }
 
@@ -228,6 +280,25 @@ fn set_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
     });
 
     set_width_arm!(g, set, probes, out, 1, 2, 3, 4, 6, 8, 10, 12, 16, 32);
+    set_lockstep_arm!(
+        g,
+        set,
+        probes,
+        out,
+        (8, PF_NONE, "none"),
+        (16, PF_NONE, "none"),
+        (32, PF_NONE, "none"),
+        (64, PF_NONE, "none"),
+        (16, PF_NODE, "node"),
+        (32, PF_NODE, "node"),
+        (8, PF_LINE, "line"),
+        (16, PF_LINE, "line"),
+        (32, PF_LINE, "line"),
+        (64, PF_LINE, "line"),
+        (16, PF_LINE_DEDUP, "dedup"),
+        (32, PF_LINE_DEDUP, "dedup"),
+        (64, PF_LINE_DEDUP, "dedup")
+    );
     g.finish();
 }
 
