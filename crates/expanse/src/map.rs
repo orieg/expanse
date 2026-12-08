@@ -7183,6 +7183,9 @@ mod tests {
         let dense_probes: Vec<u64> = (0..40_000u64).collect();
         for (map, probes) in [(&random, &probes), (&dense, &dense_probes)] {
             let expect: Vec<Option<u64>> = probes.iter().map(|&k| map.get(k)).collect();
+            // Both outcomes present, so a driver that answered all-hit or
+            // all-miss could not pass.
+            assert!(expect.iter().any(Option::is_some) && expect.iter().any(Option::is_none));
             macro_rules! check {
                 ($pf:expr; $($g:literal),*) => {$({
                     let mut out = vec![Some(0); probes.len()];
@@ -7231,6 +7234,10 @@ mod tests {
         for (set, probes) in [(&random, &probes), (&dense, &dense_probes)] {
             let expect: Vec<bool> = probes.iter().map(|&k| set.contains(k)).collect();
             let hits = expect.iter().filter(|&&b| b).count();
+            assert!(
+                hits > 0 && hits < expect.len(),
+                "probes must mix hits and misses"
+            );
             macro_rules! check {
                 ($pf:expr; $($g:literal),*) => {$({
                     let mut out = vec![true; probes.len()];
