@@ -386,6 +386,30 @@ Three other explanations were tested and refuted: codegen (emitted `get_batch_wi
 
 Making this path win is a redesign — branchless retirement, or fixed-depth stepping that retires lanes predictably — not a width choice. `BATCH_WIDTH` stays at `8` rather than moving to the best-measured `2`: no width wins on cold DRAM, and the ordering reflects predictor behaviour rather than the mechanism this was built for.
 
+### Pre-registration: the level-synchronous driver (`lockstep/<G>/<mode>`)
+
+Fixed before any reference-host data for these arms. A change to a gate, cell, estimator or sample size after the first reference-host result is read relabels the outcome `INTERMEDIATE` and needs fresh runs (AGENTS.md §8.19). The driver is described in [ALGORITHMS.md](ALGORITHMS.md) §4c; it is the redesign named in the paragraph above (fixed-depth stepping with branch-free retirement), not a width choice.
+
+**Build.** One build of branch `perf/batch-group-prefetch` carries every arm: `scalar`, `batch/<W>` (the shipped round-robin driver) and `lockstep/<G>/<mode>`. Cost and benefit therefore come from the same build (AGENTS.md §8.22.2).
+
+**Cells.** The six groups of `benches/batch_lookup.rs`: `map_get_batch` and `set_contains_batch` over `cold_dram/4000000`, `warm/100000` and `dense_sorted`. `dense_sorted` is the population on which a prefetching path could repeat the recorded set-algebra loss (ALGORITHMS.md §3.4): every probe re-requests a resident line.
+
+**Primary arm, named before data:** `lockstep/64/adaptive_scalar`. A group of 64 keys advances one level per sweep with line-targeted hints, and a group under one level-2 subtree runs the unchanged single-key walk instead. Every other `lockstep` arm is exploratory: reported, not gated. `batch/2`, the best measured round-robin width, is kept for context.
+
+**Statistic.** Per group, the ratio `R = t(arm) / t(scalar)` over the same probes, with a BCa 95% interval over criterion per-sample times (`scripts/bca_bootstrap.py` defaults, 2,000 resamples), the estimator of `results/baseline_batch_lookup.json`. Sample size is the harness's criterion configuration, unchanged.
+
+**Gates, all on the primary arm:**
+
+- **G1, benefit.** `cold_dram`, both flavours: the upper bound of `R` is below 1.000.
+- **G2, no warm loss.** `warm`, both flavours: the upper bound of `R` is at most 1.020.
+- **G3, no dense loss.** `dense_sorted`, both flavours: the upper bound of `R` is at most 1.020.
+- **G4, replication** (rule 18). G1–G3 hold in two separate dispatches of `/benchmark batch_lookup` at the same commit, and a cell is claimed only if it moved in the same direction in both.
+- **G5, single-threaded bound** (AGENTS.md §2.7.4, §6). In the PR's `instruction-counts` job, every existing arm (`map_get/*`, `set_contains/*`, `sync_*` lookups, and the shipped `map_get_batch/*`, `set_contains_batch/*`) is within 0.1% of main.
+
+`PASS` iff G1–G5. G1 met with G2 or G3 failed is a trade and is reported as one, not as a win. A `PASS` would justify a follow-up that switches `get_batch` / `contains_batch` to the new driver; it does not switch them by itself.
+
+**Not evaluated by these dispatches.** The mechanism predictions (fewer branch misses per probe than `scalar`, more misses in flight, fewer L3-miss stalls than `lockstep/<G>/none`) need pinned `perf stat` counter runs. They are a separate step, and no mechanism is claimed for a G1 result until it has run (AGENTS.md §8.9).
+
 ## Benchmark suite vocabulary
 
 
