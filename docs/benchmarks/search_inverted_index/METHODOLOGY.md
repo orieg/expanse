@@ -492,3 +492,24 @@ run container is a constant-size record per run while the trie's smallest
 record for a full block is a 16-byte edge. The cells this design can win are
 M3's, against the no-run form Velox writes today; the cells it is expected to
 lose are published beside them.
+
+### 7.10 Amendment A1 (after the first census, so not a pre-registration)
+
+The first census (laptop, harness commit `220b2eeb`) passed K1, K2, K3 and
+K4's floor clause on every cell, and failed K4's second clause —
+`expanse_set`'s `mem_used()` identical in both orders — on 7 of 20 cells
+(all six `prefix` cells and `clustered` f = 10%, L = 1024 at 10⁷ rows). The
+clause rested on `crates/expanse/tests/test_mem_used_order_invariant.rs`,
+whose doc comment states the invariant for the key sets it pins; these sets
+are outside them. A minimal case outside this harness: 257 positions
+`[0, 257)` inserted ascending give `mem_used()` 192, inserted shuffled or
+descending 128 (`ExpanseSet`, same build). The cause is not investigated
+here.
+
+So the order clause of §7.5 K4 was an assumption, and the census refutes it.
+**Change, made after seeing the data:** the clause is recorded per cell as
+`K4b` (`CONFIRMED` / `REFUTED`) in `memory_predictions` instead of stopping
+the runner. K1–K3 and K4's floor clause stay fatal: they are what establish
+that the harness measured the sets `dv_bounds` predicts, and they passed. No
+other threshold, cell or prediction changed. The text of §7.1–§7.9 is left
+as it was written.

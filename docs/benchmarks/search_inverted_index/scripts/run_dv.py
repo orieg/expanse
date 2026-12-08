@@ -229,8 +229,14 @@ def memory_checks(cells: list[dict], predict) -> tuple[list[str], list[dict]]:
                 failures.append(f"K3 {tag} {order}: roaring_rs size differs from croaring32's")
             if rows[(order, "expanse_set")]["mem_used"] < p["expanse_full_block_floor_bytes"]:
                 failures.append(f"K4 {tag} {order}: mem_used below the full-block floor")
-        if rows[("sorted", "expanse_set")]["mem_used"] != rows[("shuffled", "expanse_set")]["mem_used"]:
-            failures.append(f"K4 {tag}: mem_used differs between orders")
+        # K4's order clause is recorded, not fatal (METHODOLOGY section 7.10,
+        # amendment A1): it failed on the first census, and what the fatal
+        # checks guard against -- the harness measuring a different set -- is
+        # K1 to K3's job, which passed.
+        mu = {o: rows[(o, "expanse_set")]["mem_used"] for o in ("sorted", "shuffled")}
+        verdicts.append({"id": "K4b", "cell": tag, "order": "both",
+                         "lhs": mu["sorted"], "rhs": mu["shuffled"],
+                         "verdict": "CONFIRMED" if mu["sorted"] == mu["shuffled"] else "REFUTED"})
 
         def b(order, arm):
             return rows[(order, arm)]["requested_bytes"]
@@ -549,7 +555,9 @@ def self_test() -> int:
     bad["rows_by_arm"][0]["mem_used"] = 8  # sorted expanse_set, below the floor and the other order
     fs = memory_checks([bad], stub)[0]
     assert any(f.startswith("K4") and "floor" in f for f in fs), fs
-    assert any(f.startswith("K4") and "between orders" in f for f in fs), fs
+    assert not any("between orders" in f for f in fs), fs
+    vs = memory_checks([bad], stub)[1]
+    assert any(v["id"] == "K4b" and v["verdict"] == "REFUTED" for v in vs), vs
 
     mem, failures = build_memory([({"benchmark": "search_dv_memory", "memory": [mem_cell()]},
                                    window)], prov, stub)
