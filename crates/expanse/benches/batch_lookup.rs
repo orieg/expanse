@@ -61,7 +61,7 @@
 //! | `verdict` | ✅ **RESOLVED in #470 — was DEFECT (Class 3)** `[verified: CODE READ]`: Fixed high-bit XOR alternating pattern corrupts batched descent depth (though #467 confirmed not the root of the 40% jump). |
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use expanse_trie::get::{PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE};
+use expanse_trie::get::{PF_ADAPTIVE, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE};
 use expanse_trie::map::ExpanseMap;
 use expanse_trie::set::ExpanseSet;
 use std::collections::HashSet;
@@ -165,7 +165,7 @@ macro_rules! set_width_arm {
 /// Level-synchronous driver arms, `lockstep/<G>/<hint mode>`: the driver of
 /// `get::get_map_batch_lockstep` at group size `G` under one read-hint mode
 /// (`none`, `node` — the round-robin driver's shipped hint, `line`,
-/// `dedup`). Compared with `scalar` and with the `batch/<W>` arms above on
+/// `dedup`, `adaptive`). Compared with `scalar` and with the `batch/<W>` arms above on
 /// identical probes.
 macro_rules! map_lockstep_arm {
     ($g:expr, $map:expr, $probes:expr, $out:expr, $(($w:literal, $pf:ident, $name:literal)),*) => {$({
@@ -242,7 +242,9 @@ fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
         (64, PF_LINE, "line"),
         (16, PF_LINE_DEDUP, "dedup"),
         (32, PF_LINE_DEDUP, "dedup"),
-        (64, PF_LINE_DEDUP, "dedup")
+        (64, PF_LINE_DEDUP, "dedup"),
+        (32, PF_ADAPTIVE, "adaptive"),
+        (64, PF_ADAPTIVE, "adaptive")
     );
     g.finish();
 }
@@ -297,7 +299,9 @@ fn set_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
         (64, PF_LINE, "line"),
         (16, PF_LINE_DEDUP, "dedup"),
         (32, PF_LINE_DEDUP, "dedup"),
-        (64, PF_LINE_DEDUP, "dedup")
+        (64, PF_LINE_DEDUP, "dedup"),
+        (32, PF_ADAPTIVE, "adaptive"),
+        (64, PF_ADAPTIVE, "adaptive")
     );
     g.finish();
 }

@@ -1186,6 +1186,10 @@ pub const PF_LINE: u8 = 2;
 /// [`PF_LINE`], skipped when the child node is the previous hint's node —
 /// the sorted batch, whose consecutive lanes step into the same node.
 pub const PF_LINE_DEDUP: u8 = 3;
+/// Lockstep driver only: per group, [`PF_NONE`] when the group's first and
+/// last keys share every byte above the low two (a sorted or clustered
+/// group, whose lanes walk the same resident nodes), else [`PF_LINE`].
+pub const PF_ADAPTIVE: u8 = 4;
 
 /// Issues a read hint for `ptr` on x86-64 and AArch64. Like
 /// [`prefetch_read`], a hint is architecturally a no-op that may be dropped,
@@ -1431,34 +1435,74 @@ macro_rules! lockstep_driver {
                 live_idx[i] = i;
                 i += 1;
             }
-            let mut live = m;
-            while live > 0 {
-                let mut kept = 0usize;
-                let mut j = 0;
-                while j < live {
-                    // SAFETY: `j < live <= m <= G`, and `live_idx[..live]`
-                    // holds lane indices below `m`, written by the init loop
-                    // or by the compaction below (which only copies them).
-                    let l = unsafe { *live_idx.get_unchecked(j) };
-                    // SAFETY: `l < m <= G` (above); the lane holds a live
-                    // edge reachable from `root` — forwarded caller contract.
-                    let r = unsafe { $step::<$pf>(lanes.get_unchecked_mut(l), &mut last) };
-                    let done = r.is_some();
-                    // SAFETY: `l < m == out_g.len()`.
-                    unsafe {
-                        *out_g.get_unchecked_mut(l) = match r {
-                            Some(v) => v,
-                            None => $placeholder,
-                        };
-                    }
-                    // SAFETY: `kept <= j < G`.
-                    unsafe { *live_idx.get_unchecked_mut(kept) = l };
-                    kept += usize::from(!done);
-                    j += 1;
+            if $pf == PF_ADAPTIVE {
+                // A group whose first and last keys agree above the two low
+                // bytes sits under one level-2 subtree (for sorted input,
+                // every key between them does too): the first lane brings
+                // the shared nodes in and every hint after it re-requests a
+                // resident line. Hint only groups that spread out. One
+                // compare per group, outside the sweep.
+                if (keys_g[0] ^ keys_g[m - 1]) >> 16 == 0 {
+                    lockstep_sweep!(
+                        PF_NONE,
+                        m,
+                        lanes,
+                        live_idx,
+                        out_g,
+                        last,
+                        $step,
+                        $placeholder
+                    );
+                } else {
+                    lockstep_sweep!(
+                        PF_LINE,
+                        m,
+                        lanes,
+                        live_idx,
+                        out_g,
+                        last,
+                        $step,
+                        $placeholder
+                    );
                 }
-                live = kept;
+            } else {
+                lockstep_sweep!($pf, m, lanes, live_idx, out_g, last, $step, $placeholder);
             }
             base += m;
+        }
+    }};
+}
+
+/// The sweep loop of [`lockstep_driver`]: advances the `m` lanes of one
+/// group one level per pass until every lane has terminated.
+macro_rules! lockstep_sweep {
+    ($pf:ident, $m:ident, $lanes:ident, $live_idx:ident, $out_g:ident, $last:ident, $step:ident, $placeholder:expr) => {{
+        let mut live = $m;
+        while live > 0 {
+            let mut kept = 0usize;
+            let mut j = 0;
+            while j < live {
+                // SAFETY: `j < live <= m <= G`, and `live_idx[..live]` holds
+                // lane indices below `m`, written by the init loop or by the
+                // compaction below (which only copies them).
+                let l = unsafe { *$live_idx.get_unchecked(j) };
+                // SAFETY: `l < m <= G` (above); the lane holds a live edge
+                // reachable from `root` — forwarded caller contract.
+                let r = unsafe { $step::<$pf>($lanes.get_unchecked_mut(l), &mut $last) };
+                let done = r.is_some();
+                // SAFETY: `l < m == out_g.len()`.
+                unsafe {
+                    *$out_g.get_unchecked_mut(l) = match r {
+                        Some(v) => v,
+                        None => $placeholder,
+                    };
+                }
+                // SAFETY: `kept <= j < G`.
+                unsafe { *$live_idx.get_unchecked_mut(kept) = l };
+                kept += usize::from(!done);
+                j += 1;
+            }
+            live = kept;
         }
     }};
 }

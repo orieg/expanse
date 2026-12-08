@@ -7160,7 +7160,7 @@ mod tests {
     /// descend as deep as hits.
     #[test]
     fn batch_lockstep_parity_with_single_get() {
-        use crate::get::{PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE};
+        use crate::get::{PF_ADAPTIVE, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE};
         let mut st = 0x452821E6_38D01377u64;
         let mut random = ExpanseMap::new();
         let mut dense = ExpanseMap::new();
@@ -7198,13 +7198,14 @@ mod tests {
             check!(PF_NODE; 8, 64);
             check!(PF_LINE; 1, 8, 16, 32, 64);
             check!(PF_LINE_DEDUP; 1, 8, 16, 32, 64);
+            check!(PF_ADAPTIVE; 1, 8, 16, 32, 64);
         }
     }
 
     /// The same parity requirement for the set flavor's lockstep driver.
     #[test]
     fn batch_lockstep_parity_with_single_contains() {
-        use crate::get::{PF_LINE, PF_LINE_DEDUP, PF_NONE};
+        use crate::get::{PF_ADAPTIVE, PF_LINE, PF_LINE_DEDUP, PF_NONE};
         use crate::set::ExpanseSet;
         let mut st = 0xA4093822_299F31D0u64;
         let mut random = ExpanseSet::new();
@@ -7238,6 +7239,7 @@ mod tests {
             check!(PF_NONE; 1, 8, 64);
             check!(PF_LINE; 8, 16, 32, 64);
             check!(PF_LINE_DEDUP; 8, 64);
+            check!(PF_ADAPTIVE; 8, 32, 64);
         }
     }
 
