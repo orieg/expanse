@@ -26,6 +26,11 @@
 //!   miss chains to overlap here, so batching can only cost. An arm that
 //!   improves `cold_dram` while regressing `warm` is a trade to state, not a
 //!   win.
+//! * `dense_sorted` — about 4,000,000 keys at density 1/2 over `0..8,000,000`,
+//!   probed in ascending order: the sorted, dense batch. Consecutive probes
+//!   share every node above the leaf, so nothing is cold and a read hint can
+//!   only re-request a resident line. A batched path that wins `cold_dram`
+//!   and loses here is a trade to state, not a win.
 //!
 //! **The twin.** `scalar` is the same probe slice through
 //! `ExpanseMap::get` / `ExpanseSet::contains` in a loop, writing the same
@@ -44,11 +49,11 @@
 //! |---|---|
 //! | `workload_id` | `core_batch_lookup` |
 //! | `group` | 2 |
-//! | `population` | 100k, 4M |
+//! | `population` | 100k, 4M random; about 4M dense (`dense_sorted`: each key of `0..8,000,000` kept on one generator draw) |
 //! | `insertion_order` | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build |
-//! | `probes_and_reuse` | 4M (CHUNK 1024 rolling) |
-//! | `hit_rate` | 50% |
-//! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`) |
+//! | `probes_and_reuse` | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks |
+//! | `hit_rate` | 50% (`dense_sorted`: 50% in expectation, the generator's keep rate) |
+//! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted`: the span keys the population's own draws rejected |
 //! | `value_dereference` | `black_box(&out[..CHUNK])` |
 //! | `measured_region` | Clean rolling offset |
 //! | `arm_symmetry` | Symmetric (scalar vs batch lanes) |
@@ -159,8 +164,13 @@ macro_rules! set_width_arm {
 fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     let ks = random_keys(pop);
     let probes = mixed_probes(&ks, probe_count);
+    map_sweep_with(c, label, &ks, &probes);
+}
+
+fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
+    let pop = ks.len();
     let mut map = ExpanseMap::new();
-    for &k in &ks {
+    for &k in ks {
         map.insert(k, !k);
     }
     let mut out = vec![None; CHUNK];
@@ -188,8 +198,13 @@ fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
 fn set_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     let ks = random_keys(pop);
     let probes = mixed_probes(&ks, probe_count);
+    set_sweep_with(c, label, &ks, &probes);
+}
+
+fn set_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
+    let pop = ks.len();
     let mut set = ExpanseSet::new();
-    for &k in &ks {
+    for &k in ks {
         set.insert(k);
     }
     let mut out = vec![false; CHUNK];
@@ -231,5 +246,23 @@ fn bench_warm(c: &mut Criterion) {
     set_sweep(c, "warm", 100_000, 262_144);
 }
 
-criterion_group!(benches, bench_cold_dram, bench_warm);
+/// The dense, sorted batch: each key of `0..DENSE_SPAN` is present with
+/// probability 1/2 (one generator draw per key), and the probe stream is the
+/// whole span in ascending order, so a chunk of 1,024 consecutive probes hits
+/// about half the time and its misses are the keys the same generator left
+/// out — they sit in the same leaves as the hits and descend as deep. Every
+/// probe after the first in a run shares all nodes above the leaf with its
+/// predecessor, so the descent is cache-resident whatever the population:
+/// this arm prices the batched path, and any read hint it issues, where
+/// nothing is cold.
+fn bench_dense_sorted(c: &mut Criterion) {
+    const DENSE_SPAN: u64 = 8_000_000;
+    let mut rng = XorShift(0xD15E_5EED_0000_0003);
+    let ks: Vec<u64> = (0..DENSE_SPAN).filter(|_| rng.next() & 1 == 1).collect();
+    let probes: Vec<u64> = (0..DENSE_SPAN).collect();
+    map_sweep_with(c, "dense_sorted", &ks, &probes);
+    set_sweep_with(c, "dense_sorted", &ks, &probes);
+}
+
+criterion_group!(benches, bench_cold_dram, bench_warm, bench_dense_sorted);
 criterion_main!(benches);
