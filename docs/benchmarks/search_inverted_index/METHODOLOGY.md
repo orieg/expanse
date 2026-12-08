@@ -513,3 +513,66 @@ the runner. K1–K3 and K4's floor clause stay fatal: they are what establish
 that the harness measured the sets `dv_bounds` predicts, and they passed. No
 other threshold, cell or prediction changed. The text of §7.1–§7.9 is left
 as it was written.
+
+### 7.11 Results against §7.5–§7.8 (after the runs, so not a pre-registration)
+
+Two reference-host runs at commit `bc0d3125`, each one `run_all.py --dv`
+under the bench lock and the P-core pin (CPUs 0–15), 12 round processes for
+the timed cells *(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB
+L3, Linux 6.8.0-138-generic; commit `bc0d3125`; run 1
+`results/baseline_dv_latency.json` and `results/baseline_dv_memory.json`,
+https://github.com/orieg/expanse/actions/runs/48152422749; run 2
+`results/baseline_dv_latency_run2.json` and
+`results/baseline_dv_memory_run2.json`,
+https://github.com/orieg/expanse/actions/runs/48175075204; workloads:
+`search_dv_latency`, `search_dv_memory`)*. The runs did not overlap; each
+run's host activity log recorded at most 0.07 (run 1) and 0.04 (run 2)
+core-equivalents of foreign load.
+
+**Memory (§7.5, §7.6).** Both reference-host censuses are identical to each
+other and to the laptop census of §7.10 (`results/census_dv_memory_m1.json`,
+commit `30fa04ad`; no file under `crates/` differs between the two commits):
+the same requested bytes, allocation count, `mem_used()` and portable size on
+all 400 rows, and the same verdict on every one of the 176
+`memory_predictions` entries. So the counts are: K1–K3 and K4's floor hold on
+all 20 cells; K4b is refuted on the same 7 cells as on the laptop (amendment
+A1, tracked in #1918); M1 24/24, M2 16/16, M4 12/12 and M6 56/56 confirmed;
+M3 confirmed on 2 and refuted on 6; M5 confirmed on 33 and refuted on 7. The
+per-cell statements in README Pillar 4 hold for all three censuses.
+
+**Timed (§7.7), by §7.8's rule** (`CONFIRMED` only when both runs put a cell
+on the predicted side):
+
+| ID | Cells | Run 1 | Run 2 | Verdict |
+|---|--:|---|---|---|
+| T1 | 6 | 6 `faster` | 6 `faster` | **CONFIRMED** on 6 of 6 |
+| T2 | 2 | 2 `slower` | 2 `slower` | **CONFIRMED** on 2 of 2 |
+| T3 | 40 | 33 `slower`, 7 `BOUNDARY_RESULT` | 31 `slower`, 9 `BOUNDARY_RESULT` | **CONFIRMED** on 28; **INCONCLUSIVE** on 12; refuted on none |
+
+- T1, `croaring32_run` / `expanse_set`, iteration: points 0.114–0.126 in both
+  runs, every BCa 95% interval inside [0.113, 0.130].
+- T2, `croaring32` shuffled / sorted build, `sparse` 10%: 10⁶ rows
+  9.18 [9.11, 9.24] (run 1) and 9.21 [9.14, 9.27] (run 2); 10⁷ rows
+  12.89 [12.83, 12.94] and 12.91 [12.87, 12.96].
+- T3, `croaring32_run` / `croaring32` build: on the 28 confirmed cells the
+  points are 1.003–1.194 across both runs. The 12 INCONCLUSIVE cells, each
+  with every point in [0.989, 1.012]:
+  - `BOUNDARY_RESULT` in both runs (4): 10⁶ rows `sparse` 0.1%, 1% and 10%,
+    shuffled; 10⁷ rows `prefix` 50%, sorted.
+  - in run 1 only (3): 10⁶ rows `clustered` 10% L = 1024, shuffled; 10⁷ rows
+    `prefix` 10%, sorted; 10⁷ rows `sparse` 1%, sorted.
+  - in run 2 only (5): 10⁶ rows `prefix` 50%, sorted and shuffled; 10⁷ rows
+    `prefix` 1%, 10% and 50%, shuffled.
+
+T3 predicted `run_optimize()` would make every build slower; where it
+resolves, the cost is at most 19.4% of the build, and on the cells it does
+not resolve it is within about ±1.2% of zero. The mechanisms in §7.7's table
+were not measured by these runs, so the confirmations establish the
+directions, not the stated causes.
+
+**Exploratory cells.** Across the ten pairs of §7.4 (800 ratios per run), no
+ratio is `faster` in one run and `slower` in the other; 16 are
+`BOUNDARY_RESULT` in one run only and 12 in both. The primary comparisons,
+`expanse_set` over `croaring32` and over `croaring32_run`, are tabulated per
+cell in README Pillar 4. They are reported as observations: none was
+pre-registered as a prediction.

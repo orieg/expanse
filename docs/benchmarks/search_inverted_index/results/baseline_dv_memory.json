@@ -1,0 +1,6137 @@
+{
+  "arms": [
+    "expanse_set",
+    "expanse_set32",
+    "roaring_rs_treemap",
+    "roaring_rs",
+    "croaring64",
+    "croaring64_run",
+    "croaring32",
+    "croaring32_run"
+  ],
+  "benchmark": "search_dv_memory",
+  "min_window_ns": 20000000,
+  "quick": false,
+  "twins": [
+    "roaring-rs 0.10.12 (RoaringBitmap, RoaringTreemap)",
+    "CRoaring 5.5.5 via croaring 2.9.0 / croaring-sys 5.5.5 (Bitmap, Bitmap64)"
+  ],
+  "workload_id": "search_dv_memory",
+  "memory": [
+    {
+      "delete_fraction": 0.001,
+      "deleted": 1000,
+      "distribution": "sparse",
+      "fingerprint": {
+        "count": 1000,
+        "sum": 510251364,
+        "xor_fold": 18341939725485475422
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 21,
+          "arm": "expanse_set",
+          "bytes_per_position": 74.496,
+          "mem_used": 19056,
+          "order": "sorted",
+          "requested_bytes": 74496,
+          "width": 64
+        },
+        {
+          "allocations": 13,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 41.728,
+          "mem_used": 19056,
+          "order": "sorted",
+          "requested_bytes": 41728,
+          "width": 64
+        },
+        {
+          "allocations": 141,
+          "arm": "expanse_set32",
+          "bytes_per_position": 13.408,
+          "mem_used": 10064,
+          "order": "sorted",
+          "requested_bytes": 13408,
+          "width": 32
+        },
+        {
+          "allocations": 140,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 13.056,
+          "mem_used": 10064,
+          "order": "sorted",
+          "requested_bytes": 13056,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.84,
+          "order": "sorted",
+          "portable_bytes": 2148,
+          "requested_bytes": 3840,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.52,
+          "order": "sorted",
+          "portable_bytes": 2136,
+          "requested_bytes": 3520,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 3.776,
+          "order": "sorted",
+          "portable_bytes": 2148,
+          "requested_bytes": 3776,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 3.776,
+          "order": "sorted",
+          "portable_bytes": 2148,
+          "requested_bytes": 3776,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 3.082,
+          "order": "sorted",
+          "portable_bytes": 2136,
+          "requested_bytes": 3082,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 3.082,
+          "order": "sorted",
+          "portable_bytes": 2136,
+          "requested_bytes": 3082,
+          "width": 32
+        },
+        {
+          "allocations": 21,
+          "arm": "expanse_set",
+          "bytes_per_position": 74.496,
+          "mem_used": 19056,
+          "order": "shuffled",
+          "requested_bytes": 74496,
+          "width": 64
+        },
+        {
+          "allocations": 13,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 41.728,
+          "mem_used": 19056,
+          "order": "shuffled",
+          "requested_bytes": 41728,
+          "width": 64
+        },
+        {
+          "allocations": 141,
+          "arm": "expanse_set32",
+          "bytes_per_position": 13.408,
+          "mem_used": 10064,
+          "order": "shuffled",
+          "requested_bytes": 13408,
+          "width": 32
+        },
+        {
+          "allocations": 141,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 13.084,
+          "mem_used": 10064,
+          "order": "shuffled",
+          "requested_bytes": 13084,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.84,
+          "order": "shuffled",
+          "portable_bytes": 2148,
+          "requested_bytes": 3840,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.52,
+          "order": "shuffled",
+          "portable_bytes": 2136,
+          "requested_bytes": 3520,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 3.776,
+          "order": "shuffled",
+          "portable_bytes": 2148,
+          "requested_bytes": 3776,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 3.776,
+          "order": "shuffled",
+          "portable_bytes": 2148,
+          "requested_bytes": 3776,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 3.082,
+          "order": "shuffled",
+          "portable_bytes": 2136,
+          "requested_bytes": 3082,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 3.082,
+          "order": "shuffled",
+          "portable_bytes": 2136,
+          "requested_bytes": 3082,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "sparse",
+        "rows": 1000000,
+        "delete_fraction": 0.001,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 1000,
+          "sum": 510251364,
+          "xor_fold": 18341939725485475422
+        },
+        "containers": 16,
+        "runs": 1000,
+        "run_containers_after_optimize": 0,
+        "roaring32_portable_bytes": 2136,
+        "roaring32_portable_bytes_run": 2136,
+        "roaring64_portable_bytes": 2148,
+        "roaring64_portable_bytes_run": 2148,
+        "velox_dv_body_bytes": 2148,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 10000,
+      "distribution": "sparse",
+      "fingerprint": {
+        "count": 10000,
+        "sum": 5053165711,
+        "xor_fold": 14094720879600308115
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 33,
+          "arm": "expanse_set",
+          "bytes_per_position": 12.512,
+          "mem_used": 64032,
+          "order": "sorted",
+          "requested_bytes": 125120,
+          "width": 64
+        },
+        {
+          "allocations": 21,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 7.5968,
+          "mem_used": 64032,
+          "order": "sorted",
+          "requested_bytes": 75968,
+          "width": 64
+        },
+        {
+          "allocations": 39,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.4092,
+          "mem_used": 32220,
+          "order": "sorted",
+          "requested_bytes": 34092,
+          "width": 32
+        },
+        {
+          "allocations": 39,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 3.336,
+          "mem_used": 32220,
+          "order": "sorted",
+          "requested_bytes": 33360,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.2064,
+          "order": "sorted",
+          "portable_bytes": 20148,
+          "requested_bytes": 32064,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.1744,
+          "order": "sorted",
+          "portable_bytes": 20136,
+          "requested_bytes": 31744,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 2.3582,
+          "order": "sorted",
+          "portable_bytes": 20148,
+          "requested_bytes": 23582,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 2.3582,
+          "order": "sorted",
+          "portable_bytes": 20148,
+          "requested_bytes": 23582,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 2.2888,
+          "order": "sorted",
+          "portable_bytes": 20136,
+          "requested_bytes": 22888,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 2.2888,
+          "order": "sorted",
+          "portable_bytes": 20136,
+          "requested_bytes": 22888,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "expanse_set",
+          "bytes_per_position": 14.56,
+          "mem_used": 64032,
+          "order": "shuffled",
+          "requested_bytes": 145600,
+          "width": 64
+        },
+        {
+          "allocations": 21,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 7.5968,
+          "mem_used": 64032,
+          "order": "shuffled",
+          "requested_bytes": 75968,
+          "width": 64
+        },
+        {
+          "allocations": 39,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.4092,
+          "mem_used": 32220,
+          "order": "shuffled",
+          "requested_bytes": 34092,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 3.3332,
+          "mem_used": 32220,
+          "order": "shuffled",
+          "requested_bytes": 33332,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.2064,
+          "order": "shuffled",
+          "portable_bytes": 20148,
+          "requested_bytes": 32064,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.1744,
+          "order": "shuffled",
+          "portable_bytes": 20136,
+          "requested_bytes": 31744,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 2.3582,
+          "order": "shuffled",
+          "portable_bytes": 20148,
+          "requested_bytes": 23582,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 2.3582,
+          "order": "shuffled",
+          "portable_bytes": 20148,
+          "requested_bytes": 23582,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 2.2888,
+          "order": "shuffled",
+          "portable_bytes": 20136,
+          "requested_bytes": 22888,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 2.2888,
+          "order": "shuffled",
+          "portable_bytes": 20136,
+          "requested_bytes": 22888,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "sparse",
+        "rows": 1000000,
+        "delete_fraction": 0.01,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 10000,
+          "sum": 5053165711,
+          "xor_fold": 14094720879600308115
+        },
+        "containers": 16,
+        "runs": 9912,
+        "run_containers_after_optimize": 0,
+        "roaring32_portable_bytes": 20136,
+        "roaring32_portable_bytes_run": 20136,
+        "roaring64_portable_bytes": 20148,
+        "roaring64_portable_bytes_run": 20148,
+        "velox_dv_body_bytes": 20148,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 100000,
+      "distribution": "sparse",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 50013752840,
+        "xor_fold": 8027250355425083296
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 77,
+          "arm": "expanse_set",
+          "bytes_per_position": 3.05344,
+          "mem_used": 248704,
+          "order": "sorted",
+          "requested_bytes": 305344,
+          "width": 64
+        },
+        {
+          "allocations": 68,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.6848,
+          "mem_used": 248704,
+          "order": "sorted",
+          "requested_bytes": 268480,
+          "width": 64
+        },
+        {
+          "allocations": 3931,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.4332,
+          "mem_used": 144680,
+          "order": "sorted",
+          "requested_bytes": 243320,
+          "width": 32
+        },
+        {
+          "allocations": 3930,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.392,
+          "mem_used": 144680,
+          "order": "sorted",
+          "requested_bytes": 239200,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.27808,
+          "order": "sorted",
+          "portable_bytes": 126522,
+          "requested_bytes": 127808,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.27488,
+          "order": "sorted",
+          "portable_bytes": 126510,
+          "requested_bytes": 127488,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 1.28426,
+          "order": "sorted",
+          "portable_bytes": 126522,
+          "requested_bytes": 128426,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 1.28426,
+          "order": "sorted",
+          "portable_bytes": 126522,
+          "requested_bytes": 128426,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 1.27732,
+          "order": "sorted",
+          "portable_bytes": 126510,
+          "requested_bytes": 127732,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 1.27732,
+          "order": "sorted",
+          "portable_bytes": 126510,
+          "requested_bytes": 127732,
+          "width": 32
+        },
+        {
+          "allocations": 90,
+          "arm": "expanse_set",
+          "bytes_per_position": 3.58592,
+          "mem_used": 248704,
+          "order": "shuffled",
+          "requested_bytes": 358592,
+          "width": 64
+        },
+        {
+          "allocations": 77,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 3.05344,
+          "mem_used": 248704,
+          "order": "shuffled",
+          "requested_bytes": 305344,
+          "width": 64
+        },
+        {
+          "allocations": 3931,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.4332,
+          "mem_used": 144680,
+          "order": "shuffled",
+          "requested_bytes": 243320,
+          "width": 32
+        },
+        {
+          "allocations": 3931,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.39228,
+          "mem_used": 144680,
+          "order": "shuffled",
+          "requested_bytes": 239228,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.27808,
+          "order": "shuffled",
+          "portable_bytes": 126522,
+          "requested_bytes": 127808,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.27488,
+          "order": "shuffled",
+          "portable_bytes": 126510,
+          "requested_bytes": 127488,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 1.28426,
+          "order": "shuffled",
+          "portable_bytes": 126522,
+          "requested_bytes": 128426,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 1.28426,
+          "order": "shuffled",
+          "portable_bytes": 126522,
+          "requested_bytes": 128426,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 1.27732,
+          "order": "shuffled",
+          "portable_bytes": 126510,
+          "requested_bytes": 127732,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 1.27732,
+          "order": "shuffled",
+          "portable_bytes": 126510,
+          "requested_bytes": 127732,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "sparse",
+        "rows": 1000000,
+        "delete_fraction": 0.1,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 50013752840,
+          "xor_fold": 8027250355425083296
+        },
+        "containers": 16,
+        "runs": 89954,
+        "run_containers_after_optimize": 0,
+        "roaring32_portable_bytes": 126510,
+        "roaring32_portable_bytes_run": 126510,
+        "roaring64_portable_bytes": 126522,
+        "roaring64_portable_bytes_run": 126522,
+        "velox_dv_body_bytes": 126522,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 10000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 10000,
+        "sum": 4692581550,
+        "xor_fold": 11449795904831483282
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 20,
+          "arm": "expanse_set",
+          "bytes_per_position": 7.808,
+          "mem_used": 28320,
+          "order": "sorted",
+          "requested_bytes": 78080,
+          "width": 64
+        },
+        {
+          "allocations": 13,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 4.9408,
+          "mem_used": 28320,
+          "order": "sorted",
+          "requested_bytes": 49408,
+          "width": 64
+        },
+        {
+          "allocations": 451,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.0048,
+          "mem_used": 15184,
+          "order": "sorted",
+          "requested_bytes": 30048,
+          "width": 32
+        },
+        {
+          "allocations": 450,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.5904,
+          "mem_used": 15184,
+          "order": "sorted",
+          "requested_bytes": 25904,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.0016,
+          "order": "sorted",
+          "portable_bytes": 20148,
+          "requested_bytes": 30016,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.9696,
+          "order": "sorted",
+          "portable_bytes": 20136,
+          "requested_bytes": 29696,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 2.6736,
+          "order": "sorted",
+          "portable_bytes": 20148,
+          "requested_bytes": 26736,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.2532,
+          "order": "sorted",
+          "portable_bytes": 1430,
+          "requested_bytes": 2532,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 2.6042,
+          "order": "sorted",
+          "portable_bytes": 20136,
+          "requested_bytes": 26042,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.1838,
+          "order": "sorted",
+          "portable_bytes": 1418,
+          "requested_bytes": 1838,
+          "width": 32
+        },
+        {
+          "allocations": 21,
+          "arm": "expanse_set",
+          "bytes_per_position": 8.2176,
+          "mem_used": 28320,
+          "order": "shuffled",
+          "requested_bytes": 82176,
+          "width": 64
+        },
+        {
+          "allocations": 14,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 5.3504,
+          "mem_used": 28320,
+          "order": "shuffled",
+          "requested_bytes": 53504,
+          "width": 64
+        },
+        {
+          "allocations": 451,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.0048,
+          "mem_used": 15184,
+          "order": "shuffled",
+          "requested_bytes": 30048,
+          "width": 32
+        },
+        {
+          "allocations": 451,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.5932,
+          "mem_used": 15184,
+          "order": "shuffled",
+          "requested_bytes": 25932,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.0016,
+          "order": "shuffled",
+          "portable_bytes": 20148,
+          "requested_bytes": 30016,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.9696,
+          "order": "shuffled",
+          "portable_bytes": 20136,
+          "requested_bytes": 29696,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 2.6736,
+          "order": "shuffled",
+          "portable_bytes": 20148,
+          "requested_bytes": 26736,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.2532,
+          "order": "shuffled",
+          "portable_bytes": 1430,
+          "requested_bytes": 2532,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 2.6042,
+          "order": "shuffled",
+          "portable_bytes": 20136,
+          "requested_bytes": 26042,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.1838,
+          "order": "shuffled",
+          "portable_bytes": 1418,
+          "requested_bytes": 1838,
+          "width": 32
+        }
+      ],
+      "run_len": 32,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 1000000,
+        "delete_fraction": 0.01,
+        "run_len": 32,
+        "fingerprint": {
+          "count": 10000,
+          "sum": 4692581550,
+          "xor_fold": 11449795904831483282
+        },
+        "containers": 16,
+        "runs": 313,
+        "run_containers_after_optimize": 16,
+        "roaring32_portable_bytes": 20136,
+        "roaring32_portable_bytes_run": 1418,
+        "roaring64_portable_bytes": 20148,
+        "roaring64_portable_bytes_run": 1430,
+        "velox_dv_body_bytes": 20148,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 10000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 10000,
+        "sum": 4151117192,
+        "xor_fold": 17659218279717483856
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 15,
+          "arm": "expanse_set",
+          "bytes_per_position": 6.144,
+          "mem_used": 2880,
+          "order": "sorted",
+          "requested_bytes": 61440,
+          "width": 64
+        },
+        {
+          "allocations": 4,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 1.6384,
+          "mem_used": 2880,
+          "order": "sorted",
+          "requested_bytes": 16384,
+          "width": 64
+        },
+        {
+          "allocations": 65,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.6044,
+          "mem_used": 4012,
+          "order": "sorted",
+          "requested_bytes": 6044,
+          "width": 32
+        },
+        {
+          "allocations": 65,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.5888,
+          "mem_used": 4012,
+          "order": "sorted",
+          "requested_bytes": 5888,
+          "width": 32
+        },
+        {
+          "allocations": 9,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 2.3104,
+          "order": "sorted",
+          "portable_bytes": 20076,
+          "requested_bytes": 23104,
+          "width": 64
+        },
+        {
+          "allocations": 8,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.2784,
+          "order": "sorted",
+          "portable_bytes": 20064,
+          "requested_bytes": 22784,
+          "width": 32
+        },
+        {
+          "allocations": 20,
+          "arm": "croaring64",
+          "bytes_per_position": 2.2796,
+          "order": "sorted",
+          "portable_bytes": 20076,
+          "requested_bytes": 22796,
+          "width": 64
+        },
+        {
+          "allocations": 20,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0976,
+          "order": "sorted",
+          "portable_bytes": 127,
+          "requested_bytes": 976,
+          "width": 64
+        },
+        {
+          "allocations": 15,
+          "arm": "croaring32",
+          "bytes_per_position": 2.2126,
+          "order": "sorted",
+          "portable_bytes": 20064,
+          "requested_bytes": 22126,
+          "width": 32
+        },
+        {
+          "allocations": 15,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.0306,
+          "order": "sorted",
+          "portable_bytes": 115,
+          "requested_bytes": 306,
+          "width": 32
+        },
+        {
+          "allocations": 15,
+          "arm": "expanse_set",
+          "bytes_per_position": 6.144,
+          "mem_used": 2880,
+          "order": "shuffled",
+          "requested_bytes": 61440,
+          "width": 64
+        },
+        {
+          "allocations": 4,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 1.6384,
+          "mem_used": 2880,
+          "order": "shuffled",
+          "requested_bytes": 16384,
+          "width": 64
+        },
+        {
+          "allocations": 65,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.6044,
+          "mem_used": 4012,
+          "order": "shuffled",
+          "requested_bytes": 6044,
+          "width": 32
+        },
+        {
+          "allocations": 65,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.5888,
+          "mem_used": 4012,
+          "order": "shuffled",
+          "requested_bytes": 5888,
+          "width": 32
+        },
+        {
+          "allocations": 9,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 2.3104,
+          "order": "shuffled",
+          "portable_bytes": 20076,
+          "requested_bytes": 23104,
+          "width": 64
+        },
+        {
+          "allocations": 8,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.2784,
+          "order": "shuffled",
+          "portable_bytes": 20064,
+          "requested_bytes": 22784,
+          "width": 32
+        },
+        {
+          "allocations": 20,
+          "arm": "croaring64",
+          "bytes_per_position": 2.2796,
+          "order": "shuffled",
+          "portable_bytes": 20076,
+          "requested_bytes": 22796,
+          "width": 64
+        },
+        {
+          "allocations": 20,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0976,
+          "order": "shuffled",
+          "portable_bytes": 127,
+          "requested_bytes": 976,
+          "width": 64
+        },
+        {
+          "allocations": 15,
+          "arm": "croaring32",
+          "bytes_per_position": 2.2126,
+          "order": "shuffled",
+          "portable_bytes": 20064,
+          "requested_bytes": 22126,
+          "width": 32
+        },
+        {
+          "allocations": 15,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.0306,
+          "order": "shuffled",
+          "portable_bytes": 115,
+          "requested_bytes": 306,
+          "width": 32
+        }
+      ],
+      "run_len": 1024,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 1000000,
+        "delete_fraction": 0.01,
+        "run_len": 1024,
+        "fingerprint": {
+          "count": 10000,
+          "sum": 4151117192,
+          "xor_fold": 17659218279717483856
+        },
+        "containers": 7,
+        "runs": 10,
+        "run_containers_after_optimize": 7,
+        "roaring32_portable_bytes": 20064,
+        "roaring32_portable_bytes_run": 115,
+        "roaring64_portable_bytes": 20076,
+        "roaring64_portable_bytes_run": 127,
+        "velox_dv_body_bytes": 20076,
+        "expanse_full_block_floor_bytes": 464
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 100000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 49571543451,
+        "xor_fold": 6670715917118517819
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 170,
+          "arm": "expanse_set",
+          "bytes_per_position": 2.4128,
+          "mem_used": 186384,
+          "order": "sorted",
+          "requested_bytes": 241280,
+          "width": 64
+        },
+        {
+          "allocations": 161,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.04416,
+          "mem_used": 186384,
+          "order": "sorted",
+          "requested_bytes": 204416,
+          "width": 64
+        },
+        {
+          "allocations": 2458,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.2102,
+          "mem_used": 119980,
+          "order": "sorted",
+          "requested_bytes": 221020,
+          "width": 32
+        },
+        {
+          "allocations": 2457,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 1.78668,
+          "mem_used": 119980,
+          "order": "sorted",
+          "requested_bytes": 178668,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.27808,
+          "order": "sorted",
+          "portable_bytes": 126026,
+          "requested_bytes": 127808,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.27488,
+          "order": "sorted",
+          "portable_bytes": 126014,
+          "requested_bytes": 127488,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 1.27574,
+          "order": "sorted",
+          "portable_bytes": 126026,
+          "requested_bytes": 127574,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.1308,
+          "order": "sorted",
+          "portable_bytes": 11978,
+          "requested_bytes": 13080,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 1.2688,
+          "order": "sorted",
+          "portable_bytes": 126014,
+          "requested_bytes": 126880,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.12386,
+          "order": "sorted",
+          "portable_bytes": 11966,
+          "requested_bytes": 12386,
+          "width": 32
+        },
+        {
+          "allocations": 184,
+          "arm": "expanse_set",
+          "bytes_per_position": 2.98624,
+          "mem_used": 186384,
+          "order": "shuffled",
+          "requested_bytes": 298624,
+          "width": 64
+        },
+        {
+          "allocations": 170,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.4128,
+          "mem_used": 186384,
+          "order": "shuffled",
+          "requested_bytes": 241280,
+          "width": 64
+        },
+        {
+          "allocations": 2458,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.2102,
+          "mem_used": 119980,
+          "order": "shuffled",
+          "requested_bytes": 221020,
+          "width": 32
+        },
+        {
+          "allocations": 2458,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 1.78696,
+          "mem_used": 119980,
+          "order": "shuffled",
+          "requested_bytes": 178696,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.27808,
+          "order": "shuffled",
+          "portable_bytes": 126026,
+          "requested_bytes": 127808,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.27488,
+          "order": "shuffled",
+          "portable_bytes": 126014,
+          "requested_bytes": 127488,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 1.27574,
+          "order": "shuffled",
+          "portable_bytes": 126026,
+          "requested_bytes": 127574,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.1308,
+          "order": "shuffled",
+          "portable_bytes": 11978,
+          "requested_bytes": 13080,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 1.2688,
+          "order": "shuffled",
+          "portable_bytes": 126014,
+          "requested_bytes": 126880,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.12386,
+          "order": "shuffled",
+          "portable_bytes": 11966,
+          "requested_bytes": 12386,
+          "width": 32
+        }
+      ],
+      "run_len": 32,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 1000000,
+        "delete_fraction": 0.1,
+        "run_len": 32,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 49571543451,
+          "xor_fold": 6670715917118517819
+        },
+        "containers": 16,
+        "runs": 2950,
+        "run_containers_after_optimize": 16,
+        "roaring32_portable_bytes": 126014,
+        "roaring32_portable_bytes_run": 11966,
+        "roaring64_portable_bytes": 126026,
+        "roaring64_portable_bytes_run": 11978,
+        "velox_dv_body_bytes": 126026,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 100000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 47873397763,
+        "xor_fold": 8843092931518992215
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 20,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.7424,
+          "mem_used": 23360,
+          "order": "sorted",
+          "requested_bytes": 74240,
+          "width": 64
+        },
+        {
+          "allocations": 13,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.45568,
+          "mem_used": 23360,
+          "order": "sorted",
+          "requested_bytes": 45568,
+          "width": 64
+        },
+        {
+          "allocations": 571,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.5116,
+          "mem_used": 36296,
+          "order": "sorted",
+          "requested_bytes": 51160,
+          "width": 32
+        },
+        {
+          "allocations": 571,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.50788,
+          "mem_used": 36296,
+          "order": "sorted",
+          "requested_bytes": 50788,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.21664,
+          "order": "sorted",
+          "portable_bytes": 118682,
+          "requested_bytes": 121664,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.21344,
+          "order": "sorted",
+          "portable_bytes": 118670,
+          "requested_bytes": 121344,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 1.20892,
+          "order": "sorted",
+          "portable_bytes": 118682,
+          "requested_bytes": 120892,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0166,
+          "order": "sorted",
+          "portable_bytes": 558,
+          "requested_bytes": 1660,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 1.20198,
+          "order": "sorted",
+          "portable_bytes": 118670,
+          "requested_bytes": 120198,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00966,
+          "order": "sorted",
+          "portable_bytes": 546,
+          "requested_bytes": 966,
+          "width": 32
+        },
+        {
+          "allocations": 26,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.98816,
+          "mem_used": 23360,
+          "order": "shuffled",
+          "requested_bytes": 98816,
+          "width": 64
+        },
+        {
+          "allocations": 19,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.70144,
+          "mem_used": 23360,
+          "order": "shuffled",
+          "requested_bytes": 70144,
+          "width": 64
+        },
+        {
+          "allocations": 571,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.5116,
+          "mem_used": 36296,
+          "order": "shuffled",
+          "requested_bytes": 51160,
+          "width": 32
+        },
+        {
+          "allocations": 571,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.50788,
+          "mem_used": 36296,
+          "order": "shuffled",
+          "requested_bytes": 50788,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.21664,
+          "order": "shuffled",
+          "portable_bytes": 118682,
+          "requested_bytes": 121664,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.21344,
+          "order": "shuffled",
+          "portable_bytes": 118670,
+          "requested_bytes": 121344,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 1.20892,
+          "order": "shuffled",
+          "portable_bytes": 118682,
+          "requested_bytes": 120892,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0166,
+          "order": "shuffled",
+          "portable_bytes": 558,
+          "requested_bytes": 1660,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 1.20198,
+          "order": "shuffled",
+          "portable_bytes": 118670,
+          "requested_bytes": 120198,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00966,
+          "order": "shuffled",
+          "portable_bytes": 546,
+          "requested_bytes": 966,
+          "width": 32
+        }
+      ],
+      "run_len": 1024,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 1000000,
+        "delete_fraction": 0.1,
+        "run_len": 1024,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 47873397763,
+          "xor_fold": 8843092931518992215
+        },
+        "containers": 16,
+        "runs": 95,
+        "run_containers_after_optimize": 16,
+        "roaring32_portable_bytes": 118670,
+        "roaring32_portable_bytes_run": 546,
+        "roaring64_portable_bytes": 118682,
+        "roaring64_portable_bytes_run": 558,
+        "velox_dv_body_bytes": 118682,
+        "expanse_full_block_floor_bytes": 4752
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 10000,
+      "distribution": "prefix",
+      "fingerprint": {
+        "count": 10000,
+        "sum": 49995000,
+        "xor_fold": 3837412239389758208
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 15,
+          "arm": "expanse_set",
+          "bytes_per_position": 5.7856,
+          "mem_used": 912,
+          "order": "sorted",
+          "requested_bytes": 57856,
+          "width": 64
+        },
+        {
+          "allocations": 5,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 1.6896,
+          "mem_used": 912,
+          "order": "sorted",
+          "requested_bytes": 16896,
+          "width": 64
+        },
+        {
+          "allocations": 47,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.4704,
+          "mem_used": 2992,
+          "order": "sorted",
+          "requested_bytes": 4704,
+          "width": 32
+        },
+        {
+          "allocations": 46,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.4184,
+          "mem_used": 2992,
+          "order": "sorted",
+          "requested_bytes": 4184,
+          "width": 32
+        },
+        {
+          "allocations": 3,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.864,
+          "order": "sorted",
+          "portable_bytes": 8220,
+          "requested_bytes": 8640,
+          "width": 64
+        },
+        {
+          "allocations": 2,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.832,
+          "order": "sorted",
+          "portable_bytes": 8208,
+          "requested_bytes": 8320,
+          "width": 32
+        },
+        {
+          "allocations": 6,
+          "arm": "croaring64",
+          "bytes_per_position": 0.8482,
+          "order": "sorted",
+          "portable_bytes": 8220,
+          "requested_bytes": 8482,
+          "width": 64
+        },
+        {
+          "allocations": 6,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0294,
+          "order": "sorted",
+          "portable_bytes": 27,
+          "requested_bytes": 294,
+          "width": 64
+        },
+        {
+          "allocations": 3,
+          "arm": "croaring32",
+          "bytes_per_position": 0.823,
+          "order": "sorted",
+          "portable_bytes": 8208,
+          "requested_bytes": 8230,
+          "width": 32
+        },
+        {
+          "allocations": 3,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.0042,
+          "order": "sorted",
+          "portable_bytes": 15,
+          "requested_bytes": 42,
+          "width": 32
+        },
+        {
+          "allocations": 15,
+          "arm": "expanse_set",
+          "bytes_per_position": 5.7856,
+          "mem_used": 848,
+          "order": "shuffled",
+          "requested_bytes": 57856,
+          "width": 64
+        },
+        {
+          "allocations": 5,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 1.6896,
+          "mem_used": 848,
+          "order": "shuffled",
+          "requested_bytes": 16896,
+          "width": 64
+        },
+        {
+          "allocations": 47,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.4704,
+          "mem_used": 2992,
+          "order": "shuffled",
+          "requested_bytes": 4704,
+          "width": 32
+        },
+        {
+          "allocations": 47,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.4212,
+          "mem_used": 2992,
+          "order": "shuffled",
+          "requested_bytes": 4212,
+          "width": 32
+        },
+        {
+          "allocations": 3,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.864,
+          "order": "shuffled",
+          "portable_bytes": 8220,
+          "requested_bytes": 8640,
+          "width": 64
+        },
+        {
+          "allocations": 2,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.832,
+          "order": "shuffled",
+          "portable_bytes": 8208,
+          "requested_bytes": 8320,
+          "width": 32
+        },
+        {
+          "allocations": 6,
+          "arm": "croaring64",
+          "bytes_per_position": 0.8482,
+          "order": "shuffled",
+          "portable_bytes": 8220,
+          "requested_bytes": 8482,
+          "width": 64
+        },
+        {
+          "allocations": 6,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0294,
+          "order": "shuffled",
+          "portable_bytes": 27,
+          "requested_bytes": 294,
+          "width": 64
+        },
+        {
+          "allocations": 3,
+          "arm": "croaring32",
+          "bytes_per_position": 0.823,
+          "order": "shuffled",
+          "portable_bytes": 8208,
+          "requested_bytes": 8230,
+          "width": 32
+        },
+        {
+          "allocations": 3,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.0042,
+          "order": "shuffled",
+          "portable_bytes": 15,
+          "requested_bytes": 42,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "prefix",
+        "rows": 1000000,
+        "delete_fraction": 0.01,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 10000,
+          "sum": 49995000,
+          "xor_fold": 3837412239389758208
+        },
+        "containers": 1,
+        "runs": 1,
+        "run_containers_after_optimize": 1,
+        "roaring32_portable_bytes": 8208,
+        "roaring32_portable_bytes_run": 15,
+        "roaring64_portable_bytes": 8220,
+        "roaring64_portable_bytes_run": 27,
+        "velox_dv_body_bytes": 8220,
+        "expanse_full_block_floor_bytes": 624
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 100000,
+      "distribution": "prefix",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 4999950000,
+        "xor_fold": 15078126869841443520
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 20,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.67648,
+          "mem_used": 6784,
+          "order": "sorted",
+          "requested_bytes": 67648,
+          "width": 64
+        },
+        {
+          "allocations": 8,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.18496,
+          "mem_used": 6784,
+          "order": "sorted",
+          "requested_bytes": 18496,
+          "width": 64
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.40816,
+          "mem_used": 28352,
+          "order": "sorted",
+          "requested_bytes": 40816,
+          "width": 32
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.3802,
+          "mem_used": 28352,
+          "order": "sorted",
+          "requested_bytes": 38020,
+          "width": 32
+        },
+        {
+          "allocations": 4,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.16832,
+          "order": "sorted",
+          "portable_bytes": 16420,
+          "requested_bytes": 16832,
+          "width": 64
+        },
+        {
+          "allocations": 3,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.16512,
+          "order": "sorted",
+          "portable_bytes": 16408,
+          "requested_bytes": 16512,
+          "width": 32
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64",
+          "bytes_per_position": 0.16786,
+          "order": "sorted",
+          "portable_bytes": 16420,
+          "requested_bytes": 16786,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0041,
+          "order": "sorted",
+          "portable_bytes": 37,
+          "requested_bytes": 410,
+          "width": 64
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32",
+          "bytes_per_position": 0.16438,
+          "order": "sorted",
+          "portable_bytes": 16408,
+          "requested_bytes": 16438,
+          "width": 32
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00062,
+          "order": "sorted",
+          "portable_bytes": 25,
+          "requested_bytes": 62,
+          "width": 32
+        },
+        {
+          "allocations": 28,
+          "arm": "expanse_set",
+          "bytes_per_position": 1.00416,
+          "mem_used": 6656,
+          "order": "shuffled",
+          "requested_bytes": 100416,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.22592,
+          "mem_used": 6656,
+          "order": "shuffled",
+          "requested_bytes": 22592,
+          "width": 64
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.40816,
+          "mem_used": 28352,
+          "order": "shuffled",
+          "requested_bytes": 40816,
+          "width": 32
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.3802,
+          "mem_used": 28352,
+          "order": "shuffled",
+          "requested_bytes": 38020,
+          "width": 32
+        },
+        {
+          "allocations": 4,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.16832,
+          "order": "shuffled",
+          "portable_bytes": 16420,
+          "requested_bytes": 16832,
+          "width": 64
+        },
+        {
+          "allocations": 3,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.16512,
+          "order": "shuffled",
+          "portable_bytes": 16408,
+          "requested_bytes": 16512,
+          "width": 32
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64",
+          "bytes_per_position": 0.16786,
+          "order": "shuffled",
+          "portable_bytes": 16420,
+          "requested_bytes": 16786,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0041,
+          "order": "shuffled",
+          "portable_bytes": 37,
+          "requested_bytes": 410,
+          "width": 64
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32",
+          "bytes_per_position": 0.16438,
+          "order": "shuffled",
+          "portable_bytes": 16408,
+          "requested_bytes": 16438,
+          "width": 32
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00062,
+          "order": "shuffled",
+          "portable_bytes": 25,
+          "requested_bytes": 62,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "prefix",
+        "rows": 1000000,
+        "delete_fraction": 0.1,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 4999950000,
+          "xor_fold": 15078126869841443520
+        },
+        "containers": 2,
+        "runs": 2,
+        "run_containers_after_optimize": 2,
+        "roaring32_portable_bytes": 16408,
+        "roaring32_portable_bytes_run": 25,
+        "roaring64_portable_bytes": 16420,
+        "roaring64_portable_bytes_run": 37,
+        "velox_dv_body_bytes": 16420,
+        "expanse_full_block_floor_bytes": 6240
+      }
+    },
+    {
+      "delete_fraction": 0.5,
+      "deleted": 500000,
+      "distribution": "prefix",
+      "fingerprint": {
+        "count": 500000,
+        "sum": 124999750000,
+        "xor_fold": 17416859064916968128
+      },
+      "rows": 1000000,
+      "rows_by_arm": [
+        {
+          "allocations": 27,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.18624,
+          "mem_used": 32736,
+          "order": "sorted",
+          "requested_bytes": 93120,
+          "width": 64
+        },
+        {
+          "allocations": 16,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.096128,
+          "mem_used": 32736,
+          "order": "sorted",
+          "requested_bytes": 48064,
+          "width": 64
+        },
+        {
+          "allocations": 1973,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.381312,
+          "mem_used": 141168,
+          "order": "sorted",
+          "requested_bytes": 190656,
+          "width": 32
+        },
+        {
+          "allocations": 1972,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.377248,
+          "mem_used": 141168,
+          "order": "sorted",
+          "requested_bytes": 188624,
+          "width": 32
+        },
+        {
+          "allocations": 10,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.132224,
+          "order": "sorted",
+          "portable_bytes": 65620,
+          "requested_bytes": 66112,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.131584,
+          "order": "sorted",
+          "portable_bytes": 65608,
+          "requested_bytes": 65792,
+          "width": 32
+        },
+        {
+          "allocations": 22,
+          "arm": "croaring64",
+          "bytes_per_position": 0.132976,
+          "order": "sorted",
+          "portable_bytes": 65620,
+          "requested_bytes": 66488,
+          "width": 64
+        },
+        {
+          "allocations": 22,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.001968,
+          "order": "sorted",
+          "portable_bytes": 129,
+          "requested_bytes": 984,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "croaring32",
+          "bytes_per_position": 0.131636,
+          "order": "sorted",
+          "portable_bytes": 65608,
+          "requested_bytes": 65818,
+          "width": 32
+        },
+        {
+          "allocations": 17,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.000628,
+          "order": "sorted",
+          "portable_bytes": 117,
+          "requested_bytes": 314,
+          "width": 32
+        },
+        {
+          "allocations": 71,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.546688,
+          "mem_used": 32224,
+          "order": "shuffled",
+          "requested_bytes": 273344,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.10432,
+          "mem_used": 32224,
+          "order": "shuffled",
+          "requested_bytes": 52160,
+          "width": 64
+        },
+        {
+          "allocations": 1973,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.381312,
+          "mem_used": 141168,
+          "order": "shuffled",
+          "requested_bytes": 190656,
+          "width": 32
+        },
+        {
+          "allocations": 1973,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.377304,
+          "mem_used": 141168,
+          "order": "shuffled",
+          "requested_bytes": 188652,
+          "width": 32
+        },
+        {
+          "allocations": 10,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.132224,
+          "order": "shuffled",
+          "portable_bytes": 65620,
+          "requested_bytes": 66112,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.131584,
+          "order": "shuffled",
+          "portable_bytes": 65608,
+          "requested_bytes": 65792,
+          "width": 32
+        },
+        {
+          "allocations": 22,
+          "arm": "croaring64",
+          "bytes_per_position": 0.132976,
+          "order": "shuffled",
+          "portable_bytes": 65620,
+          "requested_bytes": 66488,
+          "width": 64
+        },
+        {
+          "allocations": 22,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.001968,
+          "order": "shuffled",
+          "portable_bytes": 129,
+          "requested_bytes": 984,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "croaring32",
+          "bytes_per_position": 0.131636,
+          "order": "shuffled",
+          "portable_bytes": 65608,
+          "requested_bytes": 65818,
+          "width": 32
+        },
+        {
+          "allocations": 17,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.000628,
+          "order": "shuffled",
+          "portable_bytes": 117,
+          "requested_bytes": 314,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "prefix",
+        "rows": 1000000,
+        "delete_fraction": 0.5,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 500000,
+          "sum": 124999750000,
+          "xor_fold": 17416859064916968128
+        },
+        "containers": 8,
+        "runs": 8,
+        "run_containers_after_optimize": 8,
+        "roaring32_portable_bytes": 65608,
+        "roaring32_portable_bytes_run": 117,
+        "roaring64_portable_bytes": 65620,
+        "roaring64_portable_bytes_run": 129,
+        "velox_dv_body_bytes": 65620,
+        "expanse_full_block_floor_bytes": 31248
+      }
+    },
+    {
+      "delete_fraction": 0.001,
+      "deleted": 10000,
+      "distribution": "sparse",
+      "fingerprint": {
+        "count": 10000,
+        "sum": 50536108327,
+        "xor_fold": 5607625545297758507
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 81,
+          "arm": "expanse_set",
+          "bytes_per_position": 24.8704,
+          "mem_used": 190432,
+          "order": "sorted",
+          "requested_bytes": 248704,
+          "width": 64
+        },
+        {
+          "allocations": 73,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 21.5936,
+          "mem_used": 190432,
+          "order": "sorted",
+          "requested_bytes": 215936,
+          "width": 64
+        },
+        {
+          "allocations": 1383,
+          "arm": "expanse_set32",
+          "bytes_per_position": 13.0944,
+          "mem_used": 100144,
+          "order": "sorted",
+          "requested_bytes": 130944,
+          "width": 32
+        },
+        {
+          "allocations": 1383,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 12.8532,
+          "mem_used": 100144,
+          "order": "sorted",
+          "requested_bytes": 128532,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.9616,
+          "order": "sorted",
+          "portable_bytes": 21244,
+          "requested_bytes": 39616,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.9296,
+          "order": "sorted",
+          "portable_bytes": 21232,
+          "requested_bytes": 39296,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 4.024,
+          "order": "sorted",
+          "portable_bytes": 21244,
+          "requested_bytes": 40240,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 4.024,
+          "order": "sorted",
+          "portable_bytes": 21244,
+          "requested_bytes": 40240,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 3.0586,
+          "order": "sorted",
+          "portable_bytes": 21232,
+          "requested_bytes": 30586,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 3.0586,
+          "order": "sorted",
+          "portable_bytes": 21232,
+          "requested_bytes": 30586,
+          "width": 32
+        },
+        {
+          "allocations": 87,
+          "arm": "expanse_set",
+          "bytes_per_position": 27.328,
+          "mem_used": 190432,
+          "order": "shuffled",
+          "requested_bytes": 273280,
+          "width": 64
+        },
+        {
+          "allocations": 78,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 23.6416,
+          "mem_used": 190432,
+          "order": "shuffled",
+          "requested_bytes": 236416,
+          "width": 64
+        },
+        {
+          "allocations": 1383,
+          "arm": "expanse_set32",
+          "bytes_per_position": 13.0944,
+          "mem_used": 100144,
+          "order": "shuffled",
+          "requested_bytes": 130944,
+          "width": 32
+        },
+        {
+          "allocations": 1383,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 12.8532,
+          "mem_used": 100144,
+          "order": "shuffled",
+          "requested_bytes": 128532,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.9616,
+          "order": "shuffled",
+          "portable_bytes": 21244,
+          "requested_bytes": 39616,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.9296,
+          "order": "shuffled",
+          "portable_bytes": 21232,
+          "requested_bytes": 39296,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 4.024,
+          "order": "shuffled",
+          "portable_bytes": 21244,
+          "requested_bytes": 40240,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 4.024,
+          "order": "shuffled",
+          "portable_bytes": 21244,
+          "requested_bytes": 40240,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 3.0586,
+          "order": "shuffled",
+          "portable_bytes": 21232,
+          "requested_bytes": 30586,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 3.0586,
+          "order": "shuffled",
+          "portable_bytes": 21232,
+          "requested_bytes": 30586,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "sparse",
+        "rows": 10000000,
+        "delete_fraction": 0.001,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 10000,
+          "sum": 50536108327,
+          "xor_fold": 5607625545297758507
+        },
+        "containers": 153,
+        "runs": 9988,
+        "run_containers_after_optimize": 0,
+        "roaring32_portable_bytes": 21232,
+        "roaring32_portable_bytes_run": 21232,
+        "roaring64_portable_bytes": 21244,
+        "roaring64_portable_bytes_run": 21244,
+        "velox_dv_body_bytes": 21244,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 100000,
+      "distribution": "sparse",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 500121272253,
+        "xor_fold": 485223845115470385
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 177,
+          "arm": "expanse_set",
+          "bytes_per_position": 6.98752,
+          "mem_used": 637632,
+          "order": "sorted",
+          "requested_bytes": 698752,
+          "width": 64
+        },
+        {
+          "allocations": 164,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 6.45504,
+          "mem_used": 637632,
+          "order": "sorted",
+          "requested_bytes": 645504,
+          "width": 64
+        },
+        {
+          "allocations": 352,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.33172,
+          "mem_used": 320548,
+          "order": "sorted",
+          "requested_bytes": 333172,
+          "width": 32
+        },
+        {
+          "allocations": 352,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 3.29056,
+          "mem_used": 320548,
+          "order": "sorted",
+          "requested_bytes": 329056,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.20832,
+          "order": "sorted",
+          "portable_bytes": 201244,
+          "requested_bytes": 320832,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.20512,
+          "order": "sorted",
+          "portable_bytes": 201232,
+          "requested_bytes": 320512,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 2.38212,
+          "order": "sorted",
+          "portable_bytes": 201244,
+          "requested_bytes": 238212,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 2.38212,
+          "order": "sorted",
+          "portable_bytes": 201244,
+          "requested_bytes": 238212,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 2.28558,
+          "order": "sorted",
+          "portable_bytes": 201232,
+          "requested_bytes": 228558,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 2.28558,
+          "order": "sorted",
+          "portable_bytes": 201232,
+          "requested_bytes": 228558,
+          "width": 32
+        },
+        {
+          "allocations": 243,
+          "arm": "expanse_set",
+          "bytes_per_position": 9.69088,
+          "mem_used": 637632,
+          "order": "shuffled",
+          "requested_bytes": 969088,
+          "width": 64
+        },
+        {
+          "allocations": 165,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 6.496,
+          "mem_used": 637632,
+          "order": "shuffled",
+          "requested_bytes": 649600,
+          "width": 64
+        },
+        {
+          "allocations": 352,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.33172,
+          "mem_used": 320548,
+          "order": "shuffled",
+          "requested_bytes": 333172,
+          "width": 32
+        },
+        {
+          "allocations": 351,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 3.29028,
+          "mem_used": 320548,
+          "order": "shuffled",
+          "requested_bytes": 329028,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 3.20832,
+          "order": "shuffled",
+          "portable_bytes": 201244,
+          "requested_bytes": 320832,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 3.20512,
+          "order": "shuffled",
+          "portable_bytes": 201232,
+          "requested_bytes": 320512,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 2.38212,
+          "order": "shuffled",
+          "portable_bytes": 201244,
+          "requested_bytes": 238212,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 2.38212,
+          "order": "shuffled",
+          "portable_bytes": 201244,
+          "requested_bytes": 238212,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 2.28558,
+          "order": "shuffled",
+          "portable_bytes": 201232,
+          "requested_bytes": 228558,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 2.28558,
+          "order": "shuffled",
+          "portable_bytes": 201232,
+          "requested_bytes": 228558,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "sparse",
+        "rows": 10000000,
+        "delete_fraction": 0.01,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 500121272253,
+          "xor_fold": 485223845115470385
+        },
+        "containers": 153,
+        "runs": 98955,
+        "run_containers_after_optimize": 0,
+        "roaring32_portable_bytes": 201232,
+        "roaring32_portable_bytes_run": 201232,
+        "roaring64_portable_bytes": 201244,
+        "roaring64_portable_bytes_run": 201244,
+        "velox_dv_body_bytes": 201244,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 1000000,
+      "distribution": "sparse",
+      "fingerprint": {
+        "count": 1000000,
+        "sum": 4999723553461,
+        "xor_fold": 11023938752269536205
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 634,
+          "arm": "expanse_set",
+          "bytes_per_position": 2.570624,
+          "mem_used": 2486048,
+          "order": "sorted",
+          "requested_bytes": 2570624,
+          "width": 64
+        },
+        {
+          "allocations": 624,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.529664,
+          "mem_used": 2486048,
+          "order": "sorted",
+          "requested_bytes": 2529664,
+          "width": 64
+        },
+        {
+          "allocations": 39230,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.018368,
+          "mem_used": 1445168,
+          "order": "sorted",
+          "requested_bytes": 3018368,
+          "width": 32
+        },
+        {
+          "allocations": 39229,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.38672,
+          "mem_used": 1445168,
+          "order": "sorted",
+          "requested_bytes": 2386720,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.261888,
+          "order": "sorted",
+          "portable_bytes": 1254160,
+          "requested_bytes": 1261888,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.261568,
+          "order": "sorted",
+          "portable_bytes": 1254148,
+          "requested_bytes": 1261568,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 1.268272,
+          "order": "sorted",
+          "portable_bytes": 1254160,
+          "requested_bytes": 1268272,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 1.268272,
+          "order": "sorted",
+          "portable_bytes": 1254160,
+          "requested_bytes": 1268272,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 1.258618,
+          "order": "sorted",
+          "portable_bytes": 1254148,
+          "requested_bytes": 1258618,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 1.258618,
+          "order": "sorted",
+          "portable_bytes": 1254148,
+          "requested_bytes": 1258618,
+          "width": 32
+        },
+        {
+          "allocations": 792,
+          "arm": "expanse_set",
+          "bytes_per_position": 3.217792,
+          "mem_used": 2486048,
+          "order": "shuffled",
+          "requested_bytes": 3217792,
+          "width": 64
+        },
+        {
+          "allocations": 717,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.910592,
+          "mem_used": 2486048,
+          "order": "shuffled",
+          "requested_bytes": 2910592,
+          "width": 64
+        },
+        {
+          "allocations": 39230,
+          "arm": "expanse_set32",
+          "bytes_per_position": 3.018368,
+          "mem_used": 1445168,
+          "order": "shuffled",
+          "requested_bytes": 3018368,
+          "width": 32
+        },
+        {
+          "allocations": 39230,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.386748,
+          "mem_used": 1445168,
+          "order": "shuffled",
+          "requested_bytes": 2386748,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.261888,
+          "order": "shuffled",
+          "portable_bytes": 1254160,
+          "requested_bytes": 1261888,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.261568,
+          "order": "shuffled",
+          "portable_bytes": 1254148,
+          "requested_bytes": 1261568,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 1.268272,
+          "order": "shuffled",
+          "portable_bytes": 1254160,
+          "requested_bytes": 1268272,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 1.268272,
+          "order": "shuffled",
+          "portable_bytes": 1254160,
+          "requested_bytes": 1268272,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 1.258618,
+          "order": "shuffled",
+          "portable_bytes": 1254148,
+          "requested_bytes": 1258618,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 1.258618,
+          "order": "shuffled",
+          "portable_bytes": 1254148,
+          "requested_bytes": 1258618,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "sparse",
+        "rows": 10000000,
+        "delete_fraction": 0.1,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 1000000,
+          "sum": 4999723553461,
+          "xor_fold": 11023938752269536205
+        },
+        "containers": 153,
+        "runs": 900219,
+        "run_containers_after_optimize": 0,
+        "roaring32_portable_bytes": 1254148,
+        "roaring32_portable_bytes_run": 1254148,
+        "roaring64_portable_bytes": 1254160,
+        "roaring64_portable_bytes_run": 1254160,
+        "velox_dv_body_bytes": 1254160,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 100000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 496800102699,
+        "xor_fold": 7250029667824635329
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 82,
+          "arm": "expanse_set",
+          "bytes_per_position": 3.17952,
+          "mem_used": 272640,
+          "order": "sorted",
+          "requested_bytes": 317952,
+          "width": 64
+        },
+        {
+          "allocations": 75,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.8928,
+          "mem_used": 272640,
+          "order": "sorted",
+          "requested_bytes": 289280,
+          "width": 64
+        },
+        {
+          "allocations": 4542,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.72992,
+          "mem_used": 150032,
+          "order": "sorted",
+          "requested_bytes": 272992,
+          "width": 32
+        },
+        {
+          "allocations": 4541,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.56152,
+          "mem_used": 150032,
+          "order": "sorted",
+          "requested_bytes": 256152,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 2.93184,
+          "order": "sorted",
+          "portable_bytes": 201244,
+          "requested_bytes": 293184,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.92864,
+          "order": "sorted",
+          "portable_bytes": 201232,
+          "requested_bytes": 292864,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 2.65436,
+          "order": "sorted",
+          "portable_bytes": 201244,
+          "requested_bytes": 265436,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.27308,
+          "order": "sorted",
+          "portable_bytes": 13978,
+          "requested_bytes": 27308,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 2.55782,
+          "order": "sorted",
+          "portable_bytes": 201232,
+          "requested_bytes": 255782,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.17654,
+          "order": "sorted",
+          "portable_bytes": 13966,
+          "requested_bytes": 17654,
+          "width": 32
+        },
+        {
+          "allocations": 104,
+          "arm": "expanse_set",
+          "bytes_per_position": 4.08064,
+          "mem_used": 272640,
+          "order": "shuffled",
+          "requested_bytes": 408064,
+          "width": 64
+        },
+        {
+          "allocations": 97,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 3.79392,
+          "mem_used": 272640,
+          "order": "shuffled",
+          "requested_bytes": 379392,
+          "width": 64
+        },
+        {
+          "allocations": 4542,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.72992,
+          "mem_used": 150032,
+          "order": "shuffled",
+          "requested_bytes": 272992,
+          "width": 32
+        },
+        {
+          "allocations": 4542,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 2.5618,
+          "mem_used": 150032,
+          "order": "shuffled",
+          "requested_bytes": 256180,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 2.93184,
+          "order": "shuffled",
+          "portable_bytes": 201244,
+          "requested_bytes": 293184,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.92864,
+          "order": "shuffled",
+          "portable_bytes": 201232,
+          "requested_bytes": 292864,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 2.65436,
+          "order": "shuffled",
+          "portable_bytes": 201244,
+          "requested_bytes": 265436,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.27308,
+          "order": "shuffled",
+          "portable_bytes": 13978,
+          "requested_bytes": 27308,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 2.55782,
+          "order": "shuffled",
+          "portable_bytes": 201232,
+          "requested_bytes": 255782,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.17654,
+          "order": "shuffled",
+          "portable_bytes": 13966,
+          "requested_bytes": 17654,
+          "width": 32
+        }
+      ],
+      "run_len": 32,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 10000000,
+        "delete_fraction": 0.01,
+        "run_len": 32,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 496800102699,
+          "xor_fold": 7250029667824635329
+        },
+        "containers": 153,
+        "runs": 3103,
+        "run_containers_after_optimize": 153,
+        "roaring32_portable_bytes": 201232,
+        "roaring32_portable_bytes_run": 13966,
+        "roaring64_portable_bytes": 201244,
+        "roaring64_portable_bytes_run": 13978,
+        "velox_dv_body_bytes": 201244,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 100000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 407776926512,
+        "xor_fold": 13565416398522401728
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 24,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.832,
+          "mem_used": 28144,
+          "order": "sorted",
+          "requested_bytes": 83200,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.54528,
+          "mem_used": 28144,
+          "order": "sorted",
+          "requested_bytes": 54528,
+          "width": 64
+        },
+        {
+          "allocations": 612,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.67644,
+          "mem_used": 39052,
+          "order": "sorted",
+          "requested_bytes": 67644,
+          "width": 32
+        },
+        {
+          "allocations": 612,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.56424,
+          "mem_used": 39052,
+          "order": "sorted",
+          "requested_bytes": 56424,
+          "width": 32
+        },
+        {
+          "allocations": 73,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 2.13312,
+          "order": "sorted",
+          "portable_bytes": 200588,
+          "requested_bytes": 213312,
+          "width": 64
+        },
+        {
+          "allocations": 72,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.12992,
+          "order": "sorted",
+          "portable_bytes": 200576,
+          "requested_bytes": 212992,
+          "width": 32
+        },
+        {
+          "allocations": 150,
+          "arm": "croaring64",
+          "bytes_per_position": 2.21852,
+          "order": "sorted",
+          "portable_bytes": 200588,
+          "requested_bytes": 221852,
+          "width": 64
+        },
+        {
+          "allocations": 150,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.10776,
+          "order": "sorted",
+          "portable_bytes": 1127,
+          "requested_bytes": 10776,
+          "width": 64
+        },
+        {
+          "allocations": 143,
+          "arm": "croaring32",
+          "bytes_per_position": 2.1399,
+          "order": "sorted",
+          "portable_bytes": 200576,
+          "requested_bytes": 213990,
+          "width": 32
+        },
+        {
+          "allocations": 143,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.02914,
+          "order": "sorted",
+          "portable_bytes": 1115,
+          "requested_bytes": 2914,
+          "width": 32
+        },
+        {
+          "allocations": 30,
+          "arm": "expanse_set",
+          "bytes_per_position": 1.07776,
+          "mem_used": 28144,
+          "order": "shuffled",
+          "requested_bytes": 107776,
+          "width": 64
+        },
+        {
+          "allocations": 23,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.79104,
+          "mem_used": 28144,
+          "order": "shuffled",
+          "requested_bytes": 79104,
+          "width": 64
+        },
+        {
+          "allocations": 612,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.67644,
+          "mem_used": 39052,
+          "order": "shuffled",
+          "requested_bytes": 67644,
+          "width": 32
+        },
+        {
+          "allocations": 612,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.56424,
+          "mem_used": 39052,
+          "order": "shuffled",
+          "requested_bytes": 56424,
+          "width": 32
+        },
+        {
+          "allocations": 73,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 2.13312,
+          "order": "shuffled",
+          "portable_bytes": 200588,
+          "requested_bytes": 213312,
+          "width": 64
+        },
+        {
+          "allocations": 72,
+          "arm": "roaring_rs",
+          "bytes_per_position": 2.12992,
+          "order": "shuffled",
+          "portable_bytes": 200576,
+          "requested_bytes": 212992,
+          "width": 32
+        },
+        {
+          "allocations": 150,
+          "arm": "croaring64",
+          "bytes_per_position": 2.21852,
+          "order": "shuffled",
+          "portable_bytes": 200588,
+          "requested_bytes": 221852,
+          "width": 64
+        },
+        {
+          "allocations": 150,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.10776,
+          "order": "shuffled",
+          "portable_bytes": 1127,
+          "requested_bytes": 10776,
+          "width": 64
+        },
+        {
+          "allocations": 143,
+          "arm": "croaring32",
+          "bytes_per_position": 2.1399,
+          "order": "shuffled",
+          "portable_bytes": 200576,
+          "requested_bytes": 213990,
+          "width": 32
+        },
+        {
+          "allocations": 143,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.02914,
+          "order": "shuffled",
+          "portable_bytes": 1115,
+          "requested_bytes": 2914,
+          "width": 32
+        }
+      ],
+      "run_len": 1024,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 10000000,
+        "delete_fraction": 0.01,
+        "run_len": 1024,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 407776926512,
+          "xor_fold": 13565416398522401728
+        },
+        "containers": 71,
+        "runs": 98,
+        "run_containers_after_optimize": 71,
+        "roaring32_portable_bytes": 200576,
+        "roaring32_portable_bytes_run": 1115,
+        "roaring64_portable_bytes": 200588,
+        "roaring64_portable_bytes_run": 1127,
+        "velox_dv_body_bytes": 200588,
+        "expanse_full_block_floor_bytes": 4704
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 1000000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 1000000,
+        "sum": 4990191786666,
+        "xor_fold": 5976402711485964796
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 1571,
+          "arm": "expanse_set",
+          "bytes_per_position": 1.934208,
+          "mem_used": 1867024,
+          "order": "sorted",
+          "requested_bytes": 1934208,
+          "width": 64
+        },
+        {
+          "allocations": 1562,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 1.897344,
+          "mem_used": 1867024,
+          "order": "sorted",
+          "requested_bytes": 1897344,
+          "width": 64
+        },
+        {
+          "allocations": 24607,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.01008,
+          "mem_used": 1198992,
+          "order": "sorted",
+          "requested_bytes": 2010080,
+          "width": 32
+        },
+        {
+          "allocations": 24606,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 1.784728,
+          "mem_used": 1198992,
+          "order": "sorted",
+          "requested_bytes": 1784728,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.261888,
+          "order": "sorted",
+          "portable_bytes": 1254620,
+          "requested_bytes": 1261888,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.261568,
+          "order": "sorted",
+          "portable_bytes": 1254608,
+          "requested_bytes": 1261568,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 1.268272,
+          "order": "sorted",
+          "portable_bytes": 1254620,
+          "requested_bytes": 1268272,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.133308,
+          "order": "sorted",
+          "portable_bytes": 119978,
+          "requested_bytes": 133308,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 1.258618,
+          "order": "sorted",
+          "portable_bytes": 1254608,
+          "requested_bytes": 1258618,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.123654,
+          "order": "sorted",
+          "portable_bytes": 119966,
+          "requested_bytes": 123654,
+          "width": 32
+        },
+        {
+          "allocations": 1736,
+          "arm": "expanse_set",
+          "bytes_per_position": 2.610048,
+          "mem_used": 1867024,
+          "order": "shuffled",
+          "requested_bytes": 2610048,
+          "width": 64
+        },
+        {
+          "allocations": 1679,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 2.376576,
+          "mem_used": 1867024,
+          "order": "shuffled",
+          "requested_bytes": 2376576,
+          "width": 64
+        },
+        {
+          "allocations": 24607,
+          "arm": "expanse_set32",
+          "bytes_per_position": 2.01008,
+          "mem_used": 1198992,
+          "order": "shuffled",
+          "requested_bytes": 2010080,
+          "width": 32
+        },
+        {
+          "allocations": 24607,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 1.784756,
+          "mem_used": 1198992,
+          "order": "shuffled",
+          "requested_bytes": 1784756,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.261888,
+          "order": "shuffled",
+          "portable_bytes": 1254620,
+          "requested_bytes": 1261888,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.261568,
+          "order": "shuffled",
+          "portable_bytes": 1254608,
+          "requested_bytes": 1261568,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 1.268272,
+          "order": "shuffled",
+          "portable_bytes": 1254620,
+          "requested_bytes": 1268272,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.133308,
+          "order": "shuffled",
+          "portable_bytes": 119978,
+          "requested_bytes": 133308,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 1.258618,
+          "order": "shuffled",
+          "portable_bytes": 1254608,
+          "requested_bytes": 1258618,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.123654,
+          "order": "shuffled",
+          "portable_bytes": 119966,
+          "requested_bytes": 123654,
+          "width": 32
+        }
+      ],
+      "run_len": 32,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 10000000,
+        "delete_fraction": 0.1,
+        "run_len": 32,
+        "fingerprint": {
+          "count": 1000000,
+          "sum": 4990191786666,
+          "xor_fold": 5976402711485964796
+        },
+        "containers": 153,
+        "runs": 29603,
+        "run_containers_after_optimize": 153,
+        "roaring32_portable_bytes": 1254608,
+        "roaring32_portable_bytes_run": 119966,
+        "roaring64_portable_bytes": 1254620,
+        "roaring64_portable_bytes_run": 119978,
+        "velox_dv_body_bytes": 1254620,
+        "expanse_full_block_floor_bytes": 0
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 1000000,
+      "distribution": "clustered",
+      "fingerprint": {
+        "count": 1000000,
+        "sum": 4829435985002,
+        "xor_fold": 6553192125629158876
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 106,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.282496,
+          "mem_used": 231632,
+          "order": "sorted",
+          "requested_bytes": 282496,
+          "width": 64
+        },
+        {
+          "allocations": 98,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.249728,
+          "mem_used": 231632,
+          "order": "sorted",
+          "requested_bytes": 249728,
+          "width": 64
+        },
+        {
+          "allocations": 5654,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.582256,
+          "mem_used": 361312,
+          "order": "sorted",
+          "requested_bytes": 582256,
+          "width": 32
+        },
+        {
+          "allocations": 5654,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.503356,
+          "mem_used": 361312,
+          "order": "sorted",
+          "requested_bytes": 503356,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.233216,
+          "order": "sorted",
+          "portable_bytes": 1191938,
+          "requested_bytes": 1233216,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.232896,
+          "order": "sorted",
+          "portable_bytes": 1191926,
+          "requested_bytes": 1232896,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 1.219164,
+          "order": "sorted",
+          "portable_bytes": 1191938,
+          "requested_bytes": 1219164,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.018624,
+          "order": "sorted",
+          "portable_bytes": 5294,
+          "requested_bytes": 18624,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 1.20951,
+          "order": "sorted",
+          "portable_bytes": 1191926,
+          "requested_bytes": 1209510,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00897,
+          "order": "sorted",
+          "portable_bytes": 5282,
+          "requested_bytes": 8970,
+          "width": 32
+        },
+        {
+          "allocations": 176,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.569216,
+          "mem_used": 230928,
+          "order": "shuffled",
+          "requested_bytes": 569216,
+          "width": 64
+        },
+        {
+          "allocations": 166,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.528256,
+          "mem_used": 230928,
+          "order": "shuffled",
+          "requested_bytes": 528256,
+          "width": 64
+        },
+        {
+          "allocations": 5654,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.582256,
+          "mem_used": 361312,
+          "order": "shuffled",
+          "requested_bytes": 582256,
+          "width": 32
+        },
+        {
+          "allocations": 5654,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.503356,
+          "mem_used": 361312,
+          "order": "shuffled",
+          "requested_bytes": 503356,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 1.233216,
+          "order": "shuffled",
+          "portable_bytes": 1191938,
+          "requested_bytes": 1233216,
+          "width": 64
+        },
+        {
+          "allocations": 154,
+          "arm": "roaring_rs",
+          "bytes_per_position": 1.232896,
+          "order": "shuffled",
+          "portable_bytes": 1191926,
+          "requested_bytes": 1232896,
+          "width": 32
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64",
+          "bytes_per_position": 1.219164,
+          "order": "shuffled",
+          "portable_bytes": 1191938,
+          "requested_bytes": 1219164,
+          "width": 64
+        },
+        {
+          "allocations": 314,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.018624,
+          "order": "shuffled",
+          "portable_bytes": 5294,
+          "requested_bytes": 18624,
+          "width": 64
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32",
+          "bytes_per_position": 1.20951,
+          "order": "shuffled",
+          "portable_bytes": 1191926,
+          "requested_bytes": 1209510,
+          "width": 32
+        },
+        {
+          "allocations": 307,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00897,
+          "order": "shuffled",
+          "portable_bytes": 5282,
+          "requested_bytes": 8970,
+          "width": 32
+        }
+      ],
+      "run_len": 1024,
+      "predicted": {
+        "distribution": "clustered",
+        "rows": 10000000,
+        "delete_fraction": 0.1,
+        "run_len": 1024,
+        "fingerprint": {
+          "count": 1000000,
+          "sum": 4829435985002,
+          "xor_fold": 6553192125629158876
+        },
+        "containers": 153,
+        "runs": 932,
+        "run_containers_after_optimize": 153,
+        "roaring32_portable_bytes": 1191926,
+        "roaring32_portable_bytes_run": 5282,
+        "roaring64_portable_bytes": 1191938,
+        "roaring64_portable_bytes_run": 5294,
+        "velox_dv_body_bytes": 1191938,
+        "expanse_full_block_floor_bytes": 47792
+      }
+    },
+    {
+      "delete_fraction": 0.01,
+      "deleted": 100000,
+      "distribution": "prefix",
+      "fingerprint": {
+        "count": 100000,
+        "sum": 4999950000,
+        "xor_fold": 15078126869841443520
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 20,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.67648,
+          "mem_used": 6784,
+          "order": "sorted",
+          "requested_bytes": 67648,
+          "width": 64
+        },
+        {
+          "allocations": 8,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.18496,
+          "mem_used": 6784,
+          "order": "sorted",
+          "requested_bytes": 18496,
+          "width": 64
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.40816,
+          "mem_used": 28352,
+          "order": "sorted",
+          "requested_bytes": 40816,
+          "width": 32
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.3802,
+          "mem_used": 28352,
+          "order": "sorted",
+          "requested_bytes": 38020,
+          "width": 32
+        },
+        {
+          "allocations": 4,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.16832,
+          "order": "sorted",
+          "portable_bytes": 16420,
+          "requested_bytes": 16832,
+          "width": 64
+        },
+        {
+          "allocations": 3,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.16512,
+          "order": "sorted",
+          "portable_bytes": 16408,
+          "requested_bytes": 16512,
+          "width": 32
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64",
+          "bytes_per_position": 0.16786,
+          "order": "sorted",
+          "portable_bytes": 16420,
+          "requested_bytes": 16786,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0041,
+          "order": "sorted",
+          "portable_bytes": 37,
+          "requested_bytes": 410,
+          "width": 64
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32",
+          "bytes_per_position": 0.16438,
+          "order": "sorted",
+          "portable_bytes": 16408,
+          "requested_bytes": 16438,
+          "width": 32
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00062,
+          "order": "sorted",
+          "portable_bytes": 25,
+          "requested_bytes": 62,
+          "width": 32
+        },
+        {
+          "allocations": 28,
+          "arm": "expanse_set",
+          "bytes_per_position": 1.00416,
+          "mem_used": 6656,
+          "order": "shuffled",
+          "requested_bytes": 100416,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.22592,
+          "mem_used": 6656,
+          "order": "shuffled",
+          "requested_bytes": 22592,
+          "width": 64
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.40816,
+          "mem_used": 28352,
+          "order": "shuffled",
+          "requested_bytes": 40816,
+          "width": 32
+        },
+        {
+          "allocations": 402,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.3802,
+          "mem_used": 28352,
+          "order": "shuffled",
+          "requested_bytes": 38020,
+          "width": 32
+        },
+        {
+          "allocations": 4,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.16832,
+          "order": "shuffled",
+          "portable_bytes": 16420,
+          "requested_bytes": 16832,
+          "width": 64
+        },
+        {
+          "allocations": 3,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.16512,
+          "order": "shuffled",
+          "portable_bytes": 16408,
+          "requested_bytes": 16512,
+          "width": 32
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64",
+          "bytes_per_position": 0.16786,
+          "order": "shuffled",
+          "portable_bytes": 16420,
+          "requested_bytes": 16786,
+          "width": 64
+        },
+        {
+          "allocations": 9,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0041,
+          "order": "shuffled",
+          "portable_bytes": 37,
+          "requested_bytes": 410,
+          "width": 64
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32",
+          "bytes_per_position": 0.16438,
+          "order": "shuffled",
+          "portable_bytes": 16408,
+          "requested_bytes": 16438,
+          "width": 32
+        },
+        {
+          "allocations": 5,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00062,
+          "order": "shuffled",
+          "portable_bytes": 25,
+          "requested_bytes": 62,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "prefix",
+        "rows": 10000000,
+        "delete_fraction": 0.01,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 100000,
+          "sum": 4999950000,
+          "xor_fold": 15078126869841443520
+        },
+        "containers": 2,
+        "runs": 2,
+        "run_containers_after_optimize": 2,
+        "roaring32_portable_bytes": 16408,
+        "roaring32_portable_bytes_run": 25,
+        "roaring64_portable_bytes": 16420,
+        "roaring64_portable_bytes_run": 37,
+        "velox_dv_body_bytes": 16420,
+        "expanse_full_block_floor_bytes": 6240
+      }
+    },
+    {
+      "delete_fraction": 0.1,
+      "deleted": 1000000,
+      "distribution": "prefix",
+      "fingerprint": {
+        "count": 1000000,
+        "sum": 499999500000,
+        "xor_fold": 2027118883208497408
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 33,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.12512,
+          "mem_used": 65152,
+          "order": "sorted",
+          "requested_bytes": 125120,
+          "width": 64
+        },
+        {
+          "allocations": 21,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.075968,
+          "mem_used": 65152,
+          "order": "sorted",
+          "requested_bytes": 75968,
+          "width": 64
+        },
+        {
+          "allocations": 3931,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.380784,
+          "mem_used": 282144,
+          "order": "sorted",
+          "requested_bytes": 380784,
+          "width": 32
+        },
+        {
+          "allocations": 3930,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.376664,
+          "mem_used": 282144,
+          "order": "sorted",
+          "requested_bytes": 376664,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.131904,
+          "order": "sorted",
+          "portable_bytes": 131220,
+          "requested_bytes": 131904,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.131584,
+          "order": "sorted",
+          "portable_bytes": 131208,
+          "requested_bytes": 131584,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 0.132352,
+          "order": "sorted",
+          "portable_bytes": 131220,
+          "requested_bytes": 132352,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.001344,
+          "order": "sorted",
+          "portable_bytes": 242,
+          "requested_bytes": 1344,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 0.131658,
+          "order": "sorted",
+          "portable_bytes": 131208,
+          "requested_bytes": 131658,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00065,
+          "order": "sorted",
+          "portable_bytes": 230,
+          "requested_bytes": 650,
+          "width": 32
+        },
+        {
+          "allocations": 122,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.489664,
+          "mem_used": 64128,
+          "order": "shuffled",
+          "requested_bytes": 489664,
+          "width": 64
+        },
+        {
+          "allocations": 22,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.080064,
+          "mem_used": 64128,
+          "order": "shuffled",
+          "requested_bytes": 80064,
+          "width": 64
+        },
+        {
+          "allocations": 3931,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.380784,
+          "mem_used": 282144,
+          "order": "shuffled",
+          "requested_bytes": 380784,
+          "width": 32
+        },
+        {
+          "allocations": 3931,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.376692,
+          "mem_used": 282144,
+          "order": "shuffled",
+          "requested_bytes": 376692,
+          "width": 32
+        },
+        {
+          "allocations": 18,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.131904,
+          "order": "shuffled",
+          "portable_bytes": 131220,
+          "requested_bytes": 131904,
+          "width": 64
+        },
+        {
+          "allocations": 17,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.131584,
+          "order": "shuffled",
+          "portable_bytes": 131208,
+          "requested_bytes": 131584,
+          "width": 32
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64",
+          "bytes_per_position": 0.132352,
+          "order": "shuffled",
+          "portable_bytes": 131220,
+          "requested_bytes": 132352,
+          "width": 64
+        },
+        {
+          "allocations": 38,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.001344,
+          "order": "shuffled",
+          "portable_bytes": 242,
+          "requested_bytes": 1344,
+          "width": 64
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32",
+          "bytes_per_position": 0.131658,
+          "order": "shuffled",
+          "portable_bytes": 131208,
+          "requested_bytes": 131658,
+          "width": 32
+        },
+        {
+          "allocations": 33,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.00065,
+          "order": "shuffled",
+          "portable_bytes": 230,
+          "requested_bytes": 650,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "prefix",
+        "rows": 10000000,
+        "delete_fraction": 0.1,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 1000000,
+          "sum": 499999500000,
+          "xor_fold": 2027118883208497408
+        },
+        "containers": 16,
+        "runs": 16,
+        "run_containers_after_optimize": 16,
+        "roaring32_portable_bytes": 131208,
+        "roaring32_portable_bytes_run": 230,
+        "roaring64_portable_bytes": 131220,
+        "roaring64_portable_bytes_run": 242,
+        "velox_dv_body_bytes": 131220,
+        "expanse_full_block_floor_bytes": 62496
+      }
+    },
+    {
+      "delete_fraction": 0.5,
+      "deleted": 5000000,
+      "distribution": "prefix",
+      "fingerprint": {
+        "count": 5000000,
+        "sum": 12499997500000,
+        "xor_fold": 248828768330647296
+      },
+      "rows": 10000000,
+      "rows_by_arm": [
+        {
+          "allocations": 97,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.0768,
+          "mem_used": 323968,
+          "order": "sorted",
+          "requested_bytes": 384000,
+          "width": 64
+        },
+        {
+          "allocations": 85,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.0669696,
+          "mem_used": 323968,
+          "order": "sorted",
+          "requested_bytes": 334848,
+          "width": 64
+        },
+        {
+          "allocations": 19619,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.4392736,
+          "mem_used": 1409600,
+          "order": "sorted",
+          "requested_bytes": 2196368,
+          "width": 32
+        },
+        {
+          "allocations": 19618,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.3761168,
+          "mem_used": 1409600,
+          "order": "sorted",
+          "requested_bytes": 1880584,
+          "width": 32
+        },
+        {
+          "allocations": 79,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.12704,
+          "order": "sorted",
+          "portable_bytes": 631420,
+          "requested_bytes": 635200,
+          "width": 64
+        },
+        {
+          "allocations": 78,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.126976,
+          "order": "sorted",
+          "portable_bytes": 631408,
+          "requested_bytes": 634880,
+          "width": 32
+        },
+        {
+          "allocations": 162,
+          "arm": "croaring64",
+          "bytes_per_position": 0.1282528,
+          "order": "sorted",
+          "portable_bytes": 631420,
+          "requested_bytes": 641264,
+          "width": 64
+        },
+        {
+          "allocations": 162,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0021576,
+          "order": "sorted",
+          "portable_bytes": 1104,
+          "requested_bytes": 10788,
+          "width": 64
+        },
+        {
+          "allocations": 155,
+          "arm": "croaring32",
+          "bytes_per_position": 0.1266804,
+          "order": "sorted",
+          "portable_bytes": 631408,
+          "requested_bytes": 633402,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.0005852,
+          "order": "sorted",
+          "portable_bytes": 1092,
+          "requested_bytes": 2926,
+          "width": 32
+        },
+        {
+          "allocations": 560,
+          "arm": "expanse_set",
+          "bytes_per_position": 0.4560896,
+          "mem_used": 319040,
+          "order": "shuffled",
+          "requested_bytes": 2280448,
+          "width": 64
+        },
+        {
+          "allocations": 86,
+          "arm": "expanse_set_shrunk",
+          "bytes_per_position": 0.0677888,
+          "mem_used": 319040,
+          "order": "shuffled",
+          "requested_bytes": 338944,
+          "width": 64
+        },
+        {
+          "allocations": 19619,
+          "arm": "expanse_set32",
+          "bytes_per_position": 0.4392736,
+          "mem_used": 1409600,
+          "order": "shuffled",
+          "requested_bytes": 2196368,
+          "width": 32
+        },
+        {
+          "allocations": 19619,
+          "arm": "expanse_set32_shrunk",
+          "bytes_per_position": 0.3761224,
+          "mem_used": 1409600,
+          "order": "shuffled",
+          "requested_bytes": 1880612,
+          "width": 32
+        },
+        {
+          "allocations": 79,
+          "arm": "roaring_rs_treemap",
+          "bytes_per_position": 0.12704,
+          "order": "shuffled",
+          "portable_bytes": 631420,
+          "requested_bytes": 635200,
+          "width": 64
+        },
+        {
+          "allocations": 78,
+          "arm": "roaring_rs",
+          "bytes_per_position": 0.126976,
+          "order": "shuffled",
+          "portable_bytes": 631408,
+          "requested_bytes": 634880,
+          "width": 32
+        },
+        {
+          "allocations": 162,
+          "arm": "croaring64",
+          "bytes_per_position": 0.1282528,
+          "order": "shuffled",
+          "portable_bytes": 631420,
+          "requested_bytes": 641264,
+          "width": 64
+        },
+        {
+          "allocations": 162,
+          "arm": "croaring64_run",
+          "bytes_per_position": 0.0021576,
+          "order": "shuffled",
+          "portable_bytes": 1104,
+          "requested_bytes": 10788,
+          "width": 64
+        },
+        {
+          "allocations": 155,
+          "arm": "croaring32",
+          "bytes_per_position": 0.1266804,
+          "order": "shuffled",
+          "portable_bytes": 631408,
+          "requested_bytes": 633402,
+          "width": 32
+        },
+        {
+          "allocations": 155,
+          "arm": "croaring32_run",
+          "bytes_per_position": 0.0005852,
+          "order": "shuffled",
+          "portable_bytes": 1092,
+          "requested_bytes": 2926,
+          "width": 32
+        }
+      ],
+      "run_len": 0,
+      "predicted": {
+        "distribution": "prefix",
+        "rows": 10000000,
+        "delete_fraction": 0.5,
+        "run_len": 0,
+        "fingerprint": {
+          "count": 5000000,
+          "sum": 12499997500000,
+          "xor_fold": 248828768330647296
+        },
+        "containers": 77,
+        "runs": 77,
+        "run_containers_after_optimize": 77,
+        "roaring32_portable_bytes": 631408,
+        "roaring32_portable_bytes_run": 1092,
+        "roaring64_portable_bytes": 631420,
+        "roaring64_portable_bytes_run": 1104,
+        "velox_dv_body_bytes": 631420,
+        "expanse_full_block_floor_bytes": 312496
+      }
+    }
+  ],
+  "memory_predictions": [
+    {
+      "id": "K4b",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "both",
+      "lhs": 19056,
+      "rhs": 19056,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 3082,
+      "rhs": 3082,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 3776,
+      "rhs": 3776,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 74496,
+      "rhs": 3082,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 13408,
+      "rhs": 74496,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 3082,
+      "rhs": 3082,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 3776,
+      "rhs": 3776,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 74496,
+      "rhs": 3082,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 13408,
+      "rhs": 74496,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "both",
+      "lhs": 64032,
+      "rhs": 64032,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 22888,
+      "rhs": 22888,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 23582,
+      "rhs": 23582,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 125120,
+      "rhs": 22888,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 34092,
+      "rhs": 125120,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 22888,
+      "rhs": 22888,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 23582,
+      "rhs": 23582,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 145600,
+      "rhs": 22888,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 34092,
+      "rhs": 145600,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "both",
+      "lhs": 248704,
+      "rhs": 248704,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 127732,
+      "rhs": 127732,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 128426,
+      "rhs": 128426,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 305344,
+      "rhs": 127732,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 243320,
+      "rhs": 305344,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 127732,
+      "rhs": 127732,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 128426,
+      "rhs": 128426,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 358592,
+      "rhs": 127732,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 243320,
+      "rhs": 358592,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "both",
+      "lhs": 28320,
+      "rhs": 28320,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "sorted",
+      "lhs": 30048,
+      "rhs": 78080,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "sorted",
+      "lhs": 30016,
+      "rhs": 1838,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "sorted",
+      "lhs": 26736,
+      "rhs": 1838,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "shuffled",
+      "lhs": 30048,
+      "rhs": 82176,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "shuffled",
+      "lhs": 30016,
+      "rhs": 1838,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/32",
+      "order": "shuffled",
+      "lhs": 26736,
+      "rhs": 1838,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "both",
+      "lhs": 2880,
+      "rhs": 2880,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 6044,
+      "rhs": 61440,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 23104,
+      "rhs": 306,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 22796,
+      "rhs": 306,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 6044,
+      "rhs": 61440,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 23104,
+      "rhs": 306,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 22796,
+      "rhs": 306,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "both",
+      "lhs": 186384,
+      "rhs": 186384,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "sorted",
+      "lhs": 221020,
+      "rhs": 241280,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "sorted",
+      "lhs": 127808,
+      "rhs": 12386,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "sorted",
+      "lhs": 127574,
+      "rhs": 12386,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "shuffled",
+      "lhs": 221020,
+      "rhs": 298624,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "shuffled",
+      "lhs": 127808,
+      "rhs": 12386,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/32",
+      "order": "shuffled",
+      "lhs": 127574,
+      "rhs": 12386,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "both",
+      "lhs": 23360,
+      "rhs": 23360,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 51160,
+      "rhs": 74240,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 121664,
+      "rhs": 966,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 120892,
+      "rhs": 966,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 51160,
+      "rhs": 98816,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 121664,
+      "rhs": 966,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 120892,
+      "rhs": 966,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "both",
+      "lhs": 912,
+      "rhs": 848,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 57856,
+      "rhs": 42,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 4704,
+      "rhs": 57856,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 8640,
+      "rhs": 42,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 8482,
+      "rhs": 42,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 57856,
+      "rhs": 42,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 4704,
+      "rhs": 57856,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 8640,
+      "rhs": 42,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 8482,
+      "rhs": 42,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "both",
+      "lhs": 6784,
+      "rhs": 6656,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 67648,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 67648,
+      "rhs": 16438,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 40816,
+      "rhs": 67648,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 16832,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 16786,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 100416,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 100416,
+      "rhs": 16438,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 40816,
+      "rhs": 100416,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 16832,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 16786,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "both",
+      "lhs": 32736,
+      "rhs": 32224,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 93120,
+      "rhs": 314,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 93120,
+      "rhs": 65818,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 190656,
+      "rhs": 93120,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 66112,
+      "rhs": 314,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 66488,
+      "rhs": 314,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 273344,
+      "rhs": 314,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 273344,
+      "rhs": 65818,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M5",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 190656,
+      "rhs": 273344,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 66112,
+      "rhs": 314,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "1000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 66488,
+      "rhs": 314,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "both",
+      "lhs": 190432,
+      "rhs": 190432,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 30586,
+      "rhs": 30586,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 40240,
+      "rhs": 40240,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 248704,
+      "rhs": 30586,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "sorted",
+      "lhs": 130944,
+      "rhs": 248704,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 30586,
+      "rhs": 30586,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 40240,
+      "rhs": 40240,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 273280,
+      "rhs": 30586,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/sparse/0.001/0",
+      "order": "shuffled",
+      "lhs": 130944,
+      "rhs": 273280,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "both",
+      "lhs": 637632,
+      "rhs": 637632,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 228558,
+      "rhs": 228558,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 238212,
+      "rhs": 238212,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 698752,
+      "rhs": 228558,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "sorted",
+      "lhs": 333172,
+      "rhs": 698752,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 228558,
+      "rhs": 228558,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 238212,
+      "rhs": 238212,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 969088,
+      "rhs": 228558,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/sparse/0.01/0",
+      "order": "shuffled",
+      "lhs": 333172,
+      "rhs": 969088,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "both",
+      "lhs": 2486048,
+      "rhs": 2486048,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 1258618,
+      "rhs": 1258618,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 1268272,
+      "rhs": 1268272,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 2570624,
+      "rhs": 1258618,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "sorted",
+      "lhs": 3018368,
+      "rhs": 2570624,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 1258618,
+      "rhs": 1258618,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M1",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 1268272,
+      "rhs": 1268272,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M4",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 3217792,
+      "rhs": 1258618,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/sparse/0.1/0",
+      "order": "shuffled",
+      "lhs": 3018368,
+      "rhs": 3217792,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "both",
+      "lhs": 272640,
+      "rhs": 272640,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "sorted",
+      "lhs": 272992,
+      "rhs": 317952,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "sorted",
+      "lhs": 293184,
+      "rhs": 17654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "sorted",
+      "lhs": 265436,
+      "rhs": 17654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "shuffled",
+      "lhs": 272992,
+      "rhs": 408064,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "shuffled",
+      "lhs": 293184,
+      "rhs": 17654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/32",
+      "order": "shuffled",
+      "lhs": 265436,
+      "rhs": 17654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "both",
+      "lhs": 28144,
+      "rhs": 28144,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 83200,
+      "rhs": 2914,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 67644,
+      "rhs": 83200,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 213312,
+      "rhs": 2914,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "sorted",
+      "lhs": 221852,
+      "rhs": 2914,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 107776,
+      "rhs": 2914,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 67644,
+      "rhs": 107776,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 213312,
+      "rhs": 2914,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.01/1024",
+      "order": "shuffled",
+      "lhs": 221852,
+      "rhs": 2914,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "both",
+      "lhs": 1867024,
+      "rhs": 1867024,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "sorted",
+      "lhs": 2010080,
+      "rhs": 1934208,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "sorted",
+      "lhs": 1261888,
+      "rhs": 123654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "sorted",
+      "lhs": 1268272,
+      "rhs": 123654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "shuffled",
+      "lhs": 2010080,
+      "rhs": 2610048,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "shuffled",
+      "lhs": 1261888,
+      "rhs": 123654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/32",
+      "order": "shuffled",
+      "lhs": 1268272,
+      "rhs": 123654,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "both",
+      "lhs": 231632,
+      "rhs": 230928,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 282496,
+      "rhs": 8970,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 582256,
+      "rhs": 282496,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 1233216,
+      "rhs": 8970,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "sorted",
+      "lhs": 1219164,
+      "rhs": 8970,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 569216,
+      "rhs": 8970,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 582256,
+      "rhs": 569216,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 1233216,
+      "rhs": 8970,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/clustered/0.1/1024",
+      "order": "shuffled",
+      "lhs": 1219164,
+      "rhs": 8970,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "both",
+      "lhs": 6784,
+      "rhs": 6656,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 67648,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 40816,
+      "rhs": 67648,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 16832,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "sorted",
+      "lhs": 16786,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 100416,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 40816,
+      "rhs": 100416,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 16832,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.01/0",
+      "order": "shuffled",
+      "lhs": 16786,
+      "rhs": 62,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "both",
+      "lhs": 65152,
+      "rhs": 64128,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 125120,
+      "rhs": 650,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 125120,
+      "rhs": 131658,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 380784,
+      "rhs": 125120,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 131904,
+      "rhs": 650,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "sorted",
+      "lhs": 132352,
+      "rhs": 650,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 489664,
+      "rhs": 650,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 489664,
+      "rhs": 131658,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 380784,
+      "rhs": 489664,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 131904,
+      "rhs": 650,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.1/0",
+      "order": "shuffled",
+      "lhs": 132352,
+      "rhs": 650,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "K4b",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "both",
+      "lhs": 323968,
+      "rhs": 319040,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 384000,
+      "rhs": 2926,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 384000,
+      "rhs": 633402,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 2196368,
+      "rhs": 384000,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 635200,
+      "rhs": 2926,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "sorted",
+      "lhs": 641264,
+      "rhs": 2926,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M2",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 2280448,
+      "rhs": 2926,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M3",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 2280448,
+      "rhs": 633402,
+      "verdict": "REFUTED"
+    },
+    {
+      "id": "M5",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 2196368,
+      "rhs": 2280448,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 635200,
+      "rhs": 2926,
+      "verdict": "CONFIRMED"
+    },
+    {
+      "id": "M6",
+      "cell": "10000000/prefix/0.5/0",
+      "order": "shuffled",
+      "lhs": 641264,
+      "rhs": 2926,
+      "verdict": "CONFIRMED"
+    }
+  ],
+  "provenance": {
+    "suite": "search_inverted_index",
+    "issue": null,
+    "commit": "bc0d3125",
+    "host": {
+      "cpu_model": "12th Gen Intel(R) Core(TM) i9-12900F",
+      "cpus_online": 24,
+      "cpu_core_cpus": "0-15",
+      "cpu_atom_cpus": "16-23",
+      "cpu0_thread_siblings": "0-1",
+      "scaling_driver": "intel_pstate",
+      "scaling_governor": "performance",
+      "scaling_governor_by_cpu": {
+        "0": "performance",
+        "1": "performance",
+        "2": "performance",
+        "3": "performance",
+        "4": "performance",
+        "5": "performance",
+        "6": "performance",
+        "7": "performance",
+        "8": "performance",
+        "9": "performance",
+        "10": "performance",
+        "11": "performance",
+        "12": "performance",
+        "13": "performance",
+        "14": "performance",
+        "15": "performance"
+      },
+      "scaling_governor_pin_set": "0-15",
+      "scaling_governor_pin_source": "EXPANSE_BENCH_PIN_APPLIED",
+      "transparent_hugepage": "always [madvise] never",
+      "transparent_hugepage_defrag": "always defer defer+madvise [madvise] never",
+      "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35"
+    },
+    "estimators": {
+      "ratio": "paired per round: the first-named arm's ns per operation over the second's, so a value below 1 means the first-named arm is faster. The point is the geometric mean of the per-round ratios and the interval is BCa 95% on the per-round log ratios (2000 resamples), which is not the quotient of the two per-arm medians. `label` is METHODOLOGY section 7.8's reading of this run's interval alone",
+      "columns": "`ns_per_op` is the median over the cell's round processes of that round's one timed pass: ns per inserted position (build), per probe (probe) or per position read (iterate). The memory census publishes exact requested bytes, one count per row",
+      "raw": "every timed cell carries rounds_raw, one row per (round process, arm) with that process's load window; the memory census (under `memory`) has no rounds"
+    },
+    "core_pin": "0-15",
+    "host_description": "12th Gen Intel(R) Core(TM) i9-12900F (24 threads, 30 MiB L3, Linux 6.8.0-138-generic)",
+    "run_id": "https://github.com/orieg/expanse/actions/runs/48152422749",
+    "quick": false,
+    "rounds_planned": {
+      "dv_latency": 12,
+      "dv_memory": 1
+    },
+    "loads": [
+      {
+        "label": "start",
+        "since": null,
+        "load1": 1.01,
+        "load5": 0.4,
+        "load15": 1.17,
+        "at": "2026-12-08T20:20:59Z",
+        "stat_busy_jiffies": 15984891,
+        "stat_total_jiffies": 1402035840,
+        "child_cpu_s": 39.141,
+        "monotonic_s": 584433.93,
+        "busy_cpus_since_prev": null,
+        "own_busy_cpus_since_prev": null,
+        "foreign_busy_cpus_since_prev": null
+      },
+      {
+        "label": "cell:dv_latency/round=0",
+        "since": "start",
+        "load1": 1.01,
+        "load5": 0.4,
+        "load15": 1.17,
+        "at": "2026-12-08T20:20:59Z",
+        "stat_busy_jiffies": 15984891,
+        "stat_total_jiffies": 1402035840,
+        "child_cpu_s": 39.141,
+        "monotonic_s": 584433.93,
+        "busy_cpus_since_prev": null,
+        "own_busy_cpus_since_prev": null,
+        "foreign_busy_cpus_since_prev": null
+      },
+      {
+        "label": "cell:dv_latency/round=1",
+        "since": "cell:dv_latency/round=0",
+        "load1": 1.01,
+        "load5": 0.44,
+        "load15": 1.16,
+        "at": "2026-12-08T20:21:19Z",
+        "stat_busy_jiffies": 15986881,
+        "stat_total_jiffies": 1402082821,
+        "child_cpu_s": 58.72,
+        "monotonic_s": 584453.51,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=2",
+        "since": "cell:dv_latency/round=1",
+        "load1": 1.01,
+        "load5": 0.48,
+        "load15": 1.16,
+        "at": "2026-12-08T20:21:39Z",
+        "stat_busy_jiffies": 15988873,
+        "stat_total_jiffies": 1402129724,
+        "child_cpu_s": 78.266,
+        "monotonic_s": 584473.058,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=3",
+        "since": "cell:dv_latency/round=2",
+        "load1": 1.0,
+        "load5": 0.52,
+        "load15": 1.16,
+        "at": "2026-12-08T20:21:58Z",
+        "stat_busy_jiffies": 15990879,
+        "stat_total_jiffies": 1402176826,
+        "child_cpu_s": 97.894,
+        "monotonic_s": 584492.688,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=4",
+        "since": "cell:dv_latency/round=3",
+        "load1": 1.0,
+        "load5": 0.55,
+        "load15": 1.15,
+        "at": "2026-12-08T20:22:18Z",
+        "stat_busy_jiffies": 15992856,
+        "stat_total_jiffies": 1402223546,
+        "child_cpu_s": 117.364,
+        "monotonic_s": 584512.16,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=5",
+        "since": "cell:dv_latency/round=4",
+        "load1": 1.0,
+        "load5": 0.57,
+        "load15": 1.15,
+        "at": "2026-12-08T20:22:37Z",
+        "stat_busy_jiffies": 15994841,
+        "stat_total_jiffies": 1402270414,
+        "child_cpu_s": 136.894,
+        "monotonic_s": 584531.693,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=6",
+        "since": "cell:dv_latency/round=5",
+        "load1": 1.0,
+        "load5": 0.6,
+        "load15": 1.14,
+        "at": "2026-12-08T20:22:57Z",
+        "stat_busy_jiffies": 15996823,
+        "stat_total_jiffies": 1402317129,
+        "child_cpu_s": 156.36,
+        "monotonic_s": 584551.162,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=7",
+        "since": "cell:dv_latency/round=6",
+        "load1": 1.0,
+        "load5": 0.63,
+        "load15": 1.14,
+        "at": "2026-12-08T20:23:16Z",
+        "stat_busy_jiffies": 15998815,
+        "stat_total_jiffies": 1402364046,
+        "child_cpu_s": 175.911,
+        "monotonic_s": 584570.715,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=8",
+        "since": "cell:dv_latency/round=7",
+        "load1": 1.0,
+        "load5": 0.65,
+        "load15": 1.14,
+        "at": "2026-12-08T20:23:36Z",
+        "stat_busy_jiffies": 16000815,
+        "stat_total_jiffies": 1402411112,
+        "child_cpu_s": 195.524,
+        "monotonic_s": 584590.331,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=9",
+        "since": "cell:dv_latency/round=8",
+        "load1": 1.06,
+        "load5": 0.69,
+        "load15": 1.14,
+        "at": "2026-12-08T20:23:55Z",
+        "stat_busy_jiffies": 16002803,
+        "stat_total_jiffies": 1402457866,
+        "child_cpu_s": 215.007,
+        "monotonic_s": 584609.817,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=10",
+        "since": "cell:dv_latency/round=9",
+        "load1": 1.04,
+        "load5": 0.71,
+        "load15": 1.13,
+        "at": "2026-12-08T20:24:15Z",
+        "stat_busy_jiffies": 16004798,
+        "stat_total_jiffies": 1402504842,
+        "child_cpu_s": 234.583,
+        "monotonic_s": 584629.395,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_latency/round=11",
+        "since": "cell:dv_latency/round=10",
+        "load1": 1.03,
+        "load5": 0.73,
+        "load15": 1.13,
+        "at": "2026-12-08T20:24:35Z",
+        "stat_busy_jiffies": 16006799,
+        "stat_total_jiffies": 1402551871,
+        "child_cpu_s": 254.182,
+        "monotonic_s": 584648.996,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "cell:dv_memory/round=0",
+        "since": "cell:dv_latency/round=11",
+        "load1": 1.02,
+        "load5": 0.75,
+        "load15": 1.13,
+        "at": "2026-12-08T20:24:54Z",
+        "stat_busy_jiffies": 16008797,
+        "stat_total_jiffies": 1402598664,
+        "child_cpu_s": 273.682,
+        "monotonic_s": 584668.499,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      },
+      {
+        "label": "end",
+        "since": "cell:dv_memory/round=0",
+        "load1": 1.02,
+        "load5": 0.75,
+        "load15": 1.13,
+        "at": "2026-12-08T20:24:59Z",
+        "stat_busy_jiffies": 16009297,
+        "stat_total_jiffies": 1402610430,
+        "child_cpu_s": 278.585,
+        "monotonic_s": 584673.403,
+        "busy_cpus_since_prev": 1.02,
+        "own_busy_cpus_since_prev": 1.0,
+        "foreign_busy_cpus_since_prev": 0.02
+      }
+    ],
+    "c_arms": {
+      "croaring": "2.9.0",
+      "croaring_sys": "5.5.5",
+      "croaring_c_library": "5.5.5",
+      "roaring_rs": "0.10.12",
+      "cflags": "cc crate defaults for the release profile (opt-level 3), -std=c11, no -march",
+      "cc": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0"
+    },
+    "windows": [
+      {
+        "id": "dv_latency/round=0",
+        "load": {
+          "since": "cell:dv_latency/round=0",
+          "wall_s": 19.58,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=1",
+        "load": {
+          "since": "cell:dv_latency/round=1",
+          "wall_s": 19.547,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=2",
+        "load": {
+          "since": "cell:dv_latency/round=2",
+          "wall_s": 19.63,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=3",
+        "load": {
+          "since": "cell:dv_latency/round=3",
+          "wall_s": 19.472,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=4",
+        "load": {
+          "since": "cell:dv_latency/round=4",
+          "wall_s": 19.532,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=5",
+        "load": {
+          "since": "cell:dv_latency/round=5",
+          "wall_s": 19.468,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=6",
+        "load": {
+          "since": "cell:dv_latency/round=6",
+          "wall_s": 19.553,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=7",
+        "load": {
+          "since": "cell:dv_latency/round=7",
+          "wall_s": 19.615,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=8",
+        "load": {
+          "since": "cell:dv_latency/round=8",
+          "wall_s": 19.485,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=9",
+        "load": {
+          "since": "cell:dv_latency/round=9",
+          "wall_s": 19.578,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=10",
+        "load": {
+          "since": "cell:dv_latency/round=10",
+          "wall_s": 19.6,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_latency/round=11",
+        "load": {
+          "since": "cell:dv_latency/round=11",
+          "wall_s": 19.502,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      },
+      {
+        "id": "dv_memory/round=0",
+        "load": {
+          "since": "cell:dv_memory/round=0",
+          "wall_s": 4.903,
+          "busy_cpus_since_prev": 1.02,
+          "own_busy_cpus": 1.0,
+          "foreign_busy_cpus": 0.02
+        }
+      }
+    ],
+    "load_windows": true
+  },
+  "load": {
+    "since": "cell:dv_memory/round=0",
+    "wall_s": 4.903,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus": 1.0,
+    "foreign_busy_cpus": 0.02
+  }
+}

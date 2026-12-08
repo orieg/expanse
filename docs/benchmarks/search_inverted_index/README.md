@@ -297,14 +297,26 @@ shapes — `sparse`, `clustered` runs of length L, and a `prefix` — in data
 files of 10⁶ and 10⁷ rows, and eight arms: `ExpanseSet`, `ExpanseSet32`,
 `roaring-rs` (32- and 64-bit), and CRoaring 5.5.5 (`Bitmap`, `Bitmap64`) as
 built and after `run_optimize()`. Which parameter is sourced and which is
-assumed is §7.2. **Only the memory census has been run so far**; the timed
-cells (build, probe, iteration) await the reference host (§4 below).
+assumed is §7.2. The memory census has run once on a laptop and twice on the
+reference host, and the timed cells (build, probe, iteration) twice on the
+reference host; METHODOLOGY §7.11 records every verdict.
 
 **Requested bytes per deleted position, sorted build** *(measured: laptop —
 Apple M1, 8 cores, 16 GiB, macOS; commit `30fa04ad`;
 [`results/census_dv_memory_m1.json`](results/census_dv_memory_m1.json);
+and reference host — 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3,
+Linux 6.8.0-138-generic; commit `bc0d3125`;
+[`results/baseline_dv_memory.json`](results/baseline_dv_memory.json),
+https://github.com/orieg/expanse/actions/runs/48152422749, and
+[`results/baseline_dv_memory_run2.json`](results/baseline_dv_memory_run2.json),
+https://github.com/orieg/expanse/actions/runs/48175075204;
 workload: `search_dv_memory`)*. Exact counts: every byte an arm's
 allocations requested, CRoaring's through its memory hook. Lower is better.
+**The three censuses are identical**: every one of the 400 rows (20 cells ×
+10 arms × 2 orders) carries the same requested bytes, allocation count,
+`mem_used()` and portable size on both hosts and in both reference-host runs,
+and every K and M verdict below is the same in all three. No file under
+`crates/` differs between the two commits.
 
 | Rows | Shape | f | L | k | `expanse_set` | `expanse_set_shrunk` | `expanse_set32` | `roaring_rs_treemap` | `roaring_rs` | `croaring64` | `croaring64_run` | `croaring32` | `croaring32_run` |
 |--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
@@ -334,7 +346,8 @@ portable sizes are in the artifact. The 10⁶-row `prefix` 10% cell and the
 10⁷-row `prefix` 1% cell hold the same 100,000 positions, and every arm reads
 the same on both.
 
-**Against the pre-registration (§7.5–§7.6), per cell and order** (same artifact):
+**Against the pre-registration (§7.5–§7.6), per cell and order** (same
+artifacts; each statement holds in all three censuses):
 
 - **K1–K3 hold on all 20 cells.** The Rust generator reproduces
   `scripts/dv_bounds.py` on every cell, and CRoaring's portable size equals
@@ -347,7 +360,9 @@ the same on both.
   `ExpanseSet::mem_used()` differs between the sorted and shuffled builds of
   the dense sets, by 64 B on the 10⁶-row `prefix` 1% cell and by up to
   4,928 B on `prefix` 50% at 10⁷ rows. A 257-position prefix reproduces it
-  outside the harness. Cause not investigated; tracked in #1918.
+  outside the harness. Both reference-host censuses refute it on the same 7
+  cells by the same byte counts, so it reproduces on a second host. Cause
+  not investigated; tracked in #1918.
 - **M1 confirmed** (24 of 24): `run_optimize()` changes nothing on a sparse
   cell, as `dv_bounds` derived.
 - **M2 confirmed** (16 of 16): on every `prefix` cell and both 10⁷-row
@@ -378,6 +393,117 @@ build requests less than every no-run Roaring arm (0.28–0.83 B/position
 against at least 1.20–2.13 B/position), while `croaring32_run` stays 28.6× to
 76.9× below it on the same cells.
 
+**Timed cells** *(measured: reference host — 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0-138-generic, pinned to CPUs 0–15; commit `bc0d3125`; run 1 [`results/baseline_dv_latency.json`](results/baseline_dv_latency.json), https://github.com/orieg/expanse/actions/runs/48152422749; run 2 [`results/baseline_dv_latency_run2.json`](results/baseline_dv_latency_run2.json), https://github.com/orieg/expanse/actions/runs/48175075204; workload: `search_dv_latency`)*. 12 round processes per run; each ratio is the
+geometric mean of the per-round ratios with its BCa 95% interval (§7.4), and
+is labelled `faster`, `slower` or `BOUNDARY_RESULT` from its interval alone
+(§7.8). A cell is claimed only where both runs give it the same label. The two
+runs did not overlap in time, and the host activity log of each recorded at
+most 0.07 (run 1) and 0.04 (run 2) core-equivalents of foreign load.
+
+Pre-registered predictions (§7.7), across both runs:
+
+- **T1 confirmed, 6 of 6.** On every `prefix` cell `croaring32_run` iterates
+  faster per position than `expanse_set`: the ratio `croaring32_run` /
+  `expanse_set` is 0.114–0.126 in both runs, every interval inside
+  [0.113, 0.130].
+- **T2 confirmed, 2 of 2.** `croaring32` built in shuffled order over sorted
+  order on `sparse` 10%: 9.18 [9.11, 9.24] and 9.21 [9.14, 9.27] at 10⁶ rows,
+  12.89 [12.83, 12.94] and 12.91 [12.87, 12.96] at 10⁷ rows (run 1, run 2).
+- **T3 confirmed on 28 of 40 cells, INCONCLUSIVE on 12, refuted on none.**
+  On the 28, `croaring32_run`'s build (inserts plus `run_optimize()`) is
+  slower than `croaring32`'s by 1.003–1.194 (points, both runs; the largest,
+  `clustered` 1% L = 32 at 10⁶ rows sorted, 1.186 [1.179, 1.192] and
+  1.194 [1.187, 1.200]). The 12 stay boundaries: 4 are `BOUNDARY_RESULT` in
+  both runs, 3 in run 1 only and 5 in run 2 only, every point in
+  [0.989, 1.012]. METHODOLOGY §7.11 lists them.
+
+**`expanse_set` over `croaring32` (the no-run form Velox writes)**, ns per
+operation as a ratio; below 1 means `expanse_set` is faster. Run 1's point
+and BCa 95% interval; **bold** where both runs label the cell `faster`;
+† where the two runs give different labels. Run 2's figures are in its
+artifact.
+
+| Rows | Shape | f | L | build, sorted | build, shuffled | probe | iterate |
+|--:|---|--:|--:|--:|--:|--:|--:|
+| 1,000,000 | sparse | 0.1% | — | 6.32 [6.07, 6.60] | 3.10 [2.95, 3.20] | 1.05 [1.00, 1.09] † | 32.33 [32.04, 32.56] |
+| 1,000,000 | sparse | 1% | — | 5.49 [5.43, 5.56] | **0.81 [0.81, 0.82]** | **0.86 [0.86, 0.87]** | 52.78 [52.38, 53.14] |
+| 1,000,000 | sparse | 10% | — | 3.62 [3.59, 3.64] | **0.86 [0.86, 0.87]** | 2.15 [2.14, 2.16] | 1.27 [1.27, 1.27] |
+| 1,000,000 | clustered | 1% | 32 | 3.82 [3.79, 3.86] | **0.98 [0.97, 0.98]** | **0.59 [0.58, 0.59]** | 13.74 [13.63, 13.89] |
+| 1,000,000 | clustered | 1% | 1024 | 1.52 [1.49, 1.54] | **0.48 [0.48, 0.48]** | **0.92 [0.91, 0.92]** | 9.44 [9.23, 9.58] |
+| 1,000,000 | clustered | 10% | 32 | 2.53 [2.52, 2.55] | **0.84 [0.83, 0.84]** | 1.35 [1.34, 1.36] | 1.73 [1.71, 1.74] |
+| 1,000,000 | clustered | 10% | 1024 | 1.09 [1.09, 1.10] | **0.48 [0.48, 0.48]** | 1.39 [1.39, 1.40] | 1.46 [1.40, 1.49] |
+| 1,000,000 | prefix | 1% | — | 1.16 [1.15, 1.18] | **0.60 [0.59, 0.61]** | 4.46 [4.40, 4.51] | 1.29 [1.24, 1.33] |
+| 1,000,000 | prefix | 10% | — | 1.06 [1.06, 1.07] | 1.61 [1.59, 1.62] | 1.68 [1.67, 1.69] | 1.53 [1.50, 1.56] |
+| 1,000,000 | prefix | 50% | — | 1.11 [1.11, 1.12] | 1.11 [1.10, 1.12] | 1.41 [1.41, 1.42] | 1.61 [1.58, 1.63] |
+| 10,000,000 | sparse | 0.1% | — | 4.64 [4.60, 4.68] | 1.07 [1.06, 1.08] | **0.57 [0.57, 0.58]** | 38.24 [37.73, 38.61] |
+| 10,000,000 | sparse | 1% | — | 5.33 [5.25, 5.38] | **0.65 [0.64, 0.65]** | **0.63 [0.63, 0.64]** | 52.67 [52.09, 53.01] |
+| 10,000,000 | sparse | 10% | — | 3.78 [3.77, 3.80] | **0.69 [0.69, 0.69]** | 1.23 [1.23, 1.23] | 1.28 [1.28, 1.29] |
+| 10,000,000 | clustered | 1% | 32 | 3.84 [3.81, 3.86] | **0.79 [0.78, 0.79]** | **0.40 [0.40, 0.41]** | 16.03 [15.78, 16.20] |
+| 10,000,000 | clustered | 1% | 1024 | 1.34 [1.34, 1.35] | **0.42 [0.41, 0.42]** | **0.54 [0.54, 0.55]** | 9.72 [9.56, 9.81] |
+| 10,000,000 | clustered | 10% | 32 | 2.65 [2.64, 2.66] | **0.67 [0.67, 0.68]** | **0.79 [0.79, 0.79]** | 1.72 [1.71, 1.74] |
+| 10,000,000 | clustered | 10% | 1024 | 1.10 [1.10, 1.11] | **0.38 [0.38, 0.39]** | **0.74 [0.73, 0.74]** | 1.46 [1.43, 1.48] |
+| 10,000,000 | prefix | 1% | — | 1.07 [1.07, 1.08] | 1.61 [1.60, 1.63] | 1.68 [1.67, 1.69] | 1.54 [1.51, 1.57] |
+| 10,000,000 | prefix | 10% | — | 1.12 [1.11, 1.12] | 1.14 [1.13, 1.16] | 1.23 [1.22, 1.24] | 1.60 [1.57, 1.63] |
+| 10,000,000 | prefix | 50% | — | 1.13 [1.13, 1.14] | **0.98 [0.98, 0.99]** | **0.73 [0.73, 0.74]** | 1.66 [1.63, 1.70] |
+
+† Run 2: 1.00 [0.96, 1.05], `BOUNDARY_RESULT`. The only cell of either table
+whose two runs disagree, and not in direction.
+
+**`expanse_set` over `croaring32_run` (after `run_optimize()`)**, same
+conventions and artifacts.
+
+| Rows | Shape | f | L | build, sorted | build, shuffled | probe | iterate |
+|--:|---|--:|--:|--:|--:|--:|--:|
+| 1,000,000 | sparse | 0.1% | — | 6.26 [6.04, 6.56] | 3.10 [2.96, 3.21] | 1.13 [1.09, 1.16] | 32.49 [32.05, 32.70] |
+| 1,000,000 | sparse | 1% | — | 5.46 [5.40, 5.53] | **0.81 [0.81, 0.82]** | **0.86 [0.85, 0.86]** | 52.62 [52.26, 52.98] |
+| 1,000,000 | sparse | 10% | — | 3.48 [3.47, 3.49] | **0.86 [0.86, 0.86]** | 2.15 [2.14, 2.16] | 1.27 [1.27, 1.28] |
+| 1,000,000 | clustered | 1% | 32 | 3.22 [3.20, 3.25] | **0.96 [0.96, 0.97]** | **0.46 [0.46, 0.46]** | 8.69 [8.56, 8.80] |
+| 1,000,000 | clustered | 1% | 1024 | 1.38 [1.36, 1.40] | **0.48 [0.48, 0.48]** | 1.28 [1.27, 1.28] | 7.94 [7.81, 8.04] |
+| 1,000,000 | clustered | 10% | 32 | 2.37 [2.37, 2.38] | **0.83 [0.82, 0.83]** | **0.27 [0.27, 0.27]** | 7.35 [7.25, 7.42] |
+| 1,000,000 | clustered | 10% | 1024 | 1.03 [1.02, 1.03] | **0.48 [0.48, 0.48]** | **0.64 [0.64, 0.64]** | 8.47 [8.22, 8.63] |
+| 1,000,000 | prefix | 1% | — | 1.12 [1.11, 1.13] | **0.60 [0.59, 0.61]** | 2.61 [2.48, 2.71] | 7.96 [7.72, 8.15] |
+| 1,000,000 | prefix | 10% | — | 1.05 [1.05, 1.06] | 1.60 [1.58, 1.62] | 1.49 [1.49, 1.50] | 8.46 [8.29, 8.64] |
+| 1,000,000 | prefix | 50% | — | 1.11 [1.10, 1.11] | 1.10 [1.09, 1.11] | 1.29 [1.28, 1.29] | 8.60 [8.47, 8.74] |
+| 10,000,000 | sparse | 0.1% | — | 4.53 [4.49, 4.58] | 1.06 [1.05, 1.06] | **0.57 [0.57, 0.58]** | 38.47 [37.99, 38.81] |
+| 10,000,000 | sparse | 1% | — | 5.31 [5.25, 5.34] | **0.64 [0.64, 0.64]** | **0.63 [0.63, 0.64]** | 52.57 [51.86, 53.03] |
+| 10,000,000 | sparse | 10% | — | 3.60 [3.59, 3.62] | **0.68 [0.68, 0.68]** | 1.23 [1.23, 1.23] | 1.28 [1.28, 1.29] |
+| 10,000,000 | clustered | 1% | 32 | 3.26 [3.22, 3.27] | **0.78 [0.78, 0.79]** | **0.37 [0.37, 0.37]** | 8.89 [8.78, 8.98] |
+| 10,000,000 | clustered | 1% | 1024 | 1.23 [1.22, 1.23] | **0.41 [0.41, 0.41]** | **0.77 [0.77, 0.77]** | 8.12 [7.98, 8.21] |
+| 10,000,000 | clustered | 10% | 32 | 2.38 [2.37, 2.39] | **0.66 [0.66, 0.67]** | **0.24 [0.24, 0.24]** | 6.49 [6.44, 6.52] |
+| 10,000,000 | clustered | 10% | 1024 | 1.04 [1.04, 1.04] | **0.38 [0.38, 0.38]** | **0.47 [0.46, 0.47]** | 8.45 [8.25, 8.55] |
+| 10,000,000 | prefix | 1% | — | 1.06 [1.06, 1.07] | 1.60 [1.59, 1.62] | 1.49 [1.48, 1.50] | 8.50 [8.09, 8.67] |
+| 10,000,000 | prefix | 10% | — | 1.12 [1.12, 1.13] | 1.13 [1.10, 1.15] | 1.12 [1.12, 1.13] | 8.56 [8.24, 8.78] |
+| 10,000,000 | prefix | 50% | — | 1.13 [1.12, 1.13] | **0.98 [0.98, 0.99]** | **0.70 [0.70, 0.71]** | 8.67 [8.46, 8.85] |
+
+What the two tables show, every count holding in both runs (same artifacts;
+workload: `search_dv_latency`):
+
+- **Sorted build: `expanse_set` loses all 40 cells**, by 1.06 [1.06, 1.07] to
+  6.32 [6.07, 6.60] against `croaring32` and by 1.03 [1.02, 1.03] to
+  6.26 [6.04, 6.56] against `croaring32_run` (run 1).
+- **Shuffled build: `expanse_set` wins 14 of 20 against each arm**, from
+  0.38 [0.38, 0.39] (`clustered` 10%, L = 1024, 10⁷ rows) to
+  0.98 [0.98, 0.99] (`prefix` 50%, 10⁷ rows), and loses the 6 others: both
+  `sparse` 0.1% cells, `prefix` 10% and 50% at 10⁶ rows, `prefix` 1% and 10%
+  at 10⁷ rows (run 1, intervals against `croaring32`).
+- **Probe: `expanse_set` wins 10 of 20 against `croaring32` and 11 of 20
+  against `croaring32_run`**, losing 9 against each. Against `croaring32` the
+  wins run from 0.40 [0.40, 0.41] to 0.92 [0.91, 0.92] and the losses from
+  1.23 [1.23, 1.23] to 4.46 [4.40, 4.51]; the 20th cell is the † boundary.
+  Against `croaring32_run` the wins run from 0.24 [0.24, 0.24] to
+  0.86 [0.85, 0.86] and the losses from 1.12 [1.12, 1.13] to
+  2.61 [2.48, 2.71] (run 1).
+- **Iteration: `expanse_set` loses all 40 cells**, by 1.27 [1.27, 1.27] to
+  52.78 [52.38, 53.14] against `croaring32` and 1.27 [1.27, 1.28] to
+  52.62 [52.26, 52.98] against `croaring32_run` (run 1). CRoaring's arms are
+  read 256 values per FFI call and the Rust arms one value per `next()`
+  (§7.4), so this column compares read interfaces as well as structures.
+
+Across all ten pairs §7.4 names (800 ratios per run), no ratio is `faster` in
+one run and `slower` in the other; 16 are `BOUNDARY_RESULT` in one run only
+and 12 in both. Every arm's per-cell `ns_per_op` and per-round rows are in the
+artifacts.
+
 <!-- RESULTS:END -->
 
 ## 3. Honest disclosure
@@ -396,11 +522,11 @@ against at least 1.20–2.13 B/position), while `croaring32_run` stays 28.6× to
   CRoaring. Pillar 4 measures CRoaring 5.5.5 with and without run containers,
   on deletion-vector position sets only, from a detached crate
   (`crates/expanse-croaring-bench`) so no CI lane needs a C toolchain.
-* **Pillar 4's numbers so far are one memory census on a laptop.** The byte
-  counts are exact and do not depend on load, but `ExpanseSet`'s requested
-  bytes come from slab pages, and whether those sizes are the same on a host
-  with a different page size is not measured. No wall-clock figure is
-  published for Pillar 4 until the reference host runs it twice.
+* **Pillar 4's memory census is the same on two hosts; its timings are from
+  one.** The byte counts are exact, and the laptop (Apple M1, macOS) and the
+  reference host (x86-64, Linux) give identical counts on every row. The
+  wall-clock cells come from two runs on the reference host only, at one
+  commit, and no other CPU was measured.
 * **Cardinality *and* materialization (#348).** Pillar 1's cardinality cells
   build no result set, isolating algebra compute from allocation. #348 adds a
   materializing arm that builds the result set in three ways — v2 direct
@@ -472,6 +598,10 @@ docs/benchmarks/search_inverted_index/
     ├── baseline_wand.json
     ├── baseline_memory.json
     ├── census_dv_memory_m1.json # Pillar 4 memory census (laptop)
+    ├── baseline_dv_memory.json  # Pillar 4 memory census (reference host, run 1)
+    ├── baseline_dv_memory_run2.json
+    ├── baseline_dv_latency.json # Pillar 4 timed cells (reference host, run 1)
+    ├── baseline_dv_latency_run2.json
     ├── bench_boolean_and.svg
     ├── bench_boolean_and_materialize.svg
     ├── bench_wand_skipscan.svg
