@@ -410,6 +410,31 @@ Fixed before any reference-host data for these arms. A change to a gate, cell, e
 
 **Not evaluated by these dispatches.** The mechanism predictions (fewer branch misses per probe than `scalar`, more misses in flight, fewer L3-miss stalls than `lockstep/<G>/none`) need pinned `perf stat` counter runs. They are a separate step, and no mechanism is claimed for a G1 result until it has run (AGENTS.md §8.9).
 
+### Result: the level-synchronous driver
+
+**Verdict: a trade, not a `PASS`.** On the primary arm `lockstep/64/adaptive_scalar`, G1 (cold-DRAM benefit) and G3 (no dense loss) are met in both dispatches, G2 (no warm loss) fails in both, and G5 was not evaluated: the pull request is still a draft, so its `instruction-counts` job has not run. Every primary cell moved in the same direction in both runs, so G4's replication condition holds for the outcome as reported, including the G2 failure. Under the pre-registration a G1 result with G2 failed is reported as a trade, and it does not justify switching `get_batch` / `contains_batch` to this driver.
+
+Ratios are `R = t(arm) / t(scalar)` with the pre-registered BCa 95% interval (`scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42) over criterion's 20 per-sample times per arm; below 1.000 the arm is faster (workload: `core_batch_lookup`).
+
+| gate | group | run 1 `R` [95% CI] | run 2 `R` [95% CI] | bound on the upper end | verdict |
+|---|---|---|---|---|---|
+| G1 | `map_get_batch/cold_dram/4000000` | 0.710 [0.704, 0.713] | 0.714 [0.712, 0.715] | < 1.000 | met, both runs |
+| G1 | `set_contains_batch/cold_dram/4000000` | 0.770 [0.768, 0.772] | 0.772 [0.770, 0.775] | < 1.000 | met, both runs |
+| G2 | `map_get_batch/warm/100000` | 1.280 [1.278, 1.281] | 1.281 [1.279, 1.283] | ≤ 1.020 | **failed**, both runs |
+| G2 | `set_contains_batch/warm/100000` | 1.201 [1.200, 1.203] | 1.192 [1.191, 1.194] | ≤ 1.020 | **failed**, both runs |
+| G3 | `map_get_batch/dense_sorted/4000632` | 0.939 [0.935, 0.941] | 0.940 [0.938, 0.941] | ≤ 1.020 | met, both runs |
+| G3 | `set_contains_batch/dense_sorted/4000632` | 0.957 [0.954, 0.960] | 0.962 [0.957, 0.967] | ≤ 1.020 | met, both runs |
+| G5 | `instruction-counts`, every existing lookup arm | — | — | within 0.1% of main | not evaluated |
+
+The shipped round-robin driver at its best measured width, `batch/2`, from the same build and runs, for context: cold DRAM 1.022 [1.013, 1.025] and 1.023 [1.020, 1.026] (map), 1.016 [1.012, 1.018] and 1.015 [1.011, 1.018] (set); warm 0.977 [0.975, 0.979] and 0.978 [0.976, 0.981] (map), 0.944 [0.943, 0.946] and 0.943 [0.942, 0.945] (set); dense 1.073 [1.069, 1.075] and 1.075 [1.073, 1.077] (map), 1.108 [1.104, 1.112] and 1.114 [1.108, 1.120] (set). These are figures for this build at `94c51dc8`; the width-sweep table above is at `65fe26b0` and is not restated (workload: `core_batch_lookup`).
+
+*(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0, pinned to CPUs 0-15; commit `94c51dc8`; run 1 [run 48163832354](https://github.com/orieg/expanse/actions/runs/48163832354), artifact [`results/baseline_batch_lookup_lockstep_run1.json`](../results/baseline_batch_lookup_lockstep_run1.json); run 2 [run 48175090027](https://github.com/orieg/expanse/actions/runs/48175090027), artifact [`results/baseline_batch_lookup_lockstep_run2.json`](../results/baseline_batch_lookup_lockstep_run2.json). Both runs were judged undisturbed by the host watcher, with a worst foreign load of 0.09 and 0.11 core-equivalents; neither overlapped another run.)*
+
+No mechanism is claimed for any of these cells. No counter run has been taken for this driver, so the warm loss and the cold gain are measured outcomes only, with their causes unmeasured (AGENTS.md §8.9).
+
+**Exploratory arms, not gated.** The pre-registration named one primary arm; every other `lockstep` arm is reported here and decides nothing. A claim about any of them needs its own pre-registration and fresh runs (AGENTS.md §8.19). `lockstep/64/none`, which issues no hints, measured cold DRAM 0.639 [0.633, 0.641] and 0.643 [0.641, 0.645] (map), 0.639 [0.636, 0.641] and 0.639 [0.637, 0.641] (set); warm 0.944 [0.942, 0.945] and 0.950 [0.948, 0.954] (map), 0.983 [0.982, 0.984] and 0.981 [0.980, 0.983] (set); dense 1.003 [0.998, 1.005] and 1.012 [1.010, 1.014] (map, whose first-run interval contains 1.000, so it has no direction across the two runs), 1.251 [1.246, 1.256] and 1.251 [1.244, 1.256] (set) (workload: `core_batch_lookup`). The remaining exploratory arms (`lockstep/64/line`, `lockstep/32/line`, `lockstep/64/adaptive`, `lockstep/64/dedup`) are in the two artifacts and are not summarised here.
+
+
 ## Benchmark suite vocabulary
 
 
