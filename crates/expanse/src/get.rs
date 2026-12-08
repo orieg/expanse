@@ -1410,18 +1410,24 @@ macro_rules! lockstep_driver {
         const { assert!($g > 0, "a group of 0 makes no progress") };
         let root_ptr = $root as *const Edge;
         let mut last: *const u8 = core::ptr::null();
+        let mut lanes = [Lane {
+            edge: root_ptr,
+            key: 0,
+            level: $level,
+        }; $g];
+        let mut live_idx = [0usize; $g];
         let mut base = 0usize;
         while base < n {
             let m = if n - base < $g { n - base } else { $g };
-            let mut lanes = [Lane {
-                edge: root_ptr,
-                key: 0,
-                level: $level,
-            }; $g];
-            let mut live_idx = [0usize; $g];
+            let keys_g = &$keys[base..base + m];
+            let out_g = &mut $out[base..base + m];
             let mut i = 0;
             while i < m {
-                lanes[i].key = $keys[base + i];
+                lanes[i] = Lane {
+                    edge: root_ptr,
+                    key: keys_g[i],
+                    level: $level,
+                };
                 live_idx[i] = i;
                 i += 1;
             }
@@ -1430,16 +1436,23 @@ macro_rules! lockstep_driver {
                 let mut kept = 0usize;
                 let mut j = 0;
                 while j < live {
-                    let l = live_idx[j];
-                    // SAFETY: forwarded caller contract — every lane holds a
-                    // live edge reachable from `root`.
-                    let r = unsafe { $step::<$pf>(&mut lanes[l], &mut last) };
+                    // SAFETY: `j < live <= m <= G`, and `live_idx[..live]`
+                    // holds lane indices below `m`, written by the init loop
+                    // or by the compaction below (which only copies them).
+                    let l = unsafe { *live_idx.get_unchecked(j) };
+                    // SAFETY: `l < m <= G` (above); the lane holds a live
+                    // edge reachable from `root` — forwarded caller contract.
+                    let r = unsafe { $step::<$pf>(lanes.get_unchecked_mut(l), &mut last) };
                     let done = r.is_some();
-                    $out[base + l] = match r {
-                        Some(v) => v,
-                        None => $placeholder,
-                    };
-                    live_idx[kept] = l;
+                    // SAFETY: `l < m == out_g.len()`.
+                    unsafe {
+                        *out_g.get_unchecked_mut(l) = match r {
+                            Some(v) => v,
+                            None => $placeholder,
+                        };
+                    }
+                    // SAFETY: `kept <= j < G`.
+                    unsafe { *live_idx.get_unchecked_mut(kept) = l };
                     kept += usize::from(!done);
                     j += 1;
                 }
