@@ -1193,6 +1193,10 @@ pub const PF_ADAPTIVE: u8 = 4;
 /// Lockstep driver only: as [`PF_ADAPTIVE`], but a group under one level-2
 /// subtree runs the single-key walk instead of the lockstep sweep.
 pub const PF_ADAPTIVE_SCALAR: u8 = 5;
+/// Lockstep driver only: a group under one level-2 subtree runs the
+/// single-key walk, as under [`PF_ADAPTIVE_SCALAR`]; every other group runs
+/// the lockstep sweep with no hints, as under [`PF_NONE`].
+pub const PF_SCALAR_NOHINT: u8 = 6;
 
 /// Issues a read hint for `ptr` on x86-64 and AArch64. Like
 /// [`prefetch_read`], a hint is architecturally a no-op that may be dropped,
@@ -1428,7 +1432,9 @@ macro_rules! lockstep_driver {
             let m = if n - base < $g { n - base } else { $g };
             let keys_g = &$keys[base..base + m];
             let out_g = &mut $out[base..base + m];
-            if $pf == PF_ADAPTIVE_SCALAR && (keys_g[0] ^ keys_g[m - 1]) >> 16 == 0 {
+            if ($pf == PF_ADAPTIVE_SCALAR || $pf == PF_SCALAR_NOHINT)
+                && (keys_g[0] ^ keys_g[m - 1]) >> 16 == 0
+            {
                 // A group under one level-2 subtree (see `PF_ADAPTIVE`): its
                 // descents share every node above the leaf, so there is no
                 // miss chain to overlap and the lockstep bookkeeping is pure
@@ -1456,6 +1462,19 @@ macro_rules! lockstep_driver {
             if $pf == PF_ADAPTIVE_SCALAR {
                 lockstep_sweep!(
                     PF_LINE,
+                    m,
+                    lanes,
+                    live_idx,
+                    out_g,
+                    last,
+                    $step,
+                    $placeholder
+                );
+            } else if $pf == PF_SCALAR_NOHINT {
+                // The groups the single-key walk did not take: no hints, the
+                // `PF_NONE` sweep itself.
+                lockstep_sweep!(
+                    PF_NONE,
                     m,
                     lanes,
                     live_idx,

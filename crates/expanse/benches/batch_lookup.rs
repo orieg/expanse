@@ -62,7 +62,7 @@
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use expanse_trie::get::{
-    PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE,
+    PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE, PF_SCALAR_NOHINT,
 };
 use expanse_trie::map::ExpanseMap;
 use expanse_trie::set::ExpanseSet;
@@ -167,7 +167,7 @@ macro_rules! set_width_arm {
 /// Level-synchronous driver arms, `lockstep/<G>/<hint mode>`: the driver of
 /// `get::get_map_batch_lockstep` at group size `G` under one read-hint mode
 /// (`none`, `node` — the round-robin driver's shipped hint, `line`,
-/// `dedup`, `adaptive`, `adaptive_scalar`). Compared with `scalar` and with the `batch/<W>` arms above on
+/// `dedup`, `adaptive`, `adaptive_scalar`, `scalar_nohint`). Compared with `scalar` and with the `batch/<W>` arms above on
 /// identical probes.
 macro_rules! map_lockstep_arm {
     ($g:expr, $map:expr, $probes:expr, $out:expr, $(($w:literal, $pf:ident, $name:literal)),*) => {$({
@@ -196,6 +196,23 @@ macro_rules! set_lockstep_arm {
     })*};
 }
 
+/// Census of the group test the `adaptive_scalar` and `scalar_nohint` arms
+/// branch on: of the `G`-key groups the timed loop visits (every whole
+/// `CHUNK` of `probes`, cut into `G`-aligned groups as the driver cuts it),
+/// how many have first and last keys that agree above the two low bytes.
+/// Deterministic: it reads the probe stream, not a clock.
+fn clustered_group_census(label: &str, probes: &[u64]) {
+    let visited = &probes[..probes.len() - probes.len() % CHUNK];
+    for g in [32usize, 64] {
+        let total = visited.len() / g;
+        let clustered = visited
+            .chunks_exact(g)
+            .filter(|grp| (grp[0] ^ grp[g - 1]) >> 16 == 0)
+            .count();
+        eprintln!("group census {label} G={g}: {clustered}/{total} groups clustered");
+    }
+}
+
 fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     let ks = random_keys(pop);
     let probes = mixed_probes(&ks, probe_count);
@@ -204,6 +221,8 @@ fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
 
 fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
     let pop = ks.len();
+    // The set sweep reuses these probes, so one census covers both flavours.
+    clustered_group_census(label, probes);
     let mut map = ExpanseMap::new();
     for &k in ks {
         map.insert(k, !k);
@@ -248,7 +267,9 @@ fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
         (32, PF_ADAPTIVE, "adaptive"),
         (64, PF_ADAPTIVE, "adaptive"),
         (32, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
-        (64, PF_ADAPTIVE_SCALAR, "adaptive_scalar")
+        (64, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
+        (32, PF_SCALAR_NOHINT, "scalar_nohint"),
+        (64, PF_SCALAR_NOHINT, "scalar_nohint")
     );
     g.finish();
 }
@@ -307,7 +328,9 @@ fn set_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
         (32, PF_ADAPTIVE, "adaptive"),
         (64, PF_ADAPTIVE, "adaptive"),
         (32, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
-        (64, PF_ADAPTIVE_SCALAR, "adaptive_scalar")
+        (64, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
+        (32, PF_SCALAR_NOHINT, "scalar_nohint"),
+        (64, PF_SCALAR_NOHINT, "scalar_nohint")
     );
     g.finish();
 }

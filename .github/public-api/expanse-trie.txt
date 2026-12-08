@@ -835,6 +835,7 @@ pub const expanse_trie::get::PF_LINE: u8
 pub const expanse_trie::get::PF_LINE_DEDUP: u8
 pub const expanse_trie::get::PF_NODE: u8
 pub const expanse_trie::get::PF_NONE: u8
+pub const expanse_trie::get::PF_SCALAR_NOHINT: u8
 pub unsafe fn expanse_trie::get::get_map(&expanse_trie::node::Edge, expanse_trie::types::Key, u8) -> core::option::Option<u64>
 pub unsafe fn expanse_trie::get::get_map_batch(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
 pub unsafe fn expanse_trie::get::get_map_batch_lockstep<const G: usize, const PF: u8>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)

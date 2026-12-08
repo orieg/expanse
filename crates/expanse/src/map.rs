@@ -7162,6 +7162,7 @@ mod tests {
     fn batch_lockstep_parity_with_single_get() {
         use crate::get::{
             PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE,
+            PF_SCALAR_NOHINT,
         };
         let mut st = 0x452821E6_38D01377u64;
         let mut random = ExpanseMap::new();
@@ -7181,7 +7182,12 @@ mod tests {
             probes.push(xs64(&mut st));
         }
         let dense_probes: Vec<u64> = (0..40_000u64).collect();
-        for (map, probes) in [(&random, &probes), (&dense, &dense_probes)] {
+        let mixed = clustered_and_spread_probes(&present, &mut st);
+        for (map, probes) in [
+            (&random, &probes),
+            (&dense, &dense_probes),
+            (&random, &mixed),
+        ] {
             let expect: Vec<Option<u64>> = probes.iter().map(|&k| map.get(k)).collect();
             // Both outcomes present, so a driver that answered all-hit or
             // all-miss could not pass.
@@ -7205,13 +7211,47 @@ mod tests {
             check!(PF_LINE_DEDUP; 1, 8, 16, 32, 64);
             check!(PF_ADAPTIVE; 1, 8, 16, 32, 64);
             check!(PF_ADAPTIVE_SCALAR; 1, 8, 16, 32, 64);
+            check!(PF_SCALAR_NOHINT; 1, 3, 8, 16, 32, 64);
         }
+    }
+
+    /// Probes in blocks of 64 that alternate between the two group kinds the
+    /// adaptive lockstep modes tell apart: a spread block (present keys and
+    /// uniform-random misses), a clustered block (one present key and 63
+    /// misses sharing its bytes above the low two), and a block whose first
+    /// and last keys share those bytes while its middle keys are spread, so
+    /// the single-key branch also runs on a group the test misjudges.
+    fn clustered_and_spread_probes(present: &[u64], st: &mut u64) -> Vec<u64> {
+        let mut out = Vec::new();
+        for (b, &k) in present.iter().take(48).enumerate() {
+            let hi = k & !0xFFFF;
+            for j in 0..64u64 {
+                out.push(match b % 3 {
+                    0 if j % 2 == 0 => present[(b * 64 + j as usize) % present.len()],
+                    0 => xs64(st),
+                    1 if j == 31 => k,
+                    1 => hi | ((j * 1021) & 0xFFFF),
+                    _ if j == 0 => k,
+                    _ if j == 63 => hi | 0xFFFF,
+                    _ => present[(b * 64 + j as usize) % present.len()],
+                });
+            }
+        }
+        // Both group kinds present at G = 64.
+        let clustered = out
+            .chunks(64)
+            .filter(|g| (g[0] ^ g[g.len() - 1]) >> 16 == 0)
+            .count();
+        assert!(clustered > 0 && clustered < out.len() / 64);
+        out
     }
 
     /// The same parity requirement for the set flavor's lockstep driver.
     #[test]
     fn batch_lockstep_parity_with_single_contains() {
-        use crate::get::{PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NONE};
+        use crate::get::{
+            PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NONE, PF_SCALAR_NOHINT,
+        };
         use crate::set::ExpanseSet;
         let mut st = 0xA4093822_299F31D0u64;
         let mut random = ExpanseSet::new();
@@ -7231,7 +7271,12 @@ mod tests {
             probes.push(xs64(&mut st));
         }
         let dense_probes: Vec<u64> = (0..40_000u64).collect();
-        for (set, probes) in [(&random, &probes), (&dense, &dense_probes)] {
+        let mixed = clustered_and_spread_probes(&present, &mut st);
+        for (set, probes) in [
+            (&random, &probes),
+            (&dense, &dense_probes),
+            (&random, &mixed),
+        ] {
             let expect: Vec<bool> = probes.iter().map(|&k| set.contains(k)).collect();
             let hits = expect.iter().filter(|&&b| b).count();
             assert!(
@@ -7251,6 +7296,7 @@ mod tests {
             check!(PF_LINE_DEDUP; 8, 64);
             check!(PF_ADAPTIVE; 8, 32, 64);
             check!(PF_ADAPTIVE_SCALAR; 8, 32, 64);
+            check!(PF_SCALAR_NOHINT; 1, 8, 32, 64);
         }
     }
 
