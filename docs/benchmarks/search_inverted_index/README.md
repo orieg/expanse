@@ -56,7 +56,7 @@ skip-scan, and memory footprint.
 | **Skip-scan / advance-to-target** | ✅ `iter().advance_to(n)` (stateful cursor) | ✅ `next_at_or_after(n)` (stateless O(depth) re-descent) **and `cursor().advance_to(n)` (stateful path-reuse cursor, #340)** |
 | **Ordered iteration / range** | ✅ | ✅ `iter` / `range` |
 | **Rank / select** | ✅ `rank` / `select` | ✅ `count_below` / `by_count` |
-| **Run containers (dense RLE)** | ❌ not in `roaring-rs` 0.10 (CRoaring only) | n/a (trie compresses runs structurally) |
+| **Run containers (dense RLE)** | ❌ not in `roaring-rs` 0.10 (CRoaring only; measured in Pillar 4 through `croaring`) | n/a — a whole 256-key block is one 16-byte `FullExpanse` edge, no node |
 | **64-bit docIDs** | via `RoaringTreemap` (map of 32-bit bitmaps) | native |
 | **Serialization** | ✅ portable format | ❌ none today (`mem_used` accounting only) |
 
@@ -289,6 +289,95 @@ half the tracked heap — e.g. 0.52 bits/docID on dense 10^6.
 Full per-size data (including 10^4/10^5 rows for every distribution) is in
 [`results/baseline_memory.json`](results/baseline_memory.json).
 
+### Pillar 4 — Deletion vectors, with CRoaring run containers (METHODOLOGY §7)
+
+A deletion vector is the set of deleted row positions of one data file
+(Iceberg V3 `deletion-vector-v1`, Paimon). §7 pre-registered three position
+shapes — `sparse`, `clustered` runs of length L, and a `prefix` — in data
+files of 10⁶ and 10⁷ rows, and eight arms: `ExpanseSet`, `ExpanseSet32`,
+`roaring-rs` (32- and 64-bit), and CRoaring 5.5.5 (`Bitmap`, `Bitmap64`) as
+built and after `run_optimize()`. Which parameter is sourced and which is
+assumed is §7.2. **Only the memory census has been run so far**; the timed
+cells (build, probe, iteration) await the reference host (§4 below).
+
+**Requested bytes per deleted position, sorted build** *(measured: laptop —
+Apple M1, 8 cores, 16 GiB, macOS; commit `30fa04ad`;
+[`results/census_dv_memory_m1.json`](results/census_dv_memory_m1.json);
+workload: `search_dv_memory`)*. Exact counts: every byte an arm's
+allocations requested, CRoaring's through its memory hook. Lower is better.
+
+| Rows | Shape | f | L | k | `expanse_set` | `expanse_set_shrunk` | `expanse_set32` | `roaring_rs_treemap` | `roaring_rs` | `croaring64` | `croaring64_run` | `croaring32` | `croaring32_run` |
+|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| 1,000,000 | sparse | 0.1% | — | 1,000 | 74.50 | 41.73 | 13.41 | 3.84 | 3.52 | 3.78 | 3.78 | 3.08 | 3.08 |
+| 1,000,000 | sparse | 1% | — | 10,000 | 12.51 | 7.60 | 3.41 | 3.21 | 3.17 | 2.36 | 2.36 | 2.29 | 2.29 |
+| 1,000,000 | sparse | 10% | — | 100,000 | 3.05 | 2.68 | 2.43 | 1.28 | 1.27 | 1.28 | 1.28 | 1.28 | 1.28 |
+| 1,000,000 | clustered | 1% | 32 | 10,000 | 7.81 | 4.94 | 3.00 | 3.00 | 2.97 | 2.67 | 0.2532 | 2.60 | 0.1838 |
+| 1,000,000 | clustered | 1% | 1024 | 10,000 | 6.14 | 1.64 | 0.6044 | 2.31 | 2.28 | 2.28 | 0.0976 | 2.21 | 0.0306 |
+| 1,000,000 | clustered | 10% | 32 | 100,000 | 2.41 | 2.04 | 2.21 | 1.28 | 1.27 | 1.28 | 0.1308 | 1.27 | 0.1239 |
+| 1,000,000 | clustered | 10% | 1024 | 100,000 | 0.7424 | 0.4557 | 0.5116 | 1.22 | 1.21 | 1.21 | 0.0166 | 1.20 | 0.0097 |
+| 1,000,000 | prefix | 1% | — | 10,000 | 5.79 | 1.69 | 0.4704 | 0.8640 | 0.8320 | 0.8482 | 0.0294 | 0.8230 | 0.0042 |
+| 1,000,000 | prefix | 10% | — | 100,000 | 0.6765 | 0.1850 | 0.4082 | 0.1683 | 0.1651 | 0.1679 | 0.0041 | 0.1644 | 0.0006 |
+| 1,000,000 | prefix | 50% | — | 500,000 | 0.1862 | 0.0961 | 0.3813 | 0.1322 | 0.1316 | 0.1330 | 0.0020 | 0.1316 | 0.0006 |
+| 10,000,000 | sparse | 0.1% | — | 10,000 | 24.87 | 21.59 | 13.09 | 3.96 | 3.93 | 4.02 | 4.02 | 3.06 | 3.06 |
+| 10,000,000 | sparse | 1% | — | 100,000 | 6.99 | 6.46 | 3.33 | 3.21 | 3.21 | 2.38 | 2.38 | 2.29 | 2.29 |
+| 10,000,000 | sparse | 10% | — | 1,000,000 | 2.57 | 2.53 | 3.02 | 1.26 | 1.26 | 1.27 | 1.27 | 1.26 | 1.26 |
+| 10,000,000 | clustered | 1% | 32 | 100,000 | 3.18 | 2.89 | 2.73 | 2.93 | 2.93 | 2.65 | 0.2731 | 2.56 | 0.1765 |
+| 10,000,000 | clustered | 1% | 1024 | 100,000 | 0.8320 | 0.5453 | 0.6764 | 2.13 | 2.13 | 2.22 | 0.1078 | 2.14 | 0.0291 |
+| 10,000,000 | clustered | 10% | 32 | 1,000,000 | 1.93 | 1.90 | 2.01 | 1.26 | 1.26 | 1.27 | 0.1333 | 1.26 | 0.1237 |
+| 10,000,000 | clustered | 10% | 1024 | 1,000,000 | 0.2825 | 0.2497 | 0.5823 | 1.23 | 1.23 | 1.22 | 0.0186 | 1.21 | 0.0090 |
+| 10,000,000 | prefix | 1% | — | 100,000 | 0.6765 | 0.1850 | 0.4082 | 0.1683 | 0.1651 | 0.1679 | 0.0041 | 0.1644 | 0.0006 |
+| 10,000,000 | prefix | 10% | — | 1,000,000 | 0.1251 | 0.0760 | 0.3808 | 0.1319 | 0.1316 | 0.1324 | 0.0013 | 0.1317 | 0.0006 |
+| 10,000,000 | prefix | 50% | — | 5,000,000 | 0.0768 | 0.0670 | 0.4393 | 0.1270 | 0.1270 | 0.1283 | 0.0022 | 0.1267 | 0.0006 |
+
+The `shuffled` build of every arm, the allocation counts, `mem_used()` and the
+portable sizes are in the artifact. The 10⁶-row `prefix` 10% cell and the
+10⁷-row `prefix` 1% cell hold the same 100,000 positions, and every arm reads
+the same on both.
+
+**Against the pre-registration (§7.5–§7.6), per cell and order** (same artifact):
+
+- **K1–K3 hold on all 20 cells.** The Rust generator reproduces
+  `scripts/dv_bounds.py` on every cell, and CRoaring's portable size equals
+  the module's prediction exactly for all four CRoaring arms in both orders —
+  so `croaring64`'s size is the body Velox's writer emits for the same
+  positions. K4's floor (16 B per whole 256-block) holds everywhere; on
+  `prefix` 50% at 10⁷ rows `mem_used()` is 323,968 B against a floor of
+  312,496 B.
+- **K4's order clause is refuted on 7 of 20 cells** (amendment A1, §7.10):
+  `ExpanseSet::mem_used()` differs between the sorted and shuffled builds of
+  the dense sets, by 64 B on the 10⁶-row `prefix` 1% cell and by up to
+  4,928 B on `prefix` 50% at 10⁷ rows. A 257-position prefix reproduces it
+  outside the harness. Cause not investigated.
+- **M1 confirmed** (24 of 24): `run_optimize()` changes nothing on a sparse
+  cell, as `dv_bounds` derived.
+- **M2 confirmed** (16 of 16): on every `prefix` cell and both 10⁷-row
+  L = 1024 cells `expanse_set` requests more than `croaring32_run` — between
+  28.6× (`clustered` 1%, L = 1024, 10⁷ rows) and 1,377.5× (`prefix` 1%, 10⁶
+  rows) more on the sorted build.
+- **M3 confirmed on 2 of 8, refuted on 6.** `expanse_set` requests fewer bytes
+  than `croaring32` (the no-run form Velox writes) only on the sorted builds of
+  `prefix` 10% and 50% at 10⁷ rows (125,120 against 131,658 B; 384,000 against
+  633,402 B). It requests more on both 10⁶-row M3 cells and on every
+  shuffled build. `expanse_set_shrunk`, a row the prediction did not name, is
+  below `croaring32` on six of the eight (not on the 10⁶-row `prefix` 10% cell,
+  18,496 and 22,592 B against 16,438 B).
+- **M4 confirmed** (12 of 12): every `sparse` cell is a loss to `croaring32`,
+  from 2.0× (`sparse` 10%, 10⁷ rows) to 24× (`sparse` 0.1%, 10⁶ rows).
+- **M5 refuted on 7 of 40.** `expanse_set32` requests more than `expanse_set`
+  on the sorted builds of `prefix` 50% at 10⁶ rows and, at 10⁷ rows, of
+  `sparse` 10%, `clustered` 10% (L = 32 and L = 1024, the latter also
+  shuffled), `prefix` 10% and `prefix` 50% — by 1.02× to 5.72×, the largest on
+  `prefix` 50% at 10⁷ rows, where its `mem_used()` is 1,409,600 B against
+  `expanse_set`'s 323,968 B. Why the 32-bit trie does not approach the 64-bit
+  trie's full-block floor on dense sets is not investigated here.
+- **M6 confirmed** (56 of 56).
+
+Not pre-registered, so reported as an observation only: on three of the four
+`clustered` L = 1024 cells (all but 1% at 10⁶ rows) `expanse_set`'s sorted
+build requests less than every no-run Roaring arm (0.28–0.83 B/position
+against at least 1.20–2.13 B/position), while `croaring32_run` stays 28.6× to
+76.9× below it on the same cells.
+
 <!-- RESULTS:END -->
 
 ## 3. Honest disclosure
@@ -303,8 +392,15 @@ Full per-size data (including 10^4/10^5 rows for every distribution) is in
   same `median_ns_per_op` harness config on the same host.
 * **Baseline is `roaring-rs` 0.10, not CRoaring.** `roaring-rs` has only array
   and bitmap containers (no run containers). CRoaring's run containers would
-  compress dense/contiguous data further; this suite makes **no** claim about
-  CRoaring. A `croaring` arm is future work.
+  compress dense/contiguous data further; Pillars 1–3 make **no** claim about
+  CRoaring. Pillar 4 measures CRoaring 5.5.5 with and without run containers,
+  on deletion-vector position sets only, from a detached crate
+  (`crates/expanse-croaring-bench`) so no CI lane needs a C toolchain.
+* **Pillar 4's numbers so far are one memory census on a laptop.** The byte
+  counts are exact and do not depend on load, but `ExpanseSet`'s requested
+  bytes come from slab pages, and whether those sizes are the same on a host
+  with a different page size is not measured. No wall-clock figure is
+  published for Pillar 4 until the reference host runs it twice.
 * **Cardinality *and* materialization (#348).** Pillar 1's cardinality cells
   build no result set, isolating algebra compute from allocation. #348 adds a
   materializing arm that builds the result set in three ways — v2 direct
@@ -346,7 +442,18 @@ Full per-size data (including 10^4/10^5 rows for every distribution) is in
 
 # Deterministic instruction counts (Linux + valgrind):
 cargo bench -p expanse-trie --bench search_instructions
+
+# Pillar 4, deletion vectors (needs a C compiler; 12 round processes):
+./docs/benchmarks/search_inverted_index/run.sh --dv
+./docs/benchmarks/search_inverted_index/run.sh --dv --quick   # into results/quick/
+# The memory census alone, on a host without /proc load windows:
+python3 docs/benchmarks/search_inverted_index/scripts/run_dv.py \
+  --census-only docs/benchmarks/search_inverted_index/results/census_dv_memory_<host>.json
 ```
+
+On a pull request, `/benchmark search_inverted_index_dv` runs `run_all.py --dv`
+on the reference host and uploads `results/baseline_dv_latency.json` and
+`results/baseline_dv_memory.json`.
 
 ### Directory structure
 
@@ -357,12 +464,14 @@ docs/benchmarks/search_inverted_index/
 ├── run.sh                       # 1-command reproduction runner
 ├── scripts/
 │   ├── theme.py                 # Shared dual-theme SVG styling
-│   ├── run_all.py               # Master orchestrator (3 wall-clock benches + charts)
+│   ├── run_all.py               # Master orchestrator (3 wall-clock benches + charts; --dv)
+│   ├── run_dv.py                # Pillar 4 runner (deletion vectors, CRoaring arms)
 │   └── generate_charts.py       # Dual-theme SVG generator (self-labels wins/losses)
 └── results/                     # Raw JSON telemetry + generated SVGs
     ├── baseline_boolean.json
     ├── baseline_wand.json
     ├── baseline_memory.json
+    ├── census_dv_memory_m1.json # Pillar 4 memory census (laptop)
     ├── bench_boolean_and.svg
     ├── bench_boolean_and_materialize.svg
     ├── bench_wand_skipscan.svg
