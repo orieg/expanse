@@ -144,6 +144,9 @@ jobs:
               # `expanse-dns-bench` is detached the same way and links a C
               # trie from a submodule no job here checks out.
               - '!crates/expanse-dns-bench/**'
+              # `expanse-croaring-bench` is detached the same way and compiles
+              # CRoaring (C) for the inverted-index suite's deletion-vector arms.
+              - '!crates/expanse-croaring-bench/**'
               - 'include/**'
               - 'tests/cpp/**'
               - 'fuzz/**'
@@ -223,6 +226,8 @@ jobs:
               # Same scope, same reason: the DNS suite's C-arm binaries carry
               # shape tables `lint` checks and nothing here compiles.
               - 'crates/expanse-dns-bench/**'
+              # And the CRoaring deletion-vector binaries, for the same reason.
+              - 'crates/expanse-croaring-bench/**'
               # The committed snapshot `public-api` diffs the live Rust surface
               # against. Without this a PR that edits only the snapshot -- the
               # `--write` regeneration a reviewer is meant to see -- skips the

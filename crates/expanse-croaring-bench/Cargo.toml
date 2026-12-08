@@ -1,0 +1,44 @@
+# Detached from the root workspace on purpose, as `expanse-hot-bench` and
+# `expanse-dns-bench` are.
+#
+# This crate links CRoaring, a C library, through `croaring` / `croaring-sys`
+# (which compile the vendored CRoaring amalgamation with `cc`), into benchmark
+# binaries that are never published. The root workspace's
+# `cargo check --workspace --all-targets` (the `Core / MSRV 1.88 Build` job)
+# must not reach it: `croaring` 2.9 declares `rust-version = "1.95.0"`, above
+# the workspace floor, and every contributor and CI lane would otherwise need a
+# C toolchain for a benchmark they are not running. The suite runner builds it
+# explicitly with `--manifest-path`.
+#
+# It is a crate of its own, not a feature of `expanse-hot-bench`: that crate
+# compiles HOT at `-march=haswell` and interposes the C allocator with
+# `-Wl,--wrap`, which neither belongs in these cells nor links on macOS; and
+# not of `expanse-dns-bench`, whose build script requires the Knot submodule.
+# Pre-registration: docs/benchmarks/search_inverted_index/METHODOLOGY.md §7.
+[package]
+name = "expanse-croaring-bench"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "CRoaring deletion-vector comparison arms for the inverted-index suite; bench-only, not published"
+
+[workspace]
+
+[dependencies]
+expanse-trie = { path = "../expanse" }
+# Exact pins (AGENTS.md section 6.5, `allow-dependency`): both are Apache-2.0,
+# on deny.toml's allow list. croaring-sys 5.5.5 is the newest release older
+# than a month at pre-registration; 5.6.x was days old.
+croaring = { version = "=2.9.0", default-features = false, features = ["std"] }
+croaring-sys = "=5.5.5"
+# The suite's pure-Rust twin, the version `crates/expanse` already pins.
+roaring = "=0.10.12"
+serde_json = "1.0"
+
+# The root workspace's bench profile: thin LTO, one codegen unit.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

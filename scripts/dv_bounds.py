@@ -67,7 +67,6 @@ Usage:
 
 from __future__ import annotations
 
-import math
 import sys
 
 MASK64 = (1 << 64) - 1

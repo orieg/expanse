@@ -99,6 +99,7 @@ on:
           - search_boolean
           - search_wand
           - search_memory
+          - search_inverted_index_dv
           - zset_zadd
           - zset_range
           - zset_rank
@@ -1372,6 +1373,29 @@ jobs:
                   --run-id "$RUN_URL" \
                   | tee bench-output.txt
                 ;;
+              "search_inverted_index_dv")
+                # The inverted-index suite's deletion-vector cells (METHODOLOGY
+                # section 7): CRoaring arms compiled by the detached crate
+                # `crates/expanse-croaring-bench` from the vendored amalgamation
+                # in `croaring-sys`, so the only prerequisite beyond cargo is a C
+                # compiler. A missing one is fatal and named (AGENTS.md section
+                # 8.1). This step already holds the bench lock and the pin, so
+                # the runner is invoked directly rather than through run.sh.
+                MISSING=""
+                for tool in python3 "${CC:-cc}"; do
+                  command -v "$tool" >/dev/null 2>&1 || MISSING="$MISSING $tool"
+                done
+                if [ -n "$MISSING" ]; then
+                  echo "::error::suite '$SUITE' needs, and this runner lacks:$MISSING. No benchmark was run."
+                  echo "fail_reason=missing_prerequisite:$SUITE" >> "$GITHUB_OUTPUT"
+                  exit 1
+                fi
+                python3 docs/benchmarks/search_inverted_index/scripts/run_all.py \
+                  --dv \
+                  --host-desc "$HOST_DESC" \
+                  --run-id "$RUN_URL" \
+                  | tee bench-output.txt
+                ;;
               "hashbrown_comparison")
                 # The hashbrown comparison's single-process pillars through the
                 # suite's own runner: one process per round (9 rounds), BCa 95%
@@ -2607,6 +2631,7 @@ jobs:
             docs/benchmarks/patricia_comparison/results/counters_prefix_scan_d2_*.json \
             docs/benchmarks/hashbrown_comparison/results/baseline_*.json \
             docs/benchmarks/dns_names/results/baseline_*.json \
+            docs/benchmarks/search_inverted_index/results/baseline_dv_*.json \
             docs/benchmarks/hot_comparison/results/baseline_string_memory.json \
             docs/benchmarks/hot_comparison/results/baseline_string_latency.json \
             docs/benchmarks/hot_comparison/results/baseline_string_sensitivity.json \
