@@ -989,6 +989,7 @@ impl MapCore {
         match &self.root {
             Root::Empty => None,
             Root::Leaf { ptr, pop } => {
+                descent_visit!(Leaf);
                 let pop = *pop;
                 let kptr = ptr.as_ptr().cast::<u64>();
                 let at = if pop <= 4 {

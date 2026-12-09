@@ -1116,6 +1116,15 @@ jobs:
         shell: bash
         run: bash scripts/test_collector_census.sh
 
+      # The descent-visit counters (`descent-visits`, Refs #1249) are compiled
+      # out by default too. The script discovers the gated integration
+      # targets, which pin exact visit counts per node form and check the real
+      # descent against the validator walker, and fails if any binary runs
+      # zero tests.
+      - name: Test with the descent-visit counters armed
+        shell: bash
+        run: bash scripts/test_descent_visits.sh
+
       # The Hypothesis D inverse features (METHODOLOGY.md §11, AGENTS.md §2.7):
       # every arm is a production default now, so these features restore the
       # state each replaced and keep the default ablatable. The stripe unit
