@@ -196,13 +196,20 @@ fn iter_batched_matches_iter_after_removals() {
             set.insert(k);
             map.insert(k, value_of(k));
         }
+        let mut model: BTreeSet<u64> = keys.iter().copied().collect();
         for (i, &k) in keys.iter().enumerate() {
             if i % 3 != 0 {
                 set.remove(k);
                 map.remove(k);
+                model.remove(&k);
             }
         }
         let want_s: Vec<u64> = set.iter().collect();
+        let model: Vec<u64> = model.into_iter().collect();
+        assert_eq!(
+            want_s, model,
+            "{name}: set after removals differs from the model"
+        );
         check_set_all_n!(&set, &want_s, name);
         let want_m: Vec<(u64, u64)> = map.iter().collect();
         check_map_all_n!(&map, &want_m, name);
