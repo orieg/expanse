@@ -50,6 +50,7 @@ SECTIONS
     . = ALIGN(. - 0x580, 4096) + 0x580;
     *(.text.JudyLDel)
     . = ALIGN(. - 0x0c0, 4096) + 0x0c0;
+    *(.text._R*12expanse_trie10mutate_map17map_remove_popcntK*)
     *(.text._R*12expanse_trie10mutate_map10map_removeK*)
     . = ALIGN(. - 0xd00, 4096) + 0xd00;
     *(.text._R*12expanse_trie4leaf18map_realloc_remove)

@@ -3,7 +3,9 @@
 //! [`ExpanseDnsMap`] stores a `u64` under each name and answers the three
 //! lookups a name index is asked for: the name itself, the closest stored
 //! ancestor of a name, and the greatest stored name at or before a name in
-//! canonical order.
+//! canonical order. It is walked in canonical order, whole
+//! ([`ExpanseDnsMap::for_each`]) or a name at a time
+//! ([`ExpanseDnsMap::successor_name`]).
 //!
 //! # Stored key
 //!
@@ -1158,6 +1160,127 @@ impl ExpanseDnsMap {
         let key = unsafe { core::slice::from_raw_parts(key.as_ptr().cast::<u8>(), len) };
         Some((decode_key(key, out), value))
     }
+
+    /// The first stored name in canonical order: writes its wire name to
+    /// the front of `out` and returns its length and its value. `None` on an
+    /// empty map.
+    ///
+    /// The root name sorts before every other name, so this is the root
+    /// when it is stored. With [`successor_name`](Self::successor_name) it
+    /// starts a walk of the map that needs no state but the last name seen.
+    #[must_use]
+    pub fn first_name(&self, out: &mut [u8; WIRE_NAME_MAX]) -> Option<(usize, u64)> {
+        let mut key = [0u8; KEY_OUT];
+        let (len, value) = self.inner.first_key(&mut key)?;
+        Some((decode_key(&key[..len], out), value))
+    }
+
+    /// The least stored name strictly after `name` in canonical order
+    /// (RFC 4034 §6.1): writes its wire name to the front of `out` and
+    /// returns its length and its value. `None` when no stored name is
+    /// after `name`, and when `name` is not a wire name.
+    ///
+    /// `name` need not be stored. This is the mirror of
+    /// [`predecessor_name`](Self::predecessor_name), which includes `name`
+    /// itself; the name written is in the same form, ASCII letters in lower
+    /// case. For a stored `name` it is the next owner name of the zone, the
+    /// "next domain name" of an NSEC record, short of the wrap from the last
+    /// name back to the first, which is the caller's.
+    ///
+    /// Each call is a lookup from the root and keeps nothing between calls,
+    /// so a walk by repeated calls may insert and remove between them: it
+    /// visits every name after the one it holds that is stored when it gets
+    /// there. [`for_each`](Self::for_each) visits the whole map with less
+    /// work per name.
+    ///
+    /// ```
+    /// use expanse_trie::dns::{ExpanseDnsMap, WIRE_NAME_MAX};
+    ///
+    /// let mut zone = ExpanseDnsMap::new();
+    /// zone.insert(b"\x07example\x03com\0", 1).unwrap();
+    /// zone.insert(b"\x03WWW\x07example\x03com\0", 2).unwrap();
+    /// let mut next = [0u8; WIRE_NAME_MAX];
+    /// let (len, value) = zone
+    ///     .successor_name(b"\x04mail\x07example\x03com\0", &mut next)
+    ///     .unwrap();
+    /// assert_eq!((&next[..len], value), (&b"\x03www\x07example\x03com\0"[..], 2));
+    /// assert_eq!(zone.successor_name(b"\x03www\x07example\x03com\0", &mut next), None);
+    /// ```
+    #[must_use]
+    pub fn successor_name(
+        &self,
+        name: &[u8],
+        out: &mut [u8; WIRE_NAME_MAX],
+    ) -> Option<(usize, u64)> {
+        let mut buf = KeyBuf::new();
+        let w = buf.encode(name).ok()?;
+        let mut key = [0u8; KEY_OUT];
+        let (len, value) = self.inner.key_after(buf.bytes(w), &mut key)?;
+        Some((decode_key(&key[..len], out), value))
+    }
+
+    /// Calls `f` with every stored name and its value, in canonical order
+    /// (RFC 4034 §6.1).
+    ///
+    /// The name is a wire name in the form the map stores, ASCII letters in
+    /// lower case, and the slice is valid for that call only. The map is
+    /// borrowed for the whole walk, so `f` cannot change it; a walk that
+    /// must is written with [`first_name`](Self::first_name) and
+    /// [`successor_name`](Self::successor_name).
+    ///
+    /// ```
+    /// use expanse_trie::dns::ExpanseDnsMap;
+    ///
+    /// let mut zone = ExpanseDnsMap::new();
+    /// zone.insert(b"\x03www\x07example\x03com\0", 2).unwrap();
+    /// zone.insert(b"\x07example\x03com\0", 1).unwrap();
+    /// zone.insert(b"\x03org\0", 3).unwrap();
+    /// let mut seen = Vec::new();
+    /// zone.for_each(|name, value| seen.push((name.to_vec(), value)));
+    /// assert_eq!(
+    ///     seen,
+    ///     [
+    ///         (b"\x07example\x03com\0".to_vec(), 1),
+    ///         (b"\x03www\x07example\x03com\0".to_vec(), 2),
+    ///         (b"\x03org\0".to_vec(), 3),
+    ///     ]
+    /// );
+    /// ```
+    pub fn for_each(&self, mut f: impl FnMut(&[u8], u64)) {
+        let mut name = [0u8; WIRE_NAME_MAX];
+        self.inner.for_each(&mut |key: &[u8], value: u64| {
+            let len = decode_key(key, &mut name);
+            f(&name[..len], value);
+        });
+    }
+
+    /// Removes every name and leaves an empty map that takes inserts as a
+    /// new one does.
+    ///
+    /// The map's blocks and the pages its allocator would keep for reuse go
+    /// back to the system allocator, as after
+    /// [`shrink_to_fit`](Self::shrink_to_fit) on a map emptied by removals:
+    /// [`mem_used`](Self::mem_used) reads 0 afterwards and a following
+    /// `shrink_to_fit` finds nothing to give back. Unlike `Vec::clear`, it
+    /// keeps no capacity, so a map refilled after `clear` takes its pages
+    /// from the system again. It costs a walk of the whole map; dropping the
+    /// map does the same walk and does not need a `clear` first.
+    ///
+    /// ```
+    /// use expanse_trie::dns::ExpanseDnsMap;
+    ///
+    /// let mut zone = ExpanseDnsMap::new();
+    /// zone.insert(b"\x07example\x03com\0", 1).unwrap();
+    /// zone.clear();
+    /// assert!(zone.is_empty());
+    /// assert_eq!(zone.mem_used(), 0);
+    /// assert_eq!(zone.get(b"\x07example\x03com\0"), None);
+    /// zone.insert(b"\x07example\x03org\0", 2).unwrap();
+    /// assert_eq!(zone.len(), 1);
+    /// ```
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
 }
 
 #[cfg(test)]
@@ -1566,5 +1689,333 @@ mod tests {
             assert_eq!(zone.remove(w), model.remove(&key));
         }
         assert!(zone.is_empty());
+    }
+
+    /// The model of the ordered tests: lower-case labels, rightmost first,
+    /// whose derived order is the canonical one. It is computed from the
+    /// wire name alone, not through the encoder.
+    type Model = BTreeMap<Vec<Vec<u8>>, u64>;
+
+    fn model_key(w: &[u8]) -> Vec<Vec<u8>> {
+        labels_of(w).into_iter().rev().collect()
+    }
+
+    /// The wire name of a model key, which is in lower case.
+    fn model_wire(key: &[Vec<u8>]) -> Vec<u8> {
+        let labels: Vec<&[u8]> = key.iter().rev().map(Vec::as_slice).collect();
+        wire(&labels)
+    }
+
+    fn model_after(model: &Model, w: &[u8]) -> Option<(Vec<u8>, u64)> {
+        use core::ops::Bound::{Excluded, Unbounded};
+        model
+            .range((Excluded(model_key(w)), Unbounded))
+            .next()
+            .map(|(k, v)| (model_wire(k), *v))
+    }
+
+    fn successor(zone: &ExpanseDnsMap, w: &[u8]) -> Option<(Vec<u8>, u64)> {
+        let mut out = [0xEEu8; WIRE_NAME_MAX];
+        zone.successor_name(w, &mut out)
+            .map(|(len, v)| (out[..len].to_vec(), v))
+    }
+
+    fn first(zone: &ExpanseDnsMap) -> Option<(Vec<u8>, u64)> {
+        let mut out = [0xEEu8; WIRE_NAME_MAX];
+        zone.first_name(&mut out)
+            .map(|(len, v)| (out[..len].to_vec(), v))
+    }
+
+    fn traversal(zone: &ExpanseDnsMap) -> Vec<(Vec<u8>, u64)> {
+        let mut seen = Vec::new();
+        zone.for_each(|name, value| seen.push((name.to_vec(), value)));
+        seen
+    }
+
+    fn model_traversal(model: &Model) -> Vec<(Vec<u8>, u64)> {
+        model.iter().map(|(k, v)| (model_wire(k), *v)).collect()
+    }
+
+    /// The whole map by `first_name` and repeated `successor_name`.
+    fn walk(zone: &ExpanseDnsMap) -> Vec<(Vec<u8>, u64)> {
+        let mut seen = Vec::new();
+        let mut at = first(zone);
+        while let Some((name, value)) = at {
+            at = successor(zone, &name);
+            seen.push((name, value));
+        }
+        seen
+    }
+
+    /// Names of the shapes the trie stores differently: more siblings under
+    /// one parent than a leaf block holds, at two depths; names of 255
+    /// octets, with and without octets the key writes as two; 63-octet
+    /// labels; labels of the octets `0x00..=0x02`; labels of `0xFF`, whose
+    /// chunk is the greatest a node can hold; upper-case spellings.
+    fn shaped_names() -> Vec<Vec<u8>> {
+        let mut names = Vec::new();
+        for i in 0..40u32 {
+            let host = std::format!("{}{i:02}", if i % 2 == 0 { "h" } else { "H" });
+            names.push(wire(&[host.as_bytes(), b"Example", b"com"]));
+            names.push(wire(&[
+                host.as_bytes(),
+                b"deep",
+                b"zone",
+                b"example",
+                b"COM",
+            ]));
+            // Siblings that differ in their first octet under a short parent.
+            names.push(wire(&[
+                &[b'a' + (i % 26) as u8, b'0' + (i / 26) as u8],
+                b"io",
+            ]));
+        }
+        names.push(wire(&[b"example", b"com"]));
+        names.push(wire(&[b"com"]));
+        let (x, y, z) = ([b'x'; LABEL_MAX], [b'Y'; LABEL_MAX], [b'z'; 61]);
+        // 255 octets: three 63-octet labels and one of 61.
+        for last in *b"aBc" {
+            let mut tail = z;
+            tail[60] = last;
+            names.push(wire(&[&tail, &x, &y, &x]));
+            names.push(wire(&[&x, &y, &x, &tail]));
+        }
+        names.push(wire(&[&x]));
+        names.push(wire(&[&x, &y]));
+        // 255 octets, every label octet one the key writes as two: a key of
+        // the greatest length, held by a chain of nodes.
+        let (e0, e1, e2) = ([0u8; LABEL_MAX], [1u8; LABEL_MAX], [2u8; LABEL_MAX]);
+        for last in 0..=3u8 {
+            let mut tail = [last; 61];
+            tail[0] = 2;
+            names.push(wire(&[&tail, &e0, &e1, &e2]));
+            names.push(wire(&[&e2, &e1, &e0, &tail]));
+        }
+        for label in [
+            &[0u8][..],
+            &[1],
+            &[2],
+            &[3],
+            &[0, 0],
+            &[1, 1],
+            &[2, 2],
+            &[2, 3],
+            &[0, 1, 2, 3, 0, 1, 2, 3, 0],
+        ] {
+            names.push(wire(&[label]));
+            names.push(wire(&[label, b"example", b"com"]));
+            names.push(wire(&[b"www", label]));
+        }
+        let ff = [0xFFu8; 16];
+        names.push(wire(&[&ff[..8]]));
+        names.push(wire(&[&ff[..7]]));
+        names.push(wire(&[b"a", &ff[..8]]));
+        names.push(wire(&[&ff[..8], &ff[..8]]));
+        names.push(wire(&[&ff]));
+        for name in &names {
+            assert!(name.len() <= WIRE_NAME_MAX);
+        }
+        assert!(names.iter().any(|n| n.len() == WIRE_NAME_MAX));
+        names
+    }
+
+    /// A zone and its model: the shaped names, then `random` generated ones.
+    fn build_zone(seed: u64, random: usize, root: bool) -> (ExpanseDnsMap, Model, Vec<Vec<u8>>) {
+        let mut rng = XorShift(seed | 1);
+        let mut names = shaped_names();
+        if root {
+            names.push(wire(&[]));
+        }
+        let want = names.len() + random;
+        while names.len() < want {
+            let w = gen_name(&mut rng);
+            if root || w.len() > 1 {
+                names.push(w);
+            }
+        }
+        let mut zone = ExpanseDnsMap::new();
+        let mut model = Model::new();
+        for (i, w) in names.iter().enumerate() {
+            assert_eq!(
+                zone.insert(w, i as u64).unwrap(),
+                model.insert(model_key(w), i as u64),
+                "{w:?}"
+            );
+        }
+        assert_eq!(zone.len(), model.len() as u64);
+        (zone, model, names)
+    }
+
+    /// `for_each` yields the model's sequence, names in lower case; the walk
+    /// by `first_name` and `successor_name` yields the same; and
+    /// `successor_name` is the model's strictly-greater neighbour for stored
+    /// names in either case, absent names, the root, and names after every
+    /// stored one, on a zone that holds the root and on one that does not.
+    #[test]
+    fn traversal_and_successor_agree_with_a_model() {
+        let random = if cfg!(miri) { 60 } else { 3_000 };
+        for root in [true, false] {
+            let (zone, model, names) = build_zone(0x7EA5_0FD0_5EED, random, root);
+            let want = model_traversal(&model);
+            assert_eq!(traversal(&zone), want);
+            assert_eq!(walk(&zone), want);
+            assert_eq!(first(&zone), want.first().cloned());
+            assert!(
+                want.iter()
+                    .all(|(n, _)| !n.iter().any(u8::is_ascii_uppercase))
+            );
+            assert_eq!(want.first().is_some_and(|(n, _)| n == b"\0"), root);
+
+            // The root is before every other name: its successor is the
+            // first name that is not the root, stored or not.
+            let after_root = want.iter().find(|(n, _)| n != b"\0").cloned();
+            assert_eq!(successor(&zone, b"\0"), after_root);
+
+            let mut rng = XorShift(0x5CC5_50A1_5EED | 1);
+            let (mut absent, mut ends) = (0, 0);
+            let probes = if cfg!(miri) { 150 } else { 20_000 };
+            let stored = names.iter().cloned();
+            let drawn = (0..probes).map(|_| gen_name(&mut rng));
+            for probe in stored.chain(drawn) {
+                let want = model_after(&model, &probe);
+                assert_eq!(successor(&zone, &probe), want, "{probe:?}");
+                let upper = probe.to_ascii_uppercase();
+                assert_eq!(successor(&zone, &upper), want, "{upper:?}");
+                absent += usize::from(!model.contains_key(&model_key(&probe)));
+                ends += usize::from(want.is_none());
+            }
+            assert!(absent > 0, "no probe was absent");
+            assert!(ends > 0, "no probe was the last name");
+
+            // After every stored name: the greatest label there is, at the
+            // top and below the last stored name.
+            let top = [0xFFu8; LABEL_MAX];
+            let last = &want.last().expect("a populated zone").0;
+            for probe in [wire(&[&top, &top]), wire(&[&top, &top, &top])] {
+                assert!(canonical(&probe, last) == Ordering::Greater);
+                assert_eq!(successor(&zone, &probe), None);
+            }
+            // Not a wire name: it names nothing.
+            assert_eq!(successor(&zone, b"\x03co"), None);
+        }
+    }
+
+    /// A walk by `successor_name` holds no position in the map, so names
+    /// may be removed under it: the name it stands on, and names ahead of
+    /// it. Each step is the model's answer after the same removals. The walk
+    /// ends with the map emptied by those removals and the ones that follow,
+    /// where every traversal is empty.
+    #[test]
+    fn a_successor_walk_survives_removals() {
+        let random = if cfg!(miri) { 40 } else { 1_500 };
+        let (mut zone, mut model, names) = build_zone(0x0A1C_DE1E_5EED, random, true);
+        let mut at = first(&zone).expect("a populated zone");
+        assert_eq!(Some(&at), model_traversal(&model).first());
+        let (mut steps, mut ahead) = (0usize, 0usize);
+        loop {
+            match steps % 3 {
+                0 => {
+                    assert_eq!(zone.remove(&at.0), model.remove(&model_key(&at.0)));
+                }
+                1 => {
+                    if let Some((next, value)) = model_after(&model, &at.0) {
+                        assert_eq!(zone.remove(&next), Some(value));
+                        model.remove(&model_key(&next));
+                        ahead += 1;
+                    }
+                }
+                _ => {}
+            }
+            steps += 1;
+            let want = model_after(&model, &at.0);
+            let got = successor(&zone, &at.0);
+            assert_eq!(got, want, "after {:?}", at.0);
+            match got {
+                Some(next) => at = next,
+                None => break,
+            }
+        }
+        assert!(ahead > 10, "{ahead} names were removed ahead of the walk");
+        assert_eq!(zone.len(), model.len() as u64);
+        assert!(!zone.is_empty());
+        assert_eq!(traversal(&zone), model_traversal(&model));
+        assert_eq!(walk(&zone), model_traversal(&model));
+
+        for w in &names {
+            assert_eq!(zone.remove(w), model.remove(&model_key(w)));
+        }
+        assert!(zone.is_empty());
+        assert_eq!(first(&zone), None);
+        assert!(traversal(&zone).is_empty());
+        for w in names.iter().take(50) {
+            assert_eq!(successor(&zone, w), None);
+        }
+        assert_eq!(successor(&zone, b"\0"), None);
+    }
+
+    /// `clear` leaves an empty map: no name, no former name found, nothing
+    /// to walk, `mem_used` 0, and nothing left for `shrink_to_fit` to give
+    /// back, which is what tells it from a map emptied by removals. The map
+    /// then takes the same names again and reads as the model does.
+    #[test]
+    fn clear_empties_the_map_and_returns_its_pages() {
+        let random = if cfg!(miri) { 40 } else { 1_500 };
+        let (mut zone, model, names) = build_zone(0xC1EA_4ED0_5EED, random, true);
+        assert!(zone.mem_used() > 0);
+        zone.clear();
+        assert_eq!((zone.len(), zone.is_empty()), (0, true));
+        assert_eq!(zone.mem_used(), 0);
+        assert_eq!(zone.shrink_to_fit(), 0, "`clear` kept pages for reuse");
+        for w in &names {
+            assert_eq!(zone.get(w), None, "{w:?}");
+            assert_eq!(zone.predecessor(w), None);
+            assert_eq!(zone.closest_encloser(w), None);
+        }
+        assert_eq!(first(&zone), None);
+        assert!(traversal(&zone).is_empty());
+        assert_eq!(successor(&zone, b"\0"), None);
+        assert_eq!(zone.remove(&names[0]), None);
+
+        // An empty map clears to an empty map.
+        zone.clear();
+        assert_eq!((zone.len(), zone.mem_used()), (0, 0));
+
+        for (i, w) in names.iter().enumerate() {
+            zone.insert(w, i as u64).unwrap();
+        }
+        assert_eq!(zone.len(), model.len() as u64);
+        assert_eq!(traversal(&zone), model_traversal(&model));
+        for w in &names {
+            assert_eq!(zone.get(w), model.get(&model_key(w)).copied());
+        }
+
+        // The control for the assertion above: a map emptied by removals
+        // keeps its pages until it is asked for them. Miri's allocator
+        // carves no pages, so there the release has nothing to report.
+        for w in &names {
+            zone.remove(w);
+        }
+        assert_eq!((zone.len(), zone.mem_used()), (0, 0));
+        let kept = zone.shrink_to_fit();
+        assert!(cfg!(miri) || kept > 0, "removals kept no page: {kept}");
+    }
+
+    /// Dropping a cleared map, and a map cleared and filled again, frees
+    /// every block: the trie's `Drop` asserts its allocator is empty, and
+    /// the sanitizer and Miri lanes see a block that is not returned.
+    #[test]
+    fn a_cleared_map_drops_clean() {
+        let random = if cfg!(miri) { 20 } else { 500 };
+        let (mut zone, _, names) = build_zone(0xD40B_C1EA_5EED, random, true);
+        zone.clear();
+        drop(zone);
+
+        let (mut zone, _, _) = build_zone(0xD40B_C1EA_5EED, random, false);
+        zone.clear();
+        for (i, w) in names.iter().enumerate().take(names.len() / 2) {
+            zone.insert(w, i as u64).unwrap();
+        }
+        assert!(!zone.is_empty() && zone.mem_used() > 0);
+        drop(zone);
     }
 }

@@ -1,0 +1,6696 @@
+{
+ "provenance": {
+  "suite": "stressng_comparison",
+  "issue": 1892,
+  "commit": "5b9fac203",
+  "host": {
+   "cpu_model": "12th Gen Intel(R) Core(TM) i9-12900F",
+   "cpus_online": 24,
+   "cpu_core_cpus": "0-15",
+   "cpu_atom_cpus": "16-23",
+   "cpu0_thread_siblings": "0-1",
+   "scaling_driver": "intel_pstate",
+   "scaling_governor": "powersave",
+   "scaling_governor_by_cpu": {
+    "0": "powersave",
+    "2": "powersave",
+    "4": "powersave",
+    "6": "powersave",
+    "8": "powersave",
+    "10": "powersave",
+    "12": "powersave",
+    "14": "powersave"
+   },
+   "scaling_governor_pin_set": "0,2,4,6,8,10,12,14",
+   "scaling_governor_pin_source": "EXPANSE_BENCH_PIN_APPLIED",
+   "transparent_hugepage": "always [madvise] never",
+   "transparent_hugepage_defrag": "always defer defer+madvise [madvise] never",
+   "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35"
+  },
+  "estimators": {
+   "ratio": "N/S, N64/S and N64/N: the ratio of two arms' means of one user-mode counter over the measured phase, with a two-sample BCa 95% interval over the run's rounds",
+   "columns": "per-arm columns are medians of the same rounds; the ratio column is not the quotient of the two median columns beside it",
+   "raw": "every cell carries rounds_raw, the per-round samples verbatim"
+  },
+  "core_pin": "0,2,4,6,8,10,12,14",
+  "loads": [
+   {
+    "label": "start",
+    "since": null,
+    "load1": 0.2,
+    "load5": 0.1,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:33Z",
+    "stat_busy_jiffies": 12862747,
+    "stat_total_jiffies": 909563907,
+    "child_cpu_s": 8.529,
+    "monotonic_s": 379147.819,
+    "busy_cpus_since_prev": null,
+    "own_busy_cpus_since_prev": null,
+    "foreign_busy_cpus_since_prev": null
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r0",
+    "since": "start",
+    "load1": 0.2,
+    "load5": 0.1,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:36Z",
+    "stat_busy_jiffies": 12863055,
+    "stat_total_jiffies": 909571316,
+    "child_cpu_s": 11.595,
+    "monotonic_s": 379150.909,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 0.99,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r0",
+    "since": "cell:judy_4m:clr:S:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:37Z",
+    "stat_busy_jiffies": 12863115,
+    "stat_total_jiffies": 909572771,
+    "child_cpu_s": 12.201,
+    "monotonic_s": 379151.516,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r0",
+    "since": "cell:judy_4m:clr:N:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:38Z",
+    "stat_busy_jiffies": 12863176,
+    "stat_total_jiffies": 909574211,
+    "child_cpu_s": 12.799,
+    "monotonic_s": 379152.116,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r0",
+    "since": "cell:judy_4m:blk:S:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:38Z",
+    "stat_busy_jiffies": 12863237,
+    "stat_total_jiffies": 909575671,
+    "child_cpu_s": 13.407,
+    "monotonic_s": 379152.724,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r0",
+    "since": "cell:judy_4m:blk:N:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:39Z",
+    "stat_busy_jiffies": 12863296,
+    "stat_total_jiffies": 909577071,
+    "child_cpu_s": 13.989,
+    "monotonic_s": 379153.308,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r0",
+    "since": "cell:judy_4m:exe:S:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:39Z",
+    "stat_busy_jiffies": 12863356,
+    "stat_total_jiffies": 909578526,
+    "child_cpu_s": 14.594,
+    "monotonic_s": 379153.914,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r0",
+    "since": "cell:judy_4m:exe:N:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:40Z",
+    "stat_busy_jiffies": 12863416,
+    "stat_total_jiffies": 909579951,
+    "child_cpu_s": 15.187,
+    "monotonic_s": 379154.509,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r0",
+    "since": "cell:judy_4m:ls:S:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:41Z",
+    "stat_busy_jiffies": 12863477,
+    "stat_total_jiffies": 909581415,
+    "child_cpu_s": 15.796,
+    "monotonic_s": 379155.119,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r1",
+    "since": "cell:judy_4m:ls:N:r0",
+    "load1": 0.27,
+    "load5": 0.12,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:41Z",
+    "stat_busy_jiffies": 12863537,
+    "stat_total_jiffies": 909582847,
+    "child_cpu_s": 16.392,
+    "monotonic_s": 379155.716,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r1",
+    "since": "cell:judy_4m:clr:N:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:42Z",
+    "stat_busy_jiffies": 12863596,
+    "stat_total_jiffies": 909584263,
+    "child_cpu_s": 16.981,
+    "monotonic_s": 379156.306,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r1",
+    "since": "cell:judy_4m:clr:S:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:42Z",
+    "stat_busy_jiffies": 12863657,
+    "stat_total_jiffies": 909585731,
+    "child_cpu_s": 17.591,
+    "monotonic_s": 379156.918,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r1",
+    "since": "cell:judy_4m:exe:N:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:43Z",
+    "stat_busy_jiffies": 12863719,
+    "stat_total_jiffies": 909587189,
+    "child_cpu_s": 18.197,
+    "monotonic_s": 379157.526,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r1",
+    "since": "cell:judy_4m:exe:S:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:44Z",
+    "stat_busy_jiffies": 12863779,
+    "stat_total_jiffies": 909588649,
+    "child_cpu_s": 18.805,
+    "monotonic_s": 379158.135,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r1",
+    "since": "cell:judy_4m:ls:N:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:44Z",
+    "stat_busy_jiffies": 12863838,
+    "stat_total_jiffies": 909590071,
+    "child_cpu_s": 19.397,
+    "monotonic_s": 379158.728,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r1",
+    "since": "cell:judy_4m:ls:S:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:45Z",
+    "stat_busy_jiffies": 12863900,
+    "stat_total_jiffies": 909591531,
+    "child_cpu_s": 20.003,
+    "monotonic_s": 379159.336,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r1",
+    "since": "cell:judy_4m:blk:N:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:45Z",
+    "stat_busy_jiffies": 12863960,
+    "stat_total_jiffies": 909592969,
+    "child_cpu_s": 20.601,
+    "monotonic_s": 379159.935,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r2",
+    "since": "cell:judy_4m:blk:S:r1",
+    "load1": 0.32,
+    "load5": 0.13,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:46Z",
+    "stat_busy_jiffies": 12864020,
+    "stat_total_jiffies": 909594431,
+    "child_cpu_s": 21.209,
+    "monotonic_s": 379160.545,
+    "busy_cpus_since_prev": 0.98,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.02
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r2",
+    "since": "cell:judy_4m:clr:S:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:47Z",
+    "stat_busy_jiffies": 12864082,
+    "stat_total_jiffies": 909595902,
+    "child_cpu_s": 21.821,
+    "monotonic_s": 379161.158,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r2",
+    "since": "cell:judy_4m:clr:N:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:47Z",
+    "stat_busy_jiffies": 12864143,
+    "stat_total_jiffies": 909597359,
+    "child_cpu_s": 22.427,
+    "monotonic_s": 379161.765,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r2",
+    "since": "cell:judy_4m:exe:S:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:48Z",
+    "stat_busy_jiffies": 12864203,
+    "stat_total_jiffies": 909598818,
+    "child_cpu_s": 23.034,
+    "monotonic_s": 379162.374,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r2",
+    "since": "cell:judy_4m:exe:N:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:48Z",
+    "stat_busy_jiffies": 12864263,
+    "stat_total_jiffies": 909600241,
+    "child_cpu_s": 23.626,
+    "monotonic_s": 379162.967,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r2",
+    "since": "cell:judy_4m:blk:S:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:49Z",
+    "stat_busy_jiffies": 12864323,
+    "stat_total_jiffies": 909601700,
+    "child_cpu_s": 24.233,
+    "monotonic_s": 379163.575,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r2",
+    "since": "cell:judy_4m:blk:N:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:50Z",
+    "stat_busy_jiffies": 12864383,
+    "stat_total_jiffies": 909603114,
+    "child_cpu_s": 24.821,
+    "monotonic_s": 379164.164,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r2",
+    "since": "cell:judy_4m:ls:S:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:50Z",
+    "stat_busy_jiffies": 12864443,
+    "stat_total_jiffies": 909604569,
+    "child_cpu_s": 25.426,
+    "monotonic_s": 379164.771,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r3",
+    "since": "cell:judy_4m:ls:N:r2",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:51Z",
+    "stat_busy_jiffies": 12864503,
+    "stat_total_jiffies": 909605986,
+    "child_cpu_s": 26.015,
+    "monotonic_s": 379165.362,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r3",
+    "since": "cell:judy_4m:blk:N:r3",
+    "load1": 0.38,
+    "load5": 0.15,
+    "load15": 0.49,
+    "at": "2026-12-06T11:19:51Z",
+    "stat_busy_jiffies": 12864562,
+    "stat_total_jiffies": 909607406,
+    "child_cpu_s": 26.606,
+    "monotonic_s": 379165.954,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r3",
+    "since": "cell:judy_4m:blk:S:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:52Z",
+    "stat_busy_jiffies": 12864623,
+    "stat_total_jiffies": 909608862,
+    "child_cpu_s": 27.211,
+    "monotonic_s": 379166.56,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r3",
+    "since": "cell:judy_4m:clr:N:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:53Z",
+    "stat_busy_jiffies": 12864683,
+    "stat_total_jiffies": 909610297,
+    "child_cpu_s": 27.808,
+    "monotonic_s": 379167.159,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r3",
+    "since": "cell:judy_4m:clr:S:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:53Z",
+    "stat_busy_jiffies": 12864744,
+    "stat_total_jiffies": 909611762,
+    "child_cpu_s": 28.418,
+    "monotonic_s": 379167.77,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r3",
+    "since": "cell:judy_4m:exe:N:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:54Z",
+    "stat_busy_jiffies": 12864804,
+    "stat_total_jiffies": 909613190,
+    "child_cpu_s": 29.011,
+    "monotonic_s": 379168.365,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r3",
+    "since": "cell:judy_4m:exe:S:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:55Z",
+    "stat_busy_jiffies": 12864865,
+    "stat_total_jiffies": 909614653,
+    "child_cpu_s": 29.62,
+    "monotonic_s": 379168.975,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r3",
+    "since": "cell:judy_4m:ls:N:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:55Z",
+    "stat_busy_jiffies": 12864925,
+    "stat_total_jiffies": 909616087,
+    "child_cpu_s": 30.216,
+    "monotonic_s": 379169.572,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r4",
+    "since": "cell:judy_4m:ls:S:r3",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:56Z",
+    "stat_busy_jiffies": 12864985,
+    "stat_total_jiffies": 909617546,
+    "child_cpu_s": 30.823,
+    "monotonic_s": 379170.181,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r4",
+    "since": "cell:judy_4m:clr:S:r4",
+    "load1": 0.43,
+    "load5": 0.16,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:56Z",
+    "stat_busy_jiffies": 12865046,
+    "stat_total_jiffies": 909618999,
+    "child_cpu_s": 31.428,
+    "monotonic_s": 379170.786,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r4",
+    "since": "cell:judy_4m:clr:N:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:57Z",
+    "stat_busy_jiffies": 12865106,
+    "stat_total_jiffies": 909620433,
+    "child_cpu_s": 32.024,
+    "monotonic_s": 379171.384,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r4",
+    "since": "cell:judy_4m:exe:S:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:58Z",
+    "stat_busy_jiffies": 12865168,
+    "stat_total_jiffies": 909621898,
+    "child_cpu_s": 32.633,
+    "monotonic_s": 379171.995,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r4",
+    "since": "cell:judy_4m:exe:N:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:58Z",
+    "stat_busy_jiffies": 12865227,
+    "stat_total_jiffies": 909623329,
+    "child_cpu_s": 33.228,
+    "monotonic_s": 379172.591,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r4",
+    "since": "cell:judy_4m:blk:S:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:59Z",
+    "stat_busy_jiffies": 12865289,
+    "stat_total_jiffies": 909624789,
+    "child_cpu_s": 33.835,
+    "monotonic_s": 379173.199,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r4",
+    "since": "cell:judy_4m:blk:N:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:19:59Z",
+    "stat_busy_jiffies": 12865348,
+    "stat_total_jiffies": 909626225,
+    "child_cpu_s": 34.433,
+    "monotonic_s": 379173.798,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r4",
+    "since": "cell:judy_4m:ls:S:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:00Z",
+    "stat_busy_jiffies": 12865409,
+    "stat_total_jiffies": 909627686,
+    "child_cpu_s": 35.041,
+    "monotonic_s": 379174.408,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r5",
+    "since": "cell:judy_4m:ls:N:r4",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:01Z",
+    "stat_busy_jiffies": 12865469,
+    "stat_total_jiffies": 909629111,
+    "child_cpu_s": 35.633,
+    "monotonic_s": 379175.002,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r5",
+    "since": "cell:judy_4m:blk:N:r5",
+    "load1": 0.47,
+    "load5": 0.18,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:01Z",
+    "stat_busy_jiffies": 12865528,
+    "stat_total_jiffies": 909630541,
+    "child_cpu_s": 36.228,
+    "monotonic_s": 379175.598,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r5",
+    "since": "cell:judy_4m:blk:S:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:02Z",
+    "stat_busy_jiffies": 12865589,
+    "stat_total_jiffies": 909632003,
+    "child_cpu_s": 36.836,
+    "monotonic_s": 379176.207,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r5",
+    "since": "cell:judy_4m:exe:N:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:02Z",
+    "stat_busy_jiffies": 12865649,
+    "stat_total_jiffies": 909633438,
+    "child_cpu_s": 37.432,
+    "monotonic_s": 379176.805,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r5",
+    "since": "cell:judy_4m:exe:S:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:03Z",
+    "stat_busy_jiffies": 12865710,
+    "stat_total_jiffies": 909634890,
+    "child_cpu_s": 38.036,
+    "monotonic_s": 379177.411,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r5",
+    "since": "cell:judy_4m:clr:N:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:04Z",
+    "stat_busy_jiffies": 12865770,
+    "stat_total_jiffies": 909636320,
+    "child_cpu_s": 38.631,
+    "monotonic_s": 379178.007,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r5",
+    "since": "cell:judy_4m:clr:S:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:04Z",
+    "stat_busy_jiffies": 12865830,
+    "stat_total_jiffies": 909637774,
+    "child_cpu_s": 39.236,
+    "monotonic_s": 379178.613,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r5",
+    "since": "cell:judy_4m:ls:N:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:05Z",
+    "stat_busy_jiffies": 12865889,
+    "stat_total_jiffies": 909639181,
+    "child_cpu_s": 39.821,
+    "monotonic_s": 379179.199,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r6",
+    "since": "cell:judy_4m:ls:S:r5",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:05Z",
+    "stat_busy_jiffies": 12865950,
+    "stat_total_jiffies": 909640641,
+    "child_cpu_s": 40.428,
+    "monotonic_s": 379179.808,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r6",
+    "since": "cell:judy_4m:clr:S:r6",
+    "load1": 0.52,
+    "load5": 0.19,
+    "load15": 0.5,
+    "at": "2026-12-06T11:20:06Z",
+    "stat_busy_jiffies": 12866011,
+    "stat_total_jiffies": 909642108,
+    "child_cpu_s": 41.038,
+    "monotonic_s": 379180.419,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r6",
+    "since": "cell:judy_4m:clr:N:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:07Z",
+    "stat_busy_jiffies": 12866070,
+    "stat_total_jiffies": 909643510,
+    "child_cpu_s": 41.621,
+    "monotonic_s": 379181.004,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r6",
+    "since": "cell:judy_4m:ls:S:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:07Z",
+    "stat_busy_jiffies": 12866131,
+    "stat_total_jiffies": 909644969,
+    "child_cpu_s": 42.228,
+    "monotonic_s": 379181.612,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r6",
+    "since": "cell:judy_4m:ls:N:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:08Z",
+    "stat_busy_jiffies": 12866190,
+    "stat_total_jiffies": 909646389,
+    "child_cpu_s": 42.819,
+    "monotonic_s": 379182.204,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r6",
+    "since": "cell:judy_4m:blk:S:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:08Z",
+    "stat_busy_jiffies": 12866251,
+    "stat_total_jiffies": 909647854,
+    "child_cpu_s": 43.428,
+    "monotonic_s": 379182.815,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r6",
+    "since": "cell:judy_4m:blk:N:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:09Z",
+    "stat_busy_jiffies": 12866311,
+    "stat_total_jiffies": 909649288,
+    "child_cpu_s": 44.024,
+    "monotonic_s": 379183.413,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r6",
+    "since": "cell:judy_4m:exe:S:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:10Z",
+    "stat_busy_jiffies": 12866372,
+    "stat_total_jiffies": 909650753,
+    "child_cpu_s": 44.633,
+    "monotonic_s": 379184.023,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r7",
+    "since": "cell:judy_4m:exe:N:r6",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:10Z",
+    "stat_busy_jiffies": 12866430,
+    "stat_total_jiffies": 909652157,
+    "child_cpu_s": 45.217,
+    "monotonic_s": 379184.609,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r7",
+    "since": "cell:judy_4m:clr:N:r7",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:11Z",
+    "stat_busy_jiffies": 12866489,
+    "stat_total_jiffies": 909653562,
+    "child_cpu_s": 45.801,
+    "monotonic_s": 379185.194,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r7",
+    "since": "cell:judy_4m:clr:S:r7",
+    "load1": 0.56,
+    "load5": 0.2,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:11Z",
+    "stat_busy_jiffies": 12866550,
+    "stat_total_jiffies": 909655018,
+    "child_cpu_s": 46.407,
+    "monotonic_s": 379185.801,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r7",
+    "since": "cell:judy_4m:ls:N:r7",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:12Z",
+    "stat_busy_jiffies": 12866610,
+    "stat_total_jiffies": 909656457,
+    "child_cpu_s": 47.005,
+    "monotonic_s": 379186.401,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r7",
+    "since": "cell:judy_4m:ls:S:r7",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:13Z",
+    "stat_busy_jiffies": 12866671,
+    "stat_total_jiffies": 909657917,
+    "child_cpu_s": 47.612,
+    "monotonic_s": 379187.009,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r7",
+    "since": "cell:judy_4m:exe:N:r7",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:13Z",
+    "stat_busy_jiffies": 12866731,
+    "stat_total_jiffies": 909659344,
+    "child_cpu_s": 48.206,
+    "monotonic_s": 379187.604,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r7",
+    "since": "cell:judy_4m:exe:S:r7",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:14Z",
+    "stat_busy_jiffies": 12866793,
+    "stat_total_jiffies": 909660818,
+    "child_cpu_s": 48.818,
+    "monotonic_s": 379188.218,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r7",
+    "since": "cell:judy_4m:blk:N:r7",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:14Z",
+    "stat_busy_jiffies": 12866852,
+    "stat_total_jiffies": 909662232,
+    "child_cpu_s": 49.406,
+    "monotonic_s": 379188.807,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r8",
+    "since": "cell:judy_4m:blk:S:r7",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:15Z",
+    "stat_busy_jiffies": 12866912,
+    "stat_total_jiffies": 909663687,
+    "child_cpu_s": 50.012,
+    "monotonic_s": 379189.414,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r8",
+    "since": "cell:judy_4m:exe:S:r8",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:16Z",
+    "stat_busy_jiffies": 12866974,
+    "stat_total_jiffies": 909665154,
+    "child_cpu_s": 50.622,
+    "monotonic_s": 379190.026,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r8",
+    "since": "cell:judy_4m:exe:N:r8",
+    "load1": 0.59,
+    "load5": 0.22,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:16Z",
+    "stat_busy_jiffies": 12867033,
+    "stat_total_jiffies": 909666582,
+    "child_cpu_s": 51.216,
+    "monotonic_s": 379190.621,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r8",
+    "since": "cell:judy_4m:blk:S:r8",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:17Z",
+    "stat_busy_jiffies": 12867103,
+    "stat_total_jiffies": 909668051,
+    "child_cpu_s": 51.826,
+    "monotonic_s": 379191.233,
+    "busy_cpus_since_prev": 1.14,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.14
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r8",
+    "since": "cell:judy_4m:blk:N:r8",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:17Z",
+    "stat_busy_jiffies": 12867163,
+    "stat_total_jiffies": 909669468,
+    "child_cpu_s": 52.415,
+    "monotonic_s": 379191.823,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r8",
+    "since": "cell:judy_4m:clr:S:r8",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:18Z",
+    "stat_busy_jiffies": 12867224,
+    "stat_total_jiffies": 909670931,
+    "child_cpu_s": 53.023,
+    "monotonic_s": 379192.433,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r8",
+    "since": "cell:judy_4m:clr:N:r8",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:19Z",
+    "stat_busy_jiffies": 12867283,
+    "stat_total_jiffies": 909672344,
+    "child_cpu_s": 53.611,
+    "monotonic_s": 379193.022,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r8",
+    "since": "cell:judy_4m:ls:S:r8",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:19Z",
+    "stat_busy_jiffies": 12867344,
+    "stat_total_jiffies": 909673806,
+    "child_cpu_s": 54.219,
+    "monotonic_s": 379193.632,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r9",
+    "since": "cell:judy_4m:ls:N:r8",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:20Z",
+    "stat_busy_jiffies": 12867403,
+    "stat_total_jiffies": 909675226,
+    "child_cpu_s": 54.81,
+    "monotonic_s": 379194.223,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r9",
+    "since": "cell:judy_4m:exe:N:r9",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:20Z",
+    "stat_busy_jiffies": 12867462,
+    "stat_total_jiffies": 909676627,
+    "child_cpu_s": 55.392,
+    "monotonic_s": 379194.807,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r9",
+    "since": "cell:judy_4m:exe:S:r9",
+    "load1": 0.62,
+    "load5": 0.23,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:21Z",
+    "stat_busy_jiffies": 12867522,
+    "stat_total_jiffies": 909678079,
+    "child_cpu_s": 55.996,
+    "monotonic_s": 379195.413,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r9",
+    "since": "cell:judy_4m:ls:N:r9",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:22Z",
+    "stat_busy_jiffies": 12867582,
+    "stat_total_jiffies": 909679502,
+    "child_cpu_s": 56.588,
+    "monotonic_s": 379196.006,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r9",
+    "since": "cell:judy_4m:ls:S:r9",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:22Z",
+    "stat_busy_jiffies": 12867643,
+    "stat_total_jiffies": 909680973,
+    "child_cpu_s": 57.199,
+    "monotonic_s": 379196.619,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r9",
+    "since": "cell:judy_4m:blk:N:r9",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:23Z",
+    "stat_busy_jiffies": 12867702,
+    "stat_total_jiffies": 909682376,
+    "child_cpu_s": 57.782,
+    "monotonic_s": 379197.204,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r9",
+    "since": "cell:judy_4m:blk:S:r9",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:23Z",
+    "stat_busy_jiffies": 12867762,
+    "stat_total_jiffies": 909683834,
+    "child_cpu_s": 58.389,
+    "monotonic_s": 379197.812,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r9",
+    "since": "cell:judy_4m:clr:N:r9",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:24Z",
+    "stat_busy_jiffies": 12867822,
+    "stat_total_jiffies": 909685249,
+    "child_cpu_s": 58.977,
+    "monotonic_s": 379198.401,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r10",
+    "since": "cell:judy_4m:clr:S:r9",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:25Z",
+    "stat_busy_jiffies": 12867883,
+    "stat_total_jiffies": 909686701,
+    "child_cpu_s": 59.581,
+    "monotonic_s": 379199.006,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r10",
+    "since": "cell:judy_4m:ls:S:r10",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:25Z",
+    "stat_busy_jiffies": 12867943,
+    "stat_total_jiffies": 909688164,
+    "child_cpu_s": 60.19,
+    "monotonic_s": 379199.616,
+    "busy_cpus_since_prev": 0.98,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.02
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r10",
+    "since": "cell:judy_4m:ls:N:r10",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:26Z",
+    "stat_busy_jiffies": 12868002,
+    "stat_total_jiffies": 909689579,
+    "child_cpu_s": 60.778,
+    "monotonic_s": 379200.206,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r10",
+    "since": "cell:judy_4m:blk:S:r10",
+    "load1": 0.65,
+    "load5": 0.24,
+    "load15": 0.51,
+    "at": "2026-12-06T11:20:26Z",
+    "stat_busy_jiffies": 12868064,
+    "stat_total_jiffies": 909691045,
+    "child_cpu_s": 61.388,
+    "monotonic_s": 379200.817,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r10",
+    "since": "cell:judy_4m:blk:N:r10",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:27Z",
+    "stat_busy_jiffies": 12868123,
+    "stat_total_jiffies": 909692471,
+    "child_cpu_s": 61.981,
+    "monotonic_s": 379201.412,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r10",
+    "since": "cell:judy_4m:exe:S:r10",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:28Z",
+    "stat_busy_jiffies": 12868184,
+    "stat_total_jiffies": 909693932,
+    "child_cpu_s": 62.589,
+    "monotonic_s": 379202.021,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r10",
+    "since": "cell:judy_4m:exe:N:r10",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:28Z",
+    "stat_busy_jiffies": 12868244,
+    "stat_total_jiffies": 909695347,
+    "child_cpu_s": 63.177,
+    "monotonic_s": 379202.61,
+    "busy_cpus_since_prev": 1.02,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.02
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r10",
+    "since": "cell:judy_4m:clr:S:r10",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:29Z",
+    "stat_busy_jiffies": 12868305,
+    "stat_total_jiffies": 909696814,
+    "child_cpu_s": 63.787,
+    "monotonic_s": 379203.222,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:ls:N:r11",
+    "since": "cell:judy_4m:clr:N:r10",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:29Z",
+    "stat_busy_jiffies": 12868364,
+    "stat_total_jiffies": 909698221,
+    "child_cpu_s": 64.372,
+    "monotonic_s": 379203.808,
+    "busy_cpus_since_prev": 1.01,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.01
+   },
+   {
+    "label": "cell:judy_4m:ls:S:r11",
+    "since": "cell:judy_4m:ls:N:r11",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:30Z",
+    "stat_busy_jiffies": 12868423,
+    "stat_total_jiffies": 909699633,
+    "child_cpu_s": 64.959,
+    "monotonic_s": 379204.397,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:blk:N:r11",
+    "since": "cell:judy_4m:ls:S:r11",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:31Z",
+    "stat_busy_jiffies": 12868483,
+    "stat_total_jiffies": 909701083,
+    "child_cpu_s": 65.562,
+    "monotonic_s": 379205.001,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "cell:judy_4m:blk:S:r11",
+    "since": "cell:judy_4m:blk:N:r11",
+    "load1": 0.68,
+    "load5": 0.26,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:31Z",
+    "stat_busy_jiffies": 12868544,
+    "stat_total_jiffies": 909702511,
+    "child_cpu_s": 66.156,
+    "monotonic_s": 379205.596,
+    "busy_cpus_since_prev": 1.03,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.03
+   },
+   {
+    "label": "cell:judy_4m:clr:N:r11",
+    "since": "cell:judy_4m:blk:S:r11",
+    "load1": 0.71,
+    "load5": 0.27,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:32Z",
+    "stat_busy_jiffies": 12868605,
+    "stat_total_jiffies": 909703979,
+    "child_cpu_s": 66.766,
+    "monotonic_s": 379206.208,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   },
+   {
+    "label": "cell:judy_4m:clr:S:r11",
+    "since": "cell:judy_4m:clr:N:r11",
+    "load1": 0.71,
+    "load5": 0.27,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:32Z",
+    "stat_busy_jiffies": 12868663,
+    "stat_total_jiffies": 909705399,
+    "child_cpu_s": 67.357,
+    "monotonic_s": 379206.8,
+    "busy_cpus_since_prev": 0.98,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.02
+   },
+   {
+    "label": "cell:judy_4m:exe:N:r11",
+    "since": "cell:judy_4m:clr:S:r11",
+    "load1": 0.71,
+    "load5": 0.27,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:33Z",
+    "stat_busy_jiffies": 12868726,
+    "stat_total_jiffies": 909706865,
+    "child_cpu_s": 67.966,
+    "monotonic_s": 379207.411,
+    "busy_cpus_since_prev": 1.03,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.03
+   },
+   {
+    "label": "cell:judy_4m:exe:S:r11",
+    "since": "cell:judy_4m:exe:N:r11",
+    "load1": 0.71,
+    "load5": 0.27,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:34Z",
+    "stat_busy_jiffies": 12868785,
+    "stat_total_jiffies": 909708291,
+    "child_cpu_s": 68.56,
+    "monotonic_s": 379208.006,
+    "busy_cpus_since_prev": 0.99,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": -0.01
+   },
+   {
+    "label": "end",
+    "since": "cell:judy_4m:exe:S:r11",
+    "load1": 0.71,
+    "load5": 0.27,
+    "load15": 0.52,
+    "at": "2026-12-06T11:20:34Z",
+    "stat_busy_jiffies": 12868846,
+    "stat_total_jiffies": 909709760,
+    "child_cpu_s": 69.171,
+    "monotonic_s": 379208.618,
+    "busy_cpus_since_prev": 1.0,
+    "own_busy_cpus_since_prev": 1.0,
+    "foreign_busy_cpus_since_prev": 0.0
+   }
+  ],
+  "host_label": "ref",
+  "run": 1,
+  "rounds": 12,
+  "diagnostic": "phase counters on the shapes Expanse loses, outside METHODOLOGY.md's pre-registration",
+  "probe": "scripts/phase_probe.c",
+  "phase_set": "insert_blocks",
+  "shapes": [
+   [
+    "judy_4m",
+    4,
+    16777216
+   ]
+  ],
+  "arms": {
+   "N": "/var/tmp/stressng-eval/expcompat-60890316/lib",
+   "S": "/var/tmp/stressng-eval/stock/usr/lib/x86_64-linux-gnu"
+  },
+  "arm_orders": [
+   "NS",
+   "SN"
+  ],
+  "pmu": "cpu_core",
+  "perf_version": "perf version 6.8.12",
+  "event_groups": {
+   "blk": [
+    "cycles",
+    "instructions",
+    "ld_blocks.store_forward",
+    "ld_blocks.no_sr",
+    "ld_blocks.address_alias",
+    "machine_clears.count"
+   ],
+   "clr": [
+    "cycles",
+    "instructions",
+    "machine_clears.memory_ordering",
+    "int_misc.recovery_cycles",
+    "resource_stalls.sb",
+    "resource_stalls.scoreboard"
+   ],
+   "exe": [
+    "cycles",
+    "instructions",
+    "exe_activity.bound_on_loads",
+    "cycle_activity.stalls_l1d_miss",
+    "exe_activity.bound_on_stores",
+    "cycle_activity.stalls_total"
+   ],
+   "ls": [
+    "cycles",
+    "instructions",
+    "mem_inst_retired.all_loads",
+    "mem_inst_retired.all_stores"
+   ]
+  },
+  "cell_isolation": "process",
+  "sha256": {
+   "probe": "01d29c8e2f0ea57f8afc437fe0c9ac0ba138bed696729e8a07fc37fedce14015",
+   "arm_N": "067d41e00357c719bb02744d3b53fd35711abcb0b3d9f5073573c2a9ffc3cf27",
+   "arm_S": "76f121a81b7d8b019e7c5f3bc43e8ead5f7f6a99b377ea7afb9f1d6ff483d731"
+  },
+  "library_proof": {
+   "N": [
+    "/var/tmp/stressng-eval/expcompat-60890316/lib/libexpanse.so.1.0.0"
+   ],
+   "S": [
+    "/var/tmp/stressng-eval/stock/usr/lib/x86_64-linux-gnu/libJudy.so.1.0.3"
+   ]
+  },
+  "preflight": {
+   "ld_blocks.store_forward": {
+    "group": "blk",
+    "alone": 215149.0,
+    "in_group": 214109.0
+   },
+   "ld_blocks.no_sr": {
+    "group": "blk",
+    "alone": 37575.0,
+    "in_group": 38720.0
+   },
+   "ld_blocks.address_alias": {
+    "group": "blk",
+    "alone": 867429.0,
+    "in_group": 11713223.0
+   },
+   "machine_clears.count": {
+    "group": "blk",
+    "alone": 148136.0,
+    "in_group": 143232.0
+   },
+   "machine_clears.memory_ordering": {
+    "group": "clr",
+    "alone": 108465.0,
+    "in_group": 106090.0
+   },
+   "int_misc.recovery_cycles": {
+    "group": "clr",
+    "alone": 5170261.0,
+    "in_group": 5253216.0
+   },
+   "resource_stalls.sb": {
+    "group": "clr",
+    "alone": 832264.0,
+    "in_group": 1483952.0
+   },
+   "resource_stalls.scoreboard": {
+    "group": "clr",
+    "alone": 5068863.0,
+    "in_group": 5045534.0
+   },
+   "exe_activity.bound_on_loads": {
+    "group": "exe",
+    "alone": 94735019.0,
+    "in_group": 109166999.0
+   },
+   "cycle_activity.stalls_l1d_miss": {
+    "group": "exe",
+    "alone": 42043679.0,
+    "in_group": 40160106.0
+   },
+   "exe_activity.bound_on_stores": {
+    "group": "exe",
+    "alone": 1050787.0,
+    "in_group": 1342749.0
+   },
+   "cycle_activity.stalls_total": {
+    "group": "exe",
+    "alone": 125861673.0,
+    "in_group": 127627523.0
+   },
+   "mem_inst_retired.all_loads": {
+    "group": "ls",
+    "alone": 569832322.0,
+    "in_group": 569832332.0
+   },
+   "mem_inst_retired.all_stores": {
+    "group": "ls",
+    "alone": 324618724.0,
+    "in_group": 324618728.0
+   }
+  },
+  "void": {
+   "void": false,
+   "max_load1": 0.71,
+   "limit": 12.0
+  }
+ },
+ "cells": [
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "cycles",
+   "pair": "N/S",
+   "n_N": 48,
+   "n_S": 48,
+   "discarded": 0,
+   "mean_N": 2744022358.4375,
+   "mean_S": 2703705471.5,
+   "per_op_N": 163.5564779303968,
+   "per_op_S": 161.15340420603752,
+   "ratio": 1.014911715555738,
+   "ci_lower": 1.0123190646882085,
+   "ci_upper": 1.0180598235678313,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 2706214315.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5827740270178765
+    },
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 2706398142.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084118320140988
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 2776383947.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5993611380108632
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 2696344398.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063345299917273
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 2747413621.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5936523700365797
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 2694222271.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063751669717021
+    },
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2768665214.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5966449889820069
+    },
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2709407425.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6097615970065817
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2771184955.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5987371220253408
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2712020592.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6093372270115651
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 2737583121.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5897885910235345
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 2720019143.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6114690809627064
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 2818685881.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6065609920187853
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 2700431587.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6086472370079719
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2739648757.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5924741950002499
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2704609430.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073697760002688
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 2722409475.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5883833859697916
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 2703050937.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6082153369789012
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 2815646697.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6065506360027939
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 2721806288.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6125280470005237
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 2734292482.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5925445330212824
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 2702200999.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.607887007005047
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2728878905.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5895007960498333
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2695765384.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6064927370171063
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2732249116.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.591967057029251
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2693469049.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6057676799828187
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 2767307591.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5976796179893427
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 2710824646.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6103396060061641
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 2747471007.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5945393120055087
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 2706438422.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6091338839614764
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2772231907.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5971599980257452
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2702250364.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6080639360006899
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 2778670075.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.598372578038834
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 2707008219.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073624329874292
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 2768834879.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5968972359551117
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 2697151942.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6050563259632327
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 2759985049.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5959925230126828
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 2707578143.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6100773370126262
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2742285930.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5931511949747801
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2704503918.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087253910372965
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2760460089.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5957203350262716
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2701009875.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087357940268703
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 2762928819.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5952537510311231
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 2696828433.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6057447360362858
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 2776816301.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5973811770090833
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 2689424182.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6046055179904215
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2701564233.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5858495009597391
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2704944926.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6080426130210981
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 2761488499.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.597279719018843
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 2701140369.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098616039962508
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 2703348956.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.584011739003472
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 2709524797.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6108656150172465
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 2711765491.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.584714267984964
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 2706632585.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098609539913014
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2735637860.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5915611640084535
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2697775263.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6075301630189642
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2727954954.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5888434249791317
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2698101673.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6062626779894345
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 2714690945.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5848083519958891
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 2704077868.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6062060819822364
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 2761300923.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5939328299718909
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 2700020958.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.613663951982744
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2775328214.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5993744740262628
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2698671462.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6078144870116375
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 2732347459.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5896754459827207
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 2703534710.0,
+     "foreign_busy_cpus": 0.14,
+     "wall_s": 0.6111526530003175
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 2718713387.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.588450848008506
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 2708365666.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.609098305052612
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 2740877057.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5945315100252628
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 2709491882.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6106927740038373
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2739605611.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5911998529918492
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2705463467.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6088898829766549
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2704016009.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5838859020150267
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2703433355.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6072735860361718
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 2721264993.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5891794820199721
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 2692600060.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6044138929573819
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 2713734228.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5830682790256105
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 2694369802.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6049905479885638
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2748340481.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5924059600220062
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2705934881.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6125948080443777
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 2751349078.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5938814779510722
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 2711149380.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6104078249773011
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 2712356403.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5857180310413241
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 2715008877.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.610973320028279
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 2714659682.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5888068010099232
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 2707562037.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084180439938791
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2723673883.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5891902999719605
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2706325785.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6094589559943415
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2747874913.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.5944474500138313
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2704072754.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6112011489458382
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 2741944904.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.5916519479942508
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 2706410287.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.6099381009698845
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 2752753154.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5943122099852189
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 2711830391.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6119895279989578
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2720233755.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5881491400068626
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2688655608.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6034446519915946
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "instructions",
+   "pair": "N/S",
+   "n_N": 48,
+   "n_S": 48,
+   "discarded": 0,
+   "mean_N": 10864847914.8125,
+   "mean_S": 13119514207.041666,
+   "per_op_N": 647.5954005010426,
+   "per_op_S": 781.9839839364091,
+   "ratio": 0.8281440717508417,
+   "ci_lower": 0.8281440714531724,
+   "ci_upper": 0.8281440720145684,
+   "ci_method": "bc",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847914.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5827740270178765
+    },
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514201.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084118320140988
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847921.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5993611380108632
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514202.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063345299917273
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847894.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5936523700365797
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514202.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063751669717021
+    },
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847920.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5966449889820069
+    },
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514209.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6097615970065817
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847901.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5987371220253408
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514208.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6093372270115651
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847899.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5897885910235345
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514211.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6114690809627064
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847944.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6065609920187853
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514203.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6086472370079719
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847923.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5924741950002499
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514202.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073697760002688
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847915.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5883833859697916
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514211.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6082153369789012
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847940.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6065506360027939
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514212.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6125280470005237
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847922.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5925445330212824
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514205.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.607887007005047
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847921.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5895007960498333
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514211.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6064927370171063
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847922.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.591967057029251
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514210.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6057676799828187
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847933.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5976796179893427
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514211.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6103396060061641
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847899.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5945393120055087
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514200.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6091338839614764
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847898.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5971599980257452
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514210.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6080639360006899
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847930.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.598372578038834
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514211.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073624329874292
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847902.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5968972359551117
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514203.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6050563259632327
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847932.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5959925230126828
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514215.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6100773370126262
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847914.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5931511949747801
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514209.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087253910372965
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847929.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5957203350262716
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514204.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087357940268703
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847899.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5952537510311231
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514208.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6057447360362858
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847901.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5973811770090833
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514200.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6046055179904215
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847914.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5858495009597391
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514206.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6080426130210981
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847931.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.597279719018843
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514205.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098616039962508
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847912.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.584011739003472
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514213.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6108656150172465
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847921.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.584714267984964
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514209.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098609539913014
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847923.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5915611640084535
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514202.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6075301630189642
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847917.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5888434249791317
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514199.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6062626779894345
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847913.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5848083519958891
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514202.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6062060819822364
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847931.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5939328299718909
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514213.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.613663951982744
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847899.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5993744740262628
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514205.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6078144870116375
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847915.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5896754459827207
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514214.0,
+     "foreign_busy_cpus": 0.14,
+     "wall_s": 0.6111526530003175
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847916.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.588450848008506
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514211.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.609098305052612
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847892.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5945315100252628
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514210.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6106927740038373
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847925.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5911998529918492
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514209.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6088898829766549
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847890.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5838859020150267
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514203.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6072735860361718
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847922.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5891794820199721
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514203.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6044138929573819
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847913.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5830682790256105
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514200.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6049905479885638
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847895.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5924059600220062
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514209.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6125948080443777
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847892.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5938814779510722
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514207.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6104078249773011
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847918.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5857180310413241
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514215.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.610973320028279
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847914.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5888068010099232
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514207.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084180439938791
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 10864847923.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5891902999719605
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 13119514208.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6094589559943415
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847921.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.5944474500138313
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514206.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6112011489458382
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847921.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.5916519479942508
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514210.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.6099381009698845
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847903.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5943122099852189
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514214.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6119895279989578
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 10864847917.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5881491400068626
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 13119514200.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6034446519915946
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "cycle_activity.stalls_l1d_miss",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 105315212.16666667,
+   "mean_S": 58676234.666666664,
+   "per_op_N": 6.277275810639064,
+   "per_op_S": 3.4973761240641275,
+   "ratio": 1.7948529377345188,
+   "ci_lower": 1.7265109095963818,
+   "ci_upper": 1.884396319975423,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 107044190.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5936523700365797
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 57916481.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063751669717021
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 124952049.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6065609920187853
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 59184373.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6086472370079719
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 100518855.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5925445330212824
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 58260246.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.607887007005047
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 106308947.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5945393120055087
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 60345639.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6091338839614764
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 109328581.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5959925230126828
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 60410209.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6100773370126262
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 111816623.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5973811770090833
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 55647867.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6046055179904215
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 95003530.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.584714267984964
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 59793009.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098609539913014
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 107817423.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5939328299718909
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 58583492.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.613663951982744
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 103710448.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5945315100252628
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 59665552.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6106927740038373
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 96555298.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5830682790256105
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 56749856.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6049905479885638
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 97003314.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5888068010099232
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 57365712.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084180439938791
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 103723288.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5943122099852189
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 60192380.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6119895279989578
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "cycle_activity.stalls_total",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 408849689.5833333,
+   "mean_S": 231805744.83333334,
+   "per_op_N": 24.369340514143307,
+   "per_op_S": 13.816699077685675,
+   "ratio": 1.763759952874737,
+   "ci_lower": 1.7289290611678823,
+   "ci_upper": 1.8077680764105246,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 410959711.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5936523700365797
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 229252768.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063751669717021
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 445047472.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6065609920187853
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 231486968.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6086472370079719
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 406939791.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5925445330212824
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 232527032.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.607887007005047
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 409381890.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5945393120055087
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 234280827.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6091338839614764
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 416283409.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5959925230126828
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 235614319.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6100773370126262
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 420078364.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5973811770090833
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 221561205.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6046055179904215
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 388927303.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.584714267984964
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 235321324.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098609539913014
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 411624287.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5939328299718909
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 231162376.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.613663951982744
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 405758122.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5945315100252628
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 236278350.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6106927740038373
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 390588988.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5830682790256105
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 225999218.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6049905479885638
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 393848115.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5888068010099232
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 228900010.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084180439938791
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 406758823.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5943122099852189
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 239284541.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6119895279989578
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "exe_activity.bound_on_loads",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 341267684.8333333,
+   "mean_S": 136273542.08333334,
+   "per_op_N": 20.341139127810795,
+   "per_op_S": 8.12253606816133,
+   "ratio": 2.5042842478156393,
+   "ci_lower": 2.449675948102554,
+   "ci_upper": 2.574589951994459,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 343692564.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5936523700365797
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 135216561.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063751669717021
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 377068946.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6065609920187853
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 136301788.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6086472370079719
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 339297213.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5925445330212824
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 136051964.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.607887007005047
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 341299899.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5945393120055087
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 137812608.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6091338839614764
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 348601513.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5959925230126828
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 138756853.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6100773370126262
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 352166391.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5973811770090833
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 130853218.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6046055179904215
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 321430026.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.584714267984964
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 137993132.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098609539913014
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 344657160.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5939328299718909
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 136285089.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.613663951982744
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 338082833.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5945315100252628
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 137949832.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6106927740038373
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 323524526.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5830682790256105
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 133415423.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6049905479885638
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 326594037.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5888068010099232
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 135241511.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084180439938791
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 338797110.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5943122099852189
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 139404526.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6119895279989578
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "exe_activity.bound_on_stores",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 17987607.083333332,
+   "mean_S": 119414393.75,
+   "per_op_N": 1.0721449305613835,
+   "per_op_S": 7.117652520537376,
+   "ratio": 0.15063181680586418,
+   "ci_lower": 0.14741246064397984,
+   "ci_upper": 0.15424732319649198,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 17713588.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5936523700365797
+    },
+    {
+     "round": 0,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 114924373.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063751669717021
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 19186573.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6065609920187853
+    },
+    {
+     "round": 1,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 119115071.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6086472370079719
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 17753068.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5925445330212824
+    },
+    {
+     "round": 2,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 119885191.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.607887007005047
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 18320717.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5945393120055087
+    },
+    {
+     "round": 3,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 122530150.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6091338839614764
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 18382678.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5959925230126828
+    },
+    {
+     "round": 4,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 122069999.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6100773370126262
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 18103727.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5973811770090833
+    },
+    {
+     "round": 5,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 114696632.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6046055179904215
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 17462939.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.584714267984964
+    },
+    {
+     "round": 6,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 122693403.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098609539913014
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 17961599.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5939328299718909
+    },
+    {
+     "round": 7,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 118530046.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.613663951982744
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 17895644.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5945315100252628
+    },
+    {
+     "round": 8,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 123865997.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6106927740038373
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 17438832.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5830682790256105
+    },
+    {
+     "round": 9,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 113999094.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6049905479885638
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "N",
+     "order": "SN",
+     "value": 17739382.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5888068010099232
+    },
+    {
+     "round": 10,
+     "group": "exe",
+     "arm": "S",
+     "order": "SN",
+     "value": 115435207.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084180439938791
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "N",
+     "order": "NS",
+     "value": 17892538.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5943122099852189
+    },
+    {
+     "round": 11,
+     "group": "exe",
+     "arm": "S",
+     "order": "NS",
+     "value": 125227562.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6119895279989578
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "int_misc.recovery_cycles",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 19771484.333333332,
+   "mean_S": 12439356.583333334,
+   "per_op_N": 1.1784723003705342,
+   "per_op_S": 0.7414434303840002,
+   "ratio": 1.589429823068488,
+   "ci_lower": 1.5801304873671167,
+   "ci_upper": 1.598578407025635,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 19953645.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5993611380108632
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 12411867.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063345299917273
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 19606235.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5897885910235345
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 12462776.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6114690809627064
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 19849767.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6065506360027939
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 12474070.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6125280470005237
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 20014125.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5976796179893427
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 12374919.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6103396060061641
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 19962911.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5968972359551117
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 12312004.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6050563259632327
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 19534145.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5952537510311231
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 12474522.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6057447360362858
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 19632160.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.584011739003472
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 12569233.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6108656150172465
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 19663218.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5848083519958891
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 12403803.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6062060819822364
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 19794451.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.588450848008506
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 12429726.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.609098305052612
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 19851197.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5891794820199721
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 12276341.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6044138929573819
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 19769841.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5857180310413241
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 12580602.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.610973320028279
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 19626117.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.5916519479942508
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 12502416.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.6099381009698845
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "ld_blocks.address_alias",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 8190043.666666667,
+   "mean_S": 6104822.75,
+   "per_op_N": 0.48816464344660443,
+   "per_op_S": 0.3638757914304733,
+   "ratio": 1.3415694446929958,
+   "ci_lower": 0.5478166346638665,
+   "ci_upper": 2.78846785844879,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 12766244.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5827740270178765
+    },
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 4343741.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084118320140988
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 3110839.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5987371220253408
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2218146.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6093372270115651
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 6911786.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5883833859697916
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 27723580.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6082153369789012
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 6146709.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.591967057029251
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 1772503.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6057676799828187
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 3877461.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.598372578038834
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 9747532.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073624329874292
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 9009879.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5957203350262716
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 1763249.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087357940268703
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 8625858.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.597279719018843
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 6113749.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098616039962508
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 5962867.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5888434249791317
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 3734992.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6062626779894345
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 28546916.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5896754459827207
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 1800913.0,
+     "foreign_busy_cpus": 0.14,
+     "wall_s": 0.6111526530003175
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 3070767.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5838859020150267
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 2340816.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6072735860361718
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 7489030.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5938814779510722
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 9929402.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6104078249773011
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 2762168.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.5944474500138313
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 1769250.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6112011489458382
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "ld_blocks.no_sr",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 164077.83333333334,
+   "mean_S": 0.0,
+   "ratio": null,
+   "ci_lower": null,
+   "ci_upper": null,
+   "ci_method": null,
+   "no_ratio": "a zero count in an arm",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 163990.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5827740270178765
+    },
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084118320140988
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 162777.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5987371220253408
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 0.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6093372270115651
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 163497.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5883833859697916
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 0.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6082153369789012
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 163445.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.591967057029251
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6057676799828187
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 166276.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.598372578038834
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073624329874292
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 164546.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5957203350262716
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087357940268703
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 164528.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.597279719018843
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098616039962508
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 164429.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5888434249791317
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 0.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6062626779894345
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 162080.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5896754459827207
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.14,
+     "wall_s": 0.6111526530003175
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 165151.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5838859020150267
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 0.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6072735860361718
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 165096.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5938814779510722
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6104078249773011
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 163119.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.5944474500138313
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 0.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6112011489458382
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "ld_blocks.store_forward",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 859487.5833333334,
+   "mean_S": 250061.91666666666,
+   "per_op_N": 0.05122945209344228,
+   "per_op_S": 0.014904851714769999,
+   "ratio": 3.437099078461568,
+   "ci_lower": 3.431022369889841,
+   "ci_upper": 3.444226208308576,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 860074.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5827740270178765
+    },
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 250592.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084118320140988
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 855795.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5987371220253408
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 250026.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6093372270115651
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 864277.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5883833859697916
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 250141.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6082153369789012
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 860470.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.591967057029251
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 250111.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6057676799828187
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 858002.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.598372578038834
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 249714.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073624329874292
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 860165.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5957203350262716
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 249989.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087357940268703
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 856173.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.597279719018843
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 250520.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098616039962508
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 856083.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5888434249791317
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 249829.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6062626779894345
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 860196.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5896754459827207
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 249554.0,
+     "foreign_busy_cpus": 0.14,
+     "wall_s": 0.6111526530003175
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 858361.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5838859020150267
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 250338.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6072735860361718
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 864711.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5938814779510722
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 250092.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6104078249773011
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 859544.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.5944474500138313
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 249837.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6112011489458382
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "machine_clears.count",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 499082.3333333333,
+   "mean_S": 191993.91666666666,
+   "per_op_N": 0.029747625192006428,
+   "per_op_S": 0.011443729201952616,
+   "ratio": 2.599469514442081,
+   "ci_lower": 2.5153897441806086,
+   "ci_upper": 2.6545761699518047,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 489608.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5827740270178765
+    },
+    {
+     "round": 0,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 184244.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6084118320140988
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 496589.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5987371220253408
+    },
+    {
+     "round": 1,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 197478.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6093372270115651
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 508735.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5883833859697916
+    },
+    {
+     "round": 2,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 185728.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6082153369789012
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 493345.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.591967057029251
+    },
+    {
+     "round": 3,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 190842.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6057676799828187
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 495130.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.598372578038834
+    },
+    {
+     "round": 4,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 211931.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073624329874292
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 496752.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5957203350262716
+    },
+    {
+     "round": 5,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 188968.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087357940268703
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 497619.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.597279719018843
+    },
+    {
+     "round": 6,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 205884.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6098616039962508
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 503843.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5888434249791317
+    },
+    {
+     "round": 7,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 186591.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6062626779894345
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 519074.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5896754459827207
+    },
+    {
+     "round": 8,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 193032.0,
+     "foreign_busy_cpus": 0.14,
+     "wall_s": 0.6111526530003175
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 499476.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5838859020150267
+    },
+    {
+     "round": 9,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 187218.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6072735860361718
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "N",
+     "order": "SN",
+     "value": 499331.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5938814779510722
+    },
+    {
+     "round": 10,
+     "group": "blk",
+     "arm": "S",
+     "order": "SN",
+     "value": 183177.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6104078249773011
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "N",
+     "order": "NS",
+     "value": 489486.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.5944474500138313
+    },
+    {
+     "round": 11,
+     "group": "blk",
+     "arm": "S",
+     "order": "NS",
+     "value": 188834.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6112011489458382
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "machine_clears.memory_ordering",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 448155.0833333333,
+   "mean_S": 155608.0,
+   "per_op_N": 0.026712124546368916,
+   "per_op_S": 0.009274959564208984,
+   "ratio": 2.88002598409679,
+   "ci_lower": 2.8123983687813965,
+   "ci_upper": 2.9393986178030227,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 442201.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5993611380108632
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 158649.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063345299917273
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 445152.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5897885910235345
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 157261.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6114690809627064
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 447911.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6065506360027939
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 149998.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6125280470005237
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 464649.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5976796179893427
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 151260.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6103396060061641
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 456463.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5968972359551117
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 148337.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6050563259632327
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 430085.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5952537510311231
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 155240.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6057447360362858
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 440977.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.584011739003472
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 157831.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6108656150172465
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 446515.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5848083519958891
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 151722.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6062060819822364
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 458295.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.588450848008506
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 160579.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.609098305052612
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 446725.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5891794820199721
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 152332.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6044138929573819
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 452049.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5857180310413241
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 167465.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.610973320028279
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 446839.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.5916519479942508
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 156622.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.6099381009698845
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "mem_inst_retired.all_loads",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 2283731070.0,
+   "mean_S": 2566522676.6666665,
+   "per_op_N": 136.12097918987274,
+   "per_op_S": 152.9766724507014,
+   "ratio": 0.8898152705847318,
+   "ci_lower": 0.8898152693828243,
+   "ci_upper": 0.8898152718372675,
+   "ci_method": "bc",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2283731076.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5966449889820069
+    },
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2566522679.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6097615970065817
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2283731071.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5924741950002499
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2566522672.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073697760002688
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2283731069.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5895007960498333
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2566522681.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6064927370171063
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2283731074.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5971599980257452
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2566522680.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6080639360006899
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2283731062.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5931511949747801
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2566522679.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087253910372965
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2283731062.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5858495009597391
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2566522676.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6080426130210981
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2283731071.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5915611640084535
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2566522672.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6075301630189642
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2283731075.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5993744740262628
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2566522675.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6078144870116375
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2283731073.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5911998529918492
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2566522679.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6088898829766549
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2283731071.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5924059600220062
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2566522679.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6125948080443777
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 2283731071.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5891902999719605
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2566522678.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6094589559943415
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 2283731065.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5881491400068626
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2566522670.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6034446519915946
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "mem_inst_retired.all_stores",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 1301677365.0,
+   "mean_S": 2656601796.0,
+   "per_op_N": 77.58601695299149,
+   "per_op_S": 158.34580636024475,
+   "ratio": 0.4899783501463838,
+   "ci_lower": 0.48997834813880653,
+   "ci_upper": 0.4899783511501724,
+   "ci_method": "bc",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5966449889820069
+    },
+    {
+     "round": 0,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6097615970065817
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5924741950002499
+    },
+    {
+     "round": 1,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.6073697760002688
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5895007960498333
+    },
+    {
+     "round": 2,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6064927370171063
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 1301677353.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.5971599980257452
+    },
+    {
+     "round": 3,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6080639360006899
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5931511949747801
+    },
+    {
+     "round": 4,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6087253910372965
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5858495009597391
+    },
+    {
+     "round": 5,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6080426130210981
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5915611640084535
+    },
+    {
+     "round": 6,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6075301630189642
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 1301677353.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5993744740262628
+    },
+    {
+     "round": 7,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6078144870116375
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5911998529918492
+    },
+    {
+     "round": 8,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6088898829766549
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 1301677353.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5924059600220062
+    },
+    {
+     "round": 9,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6125948080443777
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "N",
+     "order": "SN",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5891902999719605
+    },
+    {
+     "round": 10,
+     "group": "ls",
+     "arm": "S",
+     "order": "SN",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.6094589559943415
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "N",
+     "order": "NS",
+     "value": 1301677369.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5881491400068626
+    },
+    {
+     "round": 11,
+     "group": "ls",
+     "arm": "S",
+     "order": "NS",
+     "value": 2656601796.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6034446519915946
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "resource_stalls.sb",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 27486120.083333332,
+   "mean_S": 135678840.33333334,
+   "per_op_N": 1.6383004238208134,
+   "per_op_S": 8.087089081605276,
+   "ratio": 0.2025822155894458,
+   "ci_lower": 0.1973151860205605,
+   "ci_upper": 0.2105470625744336,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 27673646.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5993611380108632
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 131485876.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063345299917273
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 26898173.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5897885910235345
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 144391979.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6114690809627064
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 31135019.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6065506360027939
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 138495150.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6125280470005237
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 28674519.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5976796179893427
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 139130774.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6103396060061641
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 27176257.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5968972359551117
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 132918234.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6050563259632327
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 27533624.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5952537510311231
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 134207069.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6057447360362858
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 26580121.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.584011739003472
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 138717787.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6108656150172465
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 26435733.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5848083519958891
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 129345003.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6062060819822364
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 27349807.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.588450848008506
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 139745489.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.609098305052612
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 26490832.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5891794820199721
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 132910444.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6044138929573819
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 26325364.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5857180310413241
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 137041053.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.610973320028279
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 27560346.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.5916519479942508
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 129757226.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.6099381009698845
+    }
+   ]
+  },
+  {
+   "workload_id": "phase_judy_4m",
+   "metric": "resource_stalls.scoreboard",
+   "pair": "N/S",
+   "n_N": 12,
+   "n_S": 12,
+   "discarded": 0,
+   "mean_N": 7488267.833333333,
+   "mean_S": 5619238.083333333,
+   "per_op_N": 0.4463355441888173,
+   "per_op_S": 0.3349326898654302,
+   "ratio": 1.3326126642584417,
+   "ci_lower": 1.3246533545462036,
+   "ci_upper": 1.339611561182531,
+   "ci_method": "bca",
+   "rounds_raw": [
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 7438552.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5993611380108632
+    },
+    {
+     "round": 0,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 5677824.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6063345299917273
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 7524056.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5897885910235345
+    },
+    {
+     "round": 1,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 5585309.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6114690809627064
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 7444655.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6065506360027939
+    },
+    {
+     "round": 2,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 5578890.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6125280470005237
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 7498753.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5976796179893427
+    },
+    {
+     "round": 3,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 5610943.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6103396060061641
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 7422192.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.5968972359551117
+    },
+    {
+     "round": 4,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 5617717.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6050563259632327
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 7377958.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5952537510311231
+    },
+    {
+     "round": 5,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 5636438.0,
+     "foreign_busy_cpus": -0.01,
+     "wall_s": 0.6057447360362858
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 7444258.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.584011739003472
+    },
+    {
+     "round": 6,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 5581789.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.6108656150172465
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 7538725.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5848083519958891
+    },
+    {
+     "round": 7,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 5639827.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6062060819822364
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 7564161.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.588450848008506
+    },
+    {
+     "round": 8,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 5593644.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.609098305052612
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 7526626.0,
+     "foreign_busy_cpus": 0.02,
+     "wall_s": 0.5891794820199721
+    },
+    {
+     "round": 9,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 5664060.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.6044138929573819
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "N",
+     "order": "SN",
+     "value": 7498276.0,
+     "foreign_busy_cpus": 0.01,
+     "wall_s": 0.5857180310413241
+    },
+    {
+     "round": 10,
+     "group": "clr",
+     "arm": "S",
+     "order": "SN",
+     "value": 5597301.0,
+     "foreign_busy_cpus": 0.0,
+     "wall_s": 0.610973320028279
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "N",
+     "order": "NS",
+     "value": 7581002.0,
+     "foreign_busy_cpus": -0.02,
+     "wall_s": 0.5916519479942508
+    },
+    {
+     "round": 11,
+     "group": "clr",
+     "arm": "S",
+     "order": "NS",
+     "value": 5647115.0,
+     "foreign_busy_cpus": 0.03,
+     "wall_s": 0.6099381009698845
+    }
+   ]
+  }
+ ]
+}

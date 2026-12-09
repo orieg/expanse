@@ -607,6 +607,14 @@
       "suite": "search_inverted_index"
     },
     {
+      "name": "search_inverted_index_dv",
+      "available": true,
+      "kind": "wallclock",
+      "runner": "builtin",
+      "summary": "The inverted-index suite's deletion-vector cells (METHODOLOGY section 7) through `docs/benchmarks/search_inverted_index/scripts/run_all.py --dv`: `ExpanseSet` and `ExpanseSet32` against `roaring-rs` and CRoaring with and without `run_optimize`, linked by the detached `crates/expanse-croaring-bench`, on sparse, clustered and prefix row-position sets of 10^6- and 10^7-row data files; build in both insertion orders, membership probes at 50% hit, ordered iteration, and a requested-bytes census checked against `scripts/dv_bounds.py`; one process per round (12 rounds) with BCa intervals on paired per-round ratios; writes `results/baseline_dv_*.json`.",
+      "suite": "search_inverted_index"
+    },
+    {
       "name": "zset_zadd",
       "available": true,
       "kind": "wallclock",

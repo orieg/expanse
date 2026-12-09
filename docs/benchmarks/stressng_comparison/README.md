@@ -3277,6 +3277,454 @@ The total sampled `L` per insert reads N 9.879–10.167 against S 8.365–8.470 
 
 **What the failed sample still shows, as a lead only.** `other` carries most of N's sampled latency, and it is not a class the insert load sample named: 23 of the 40 N addresses with the most `ins_lat` on passes 1–3 are stack reloads (`mov …(%rsp)`), adding to 5.434 of the 8.124 cycles per insert, almost all served from L1D. A miss count could not see them, because they hit. Why a stack reload served from L1D shows an instruction latency near 15 cycles is not measured here (hypothesis: a dependency on a recent store); the throttled sample cannot rank it, and stock's addresses are never resolved, so the two arms' stack traffic is not compared.
 
+## Diagnostic: blocked loads and memory clears on the 4 Mi inserts ([#1892](https://github.com/orieg/expanse/issues/1892))
+
+**A diagnostic, not a pre-registered result.** METHODOLOGY.md does not cover it, and nothing below changes a verdict above.
+
+**Question.** [The latency sample](#latency-sample-result-reference-host) failed its treatment check. As a lead only, it showed stack reloads in N's `map_insert_with_path_flat` with high instruction latency (`ins_lat`) but almost no cache latency (`weight`). `ins_lat` runs from the load's dispatch to its completion, and `weight` covers only the cache access, so the reloads wait before they reach the cache. N's disassembly puts most of that latency at two sites: one reload at the top of the descent loop, after the child `Edge` tag load, and seven reloads in the `BranchB` new-child block, after its stores to the node. Is the wait a blocked load or a memory clear that stock's inserts do not pay? If it is, removing those reloads becomes a candidate. If not, the lead is closed. A second explanation is not excluded: the reloads may complete quickly and then wait behind an older miss, in which case they cost nothing. That explanation predicts no excess in these counters, so the lead is closed in that case too. Whole-program counts are compared, so no stock address is resolved.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_blocks`, which runs `scripts/diag_phase_counters.py` with `SNG_PHASE_SET=insert_blocks`; `SNG_MAIN=60890316`):
+- **Arms.** N is the latency sample's library, `067d41e0…`. S is stock, `76f121a8…`.
+- **Shape.** `phase_probe judy_4m 4`, the latency sample's shape. The counters are enabled around all four passes, 16,777,216 inserts per process.
+- **Groups**, each beside the fixed `cycles` and `instructions`, user mode on `cpu_core`:
+  - `blk`: `ld_blocks.store_forward`, `ld_blocks.data_unknown`, `ld_blocks.no_sr`, `ld_blocks.address_alias`;
+  - `clr`: `machine_clears.memory_ordering`, `machine_clears.disambiguation`, `int_misc.recovery_cycles`, `resource_stalls.sb`;
+  - `exe`: `exe_activity.bound_on_loads`, `cycle_activity.stalls_l1d_miss`, `exe_activity.bound_on_stores`, `cycle_activity.stalls_total`;
+  - `ls`: `mem_inst_retired.all_loads`, `mem_inst_retired.all_stores`.
+- **Preflight, rounds, discard and void rules** as in the phase-counter design. Each event first counts alone and then in its group on one N process, and the run stops if an event counts alone but reads 0 in its group, or if any row runs below 100% of the time. There are 12 rounds per run, each round running every group on both arms in a shuffled order. Two runs, one after the other, under the bench lock.
+- `scripts/diag_phase_counters_analyze.py` writes `results/diagnostic_insert_blocks_ref_run{1,2}.json`.
+
+**Reading rule, N against S, over both runs.**
+1. **Gap.** If N's `cycles` lower bound does not exceed 1 in both runs, the reading is NO GAP and the lead is closed. Otherwise let d be N's mean cycles per insert minus S's.
+2. **Mechanisms.** A mechanism is named when one of its counters, in both runs, has an N/S lower bound above 1 and an excess of N over S per insert at least the bound below. A counter that reads 0 in every S process meets the ratio condition when N's mean is above 0.
+   - STORE-FORWARD: `ld_blocks.store_forward` or `ld_blocks.data_unknown`, 0.02 per insert;
+   - ALIAS: `ld_blocks.address_alias`, 0.02 per insert;
+   - CLEAR: `machine_clears.memory_ordering` or `machine_clears.disambiguation`, 0.002 per insert;
+   - STORE-BUFFER: `resource_stalls.sb`, an excess of at least 0.25 × d;
+   - L1HIT-LOAD-BOUND: `exe_activity.bound_on_loads` minus `cycle_activity.stalls_l1d_miss`, read in the same processes. These are execution stalls while a load is outstanding and no L1D miss is. It is named when `exe_activity.bound_on_loads` has an N/S lower bound above 1 and N's excess of the difference over S is at least 0.25 × d. This covers a load held behind older stores without a block or clear being counted, which the other counters cannot see.
+3. **Decision.** If any mechanism is named, the lead is kept, and a candidate that removes those reloads is written against it under its own pre-registration. Otherwise the lead is closed, and no spill-reduction candidate is written on this evidence.
+
+The bounds are margins, fixed here and not moved; they are not measured costs. Reported, not read: every counter per insert with its N/S interval, the other counters' excesses and shares of d, and loads and stores per insert.
+
+**Expected** (projected): not predicted.
+
+**Amendment, before any measurement.** The first run stopped at its first `perf stat` call, before any process was counted: `ld_blocks.data_unknown` and `machine_clears.disambiguation` exist on this host only on the `cpu_atom` PMU (a `perf stat -e cpu_core/<event>/u true` check for each event of the design). The design above is left as written and amended here:
+- `blk` is `ld_blocks.store_forward`, `ld_blocks.no_sr`, `ld_blocks.address_alias` and `machine_clears.count`. `clr` is `machine_clears.memory_ordering`, `int_misc.recovery_cycles`, `resource_stalls.sb` and `resource_stalls.scoreboard`. `exe` and `ls` are unchanged.
+- STORE-FORWARD is read from `ld_blocks.store_forward` alone, and CLEAR from `machine_clears.memory_ordering` alone. A store whose data is not ready, or a disambiguation clear, is then not counted by its own event. L1HIT-LOAD-BOUND is the clause that can still see the first. `machine_clears.count` and `resource_stalls.scoreboard` are reported, not read.
+- The bounds, arms, shape, rounds and every other rule are unchanged.
+
+### Blocked-load and clear result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, perf 6.8.12, harness `5b9fac203`; artifacts `results/diagnostic_insert_blocks_ref_run{1,2}.json`) (workload: phase_judy_4m)
+
+**Hygiene.** Run 1 ran 11:19–11:20 UTC and run 2 11:20–11:21, each under the bench lock, 96 processes each with none discarded. The worst foreign load over any process was 0.14 core-equivalents (run 1) and 0.02 (run 2); max load1 was 0.71 and 0.91 against a void limit of 12. N is `067d41e0…`, S `76f121a8…`, the probe `01d29c8e…`.
+
+**Reading: KEPT, with STORE-FORWARD, CLEAR and L1HIT-LOAD-BOUND named.** N's cycles lower bound exceeds 1 in both runs, so the rule applies. d, N's extra cycles per insert, is 2.40 (run 1) and 3.18 (run 2).
+
+| Counter (per insert) | N | S | N/S run 1 | N/S run 2 |
+|---|---|---|---|---|
+| `cycles` | 163.6 | 161.2 | 1.0149 [1.0123, 1.0181] | 1.0197 [1.0168, 1.0237] |
+| `instructions` | 647.6 | 782.0 | 0.8281 (exact) | 0.8281 (exact) |
+| `mem_inst_retired.all_loads` | 136.1 | 153.0 | 0.8898 (exact) | 0.8898 (exact) |
+| `mem_inst_retired.all_stores` | 77.59 | 158.3 | 0.4900 (exact) | 0.4900 (exact) |
+| `exe_activity.bound_on_loads` | 20.34 | 8.123 | 2.5043 [2.4497, 2.5746] | 2.5237 [2.4730, 2.5644] |
+| `cycle_activity.stalls_l1d_miss` | 6.277 | 3.497 | 1.7949 [1.7265, 1.8844] | 1.8382 [1.7828, 1.8748] |
+| `cycle_activity.stalls_total` | 24.37 | 13.82 | 1.7638 [1.7289, 1.8078] | 1.7763 [1.7457, 1.7982] |
+| `resource_stalls.sb` | 1.638 | 8.087 | 0.2026 [0.1973, 0.2105] | 0.2092 [0.2017, 0.2187] |
+| `exe_activity.bound_on_stores` | 1.072 | 7.118 | 0.1506 [0.1474, 0.1542] | 0.1490 [0.1452, 0.1524] |
+| `ld_blocks.store_forward` | 0.05123 | 0.01490 | 3.4371 [3.4310, 3.4442] | 3.4517 [3.4321, 3.4792] |
+| `machine_clears.memory_ordering` | 0.02671 | 0.009275 | 2.8800 [2.8124, 2.9394] | 2.8888 [2.8327, 2.9601] |
+| `int_misc.recovery_cycles` | 1.178 | 0.7414 | 1.5894 [1.5801, 1.5986] | 1.5861 [1.5746, 1.5987] |
+| `ld_blocks.address_alias` | 0.4882 | 0.3639 | 1.3416 [0.5478, 2.7885] | 0.3619 [0.1462, 0.7908] |
+
+N and S columns are run 1's means. `ld_blocks.no_sr` read 0 in an arm and has no ratio.
+
+- **L1HIT-LOAD-BOUND:** N's excess of `exe_activity.bound_on_loads` − `cycle_activity.stalls_l1d_miss` over S is 9.44 (run 1) and 9.65 (run 2) cycles per insert, 3.9 and 3.0 × d.
+- **STORE-FORWARD:** N blocks 0.0363 and 0.0366 more forwards per insert than S.
+- **CLEAR:** 0.0174 and 0.0175 more memory-ordering clears per insert.
+- ALIAS's interval contains 1 in run 1 and lies below 1 in run 2, and STORE-BUFFER goes the other way: S stalls on a full store buffer about five times as many cycles as N.
+
+**What this says, as counts.** N retires 17% fewer instructions, 11% fewer loads and 51% fewer stores than stock, yet takes 1.5–2.0% more cycles. N's execution stalls with a load outstanding but no L1D miss outstanding exceed stock's by more than three times N's whole cycle excess, while stock spends about 6.4 more cycles per insert than N with a full store buffer (`resource_stalls.sb`). Stalls overlap, so these excesses are not additive shares of d, and how they net out is not measured. They do not say which N loads are held. The latency sample's stack reloads are the lead, not a measurement.
+
+**Next, by the rule.** A candidate that removes the stack reloads in `map_insert_with_path_flat` is written against these named mechanisms under its own pre-registration. Its first check is whether the reloads are the held loads.
+
+## Pre-registration: the insert walk's result in registers ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**A diagnostic on one increment, not a METHODOLOGY.md result.** [The blocked-load result](#blocked-load-and-clear-result-reference-host) kept the stack-reload lead. #1902 is the first candidate written against it. `map_insert_with_path_flat` now returns its two-word result in registers instead of through a hidden pointer. The old three-word result pushed `path` to a seventh argument, which went on the stack. In the local Callgrind replica this lowers the executed stack stores on `map_ins_slot.gen_4m` by 13.7% and the stack loads by 1.2% (base 138,428,100 stores and 117,072,609 loads, head 119,440,868 and 115,628,768, self cost of the descent), and the stack read-modify-writes by 87.8%, which is `path` no longer passed on the stack (projected for this host; not measured here). Corrected: the figures first published here, 19.7% and 0.9%, came from a counting script that took an operand's last comma as the destination split, so an indexed store such as `mov %rcx,0xf8(%rsp,%rax,1)` was counted as a load. The direction of both changes is unaffected.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc`, which runs `scripts/diag_phase_counters.py` with `SNG_PHASE_SET=insert_inc`):
+- **Arms.** G is #1902's head (`6b388d90`) and M its merge base (`b77e15ad`). Each is built by `scripts/build_layout_lib.sh` with no flag, and its sha256 is recorded before the run. S is stock, `76f121a8…`. If G and M are the same file, the run stops.
+- **Shape.** `phase_probe judy_4m 4`, all four passes counted, as in the blocked-load design.
+- **Groups**, each beside `cycles` and `instructions`:
+  - `exe`: `exe_activity.bound_on_loads`, `cycle_activity.stalls_l1d_miss`, `exe_activity.bound_on_stores`, `cycle_activity.stalls_total`
+  - `blk`: `ld_blocks.store_forward`, `machine_clears.memory_ordering`, `mem_inst_retired.all_loads`, `mem_inst_retired.all_stores`
+- **Run conditions.** Preflight, discard and void rules as in the phase-counter design. Twelve rounds per run cover the six orders of the three arms twice. Two runs, under the bench lock.
+
+**Reading rule, G against M, over both runs.**
+1. **Cycles.**
+   - FASTER if the G/M `cycles` upper bound is below 1 in both runs.
+   - SLOWER if the lower bound is above 1 in both runs.
+   - NO CHANGE otherwise.
+2. **Held loads.** The change reached the held loads (MOVED) if G's held-load stall minus M's is at most −1.0 cycle per insert in both runs. The held-load stall is `exe_activity.bound_on_loads` − `cycle_activity.stalls_l1d_miss`. The bound is about a tenth of the 9.4–9.7 cycles per insert by which N exceeded stock. It is a margin, fixed here.
+3. **Decision.**
+   - SLOWER holds #1902 back from merging.
+   - FASTER or NO CHANGE leaves it to its instruction-count gate.
+   - If the held loads did not move, the stack-reload lead is not closed by this result; this candidate simply did not reach those loads.
+- **Reported, not read:** every counter per insert with its G/M, G/S and M/S intervals.
+
+**Expected** (projected): not predicted.
+
+### Outcome on the reference host: the insert walk's result in registers
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, perf 6.8.12, harness `4ca9fae80`; artifacts `results/diagnostic_insert_inc_ref_run{1,2}.json`) (workload: phase_judy_4m)
+
+**Hygiene.**
+- The first attempt, at 15:19 UTC, stopped before any process ran: the host's hourly sync was still running.
+- Run 1 ran 16:19–16:20 UTC and run 2 16:20–16:21, each under the bench lock, with 72 processes and none discarded.
+- The worst foreign load over any process was 0.03 core-equivalents (run 1) and 0.02 (run 2); max load1 was 0.70 and 0.93.
+- Library hashes: G `80a755f3…`, M `62d976cb…`, S `76f121a8…`.
+
+**Reading: FASTER; held loads MOVED.**
+
+| Counter (per insert) | G | M | G/M run 1 | G/M run 2 |
+|---|---|---|---|---|
+| `cycles` | 158.9 | 164.1 | 0.9686 [0.9631, 0.9749] | 0.9731 [0.9684, 0.9797] |
+| `instructions` | 642.0 | 647.6 | 0.9913 (exact) | 0.9913 (exact) |
+| `exe_activity.bound_on_loads` | 17.88 | 20.61 | 0.8673 [0.8472, 0.8872] | 0.8807 [0.8575, 0.9034] |
+| `cycle_activity.stalls_l1d_miss` | 5.416 | 6.500 | 0.8332 [0.7999, 0.8653] | 0.8601 [0.8224, 0.8974] |
+| `machine_clears.memory_ordering` | 0.01404 | 0.02561 | 0.5481 [0.5351, 0.5617] | 0.5234 [0.5121, 0.5354] |
+| `ld_blocks.store_forward` | 0.04968 | 0.05140 | 0.9665 [0.9599, 0.9728] | 0.9637 [0.9570, 0.9710] |
+| `mem_inst_retired.all_stores` | 74.82 | 77.59 | 0.9643 (exact) | 0.9643 (exact) |
+
+G and M columns are run 1's means.
+
+- **Held loads.** G's held-load stall is 1.65 cycles per insert below M's in run 1 and 1.55 below in run 2. Both clear the −1.0 bound.
+- **Against stock.** G/S `cycles` reads 0.9830 [0.9783, 0.9884] and 0.9871 [0.9829, 0.9928], so G takes fewer cycles than stock on this phase in both runs. M/S reads 1.0149 [1.0108, 1.0193] and 1.0144 [1.0109, 1.0176]. That is a phase-probe result on one shape, not the stress-ng cells.
+- **Size of the effect.** G removes 0.9% of the instructions, and cycles fall by about three times that. Memory-ordering clears fall by about half. Why one argument moving off the stack changes the clear rate is not measured.
+
+**What follows.** By the rule, #1902 is left to its instruction-count gate. Its current head, `f6fea86d`, differs from the measured `6b388d90` in its callers. In CI, `f6fea86d` regresses `map_insert` on the WebAssembly fuel instrument (clustered +1.64%, random +0.94%). Its x86 Callgrind table was not complete when this was written. This result does not carry over to that head.
+
+## Pre-registration: #1902 under the named-arm exemption ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**What this decides.** Whether #1902 merges. [The phase A/B](#outcome-on-the-reference-host-the-insert-walks-result-in-registers) found its walk faster on the 4 Mi inserts. Its current form also raises 53 deterministic arms above +0.1%. The owner allowed one route for such a change: name each arm with a bound before any data of the deciding cell, then require a wall-clock gain in the real program, with a BCa 95% lower bound above 1 in two runs. The owner approved applying that route to #1902 on 2026-12-06.
+
+**Head and base.** G is #1902's head `ccd7b733` (`7e556590…`). M is its merge base, main `54f018fa` (`7afbc418…`). S is stock `76f121a8…`. Each Expanse arm is built by `scripts/build_layout_lib.sh` with no flag.
+
+**Named arms and bounds.** Each delta below is the CI or local value for `ccd7b733` against `54f018fa`. Where a CI run of main at `54f018fa` lacks an instrument, the base is main's run at `e03f19b3`, which differs only in DNS code; the sources are listed in #1902's body. The deterministic counts were known when the bounds were set. Each bound is the observed delta plus 0.1 point, rounded up to a tenth. Every arm not listed stays within +0.1% on every instrument: 50 search arms, 12 rmw arms, 30 wasm32 arms and 18 RocksDB-bound rows included.
+
+| instrument | arm | observed | bound |
+|---|---|---|---|
+| x86 baseline (`instructions`, 319 arms) | `map_oscillate random` | +2.628% | +2.8% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_overwrite routes` | +1.122% | +1.3% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_refill_small routes` | +0.529% | +0.7% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_refill routes` | +0.452% | +0.6% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_churn routes` | +0.354% | +0.5% |
+| x86 baseline (`instructions`, 319 arms) | `map_small_tree hashjudy` | +0.274% | +0.4% |
+| x86 baseline (`instructions`, 319 arms) | `sync_map_churn leaf` | +0.216% | +0.4% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_fixed8_insert zmap` | +0.156% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `bytesmap_insert routes` | +0.140% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_transcode_insert clean` | +0.133% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `strmap_churn routes` | +0.128% | +0.3% |
+| x86 baseline (`instructions`, 319 arms) | `sync_bytesmap_update routes` | +0.102% | +0.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_ins_slot gen_4m` | +2.207% | +2.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_overwrite random` | +1.943% | +2.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_overwrite routes` | +1.832% | +2.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_ins_slot random` | +1.603% | +1.8% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_collect random_sorted` | +1.503% | +1.7% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_collect random` | +1.240% | +1.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert sequential` | +1.115% | +1.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_fixed8_insert zmap` | +1.102% | +1.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert random` | +1.009% | +1.2% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_churn routes` | +0.999% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `bytesmap_insert routes` | +0.990% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_insert_inline random` | +0.954% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_clear_refill random` | +0.941% | +1.1% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_churn random` | +0.897% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_churn random` | +0.880% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `blobmap_insert random` | +0.876% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_clone random` | +0.852% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `short_bytesmap_insert zmap` | +0.811% | +1.0% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_oscillate routes` | +0.800% | +0.9% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_collect sequential` | +0.758% | +0.9% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_refill_small routes` | +0.662% | +0.8% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_regrow_after_shrink random60` | +0.658% | +0.8% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert small` | +0.499% | +0.6% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_refill routes` | +0.427% | +0.6% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_refill random` | +0.397% | +0.5% |
+| x86-64-v3 (`instructions`, 319 arms) | `sync_map_churn leaf` | +0.382% | +0.5% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_insert clustered` | +0.336% | +0.5% |
+| x86-64-v3 (`instructions`, 319 arms) | `strmap_transcode_insert escaped` | +0.262% | +0.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `sync_bytesmap_update routes` | +0.216% | +0.4% |
+| x86-64-v3 (`instructions`, 319 arms) | `sync_bytesmap_compare_exchange routes` | +0.150% | +0.3% |
+| x86-64-v3 (`instructions`, 319 arms) | `map_rebuild_drained random60` | +0.115% | +0.3% |
+| `vs_stock` (195 arms) | `judyhs_long_insert_expanse_dl routes` | +0.275% | +0.4% |
+| `vs_stock` (195 arms) | `judysl_insert_expanse_dl clustered` | +0.158% | +0.3% |
+| x86 Fast Smoke (34 arms) | `bytesmap_churn routes` | +0.408% | +0.6% |
+| wasm64 fuel (30 arms) | `map_insert/clustered` | +1.636% | +1.8% |
+| wasm64 fuel (30 arms) | `map_insert/random` | +0.944% | +1.1% |
+| wasm64 fuel (30 arms) | `map_insert/sequential` | +0.374% | +0.5% |
+| AArch64 Fast Smoke (34 arms) | `bytesmap_insert routes` | +0.302% | +0.5% |
+| AArch64 Fast Smoke (34 arms) | `strmap_churn routes` | +0.272% | +0.4% |
+| AArch64 Fast Smoke (34 arms) | `map_ins_slot random` | +0.265% | +0.4% |
+| AArch64 Fast Smoke (34 arms) | `judyl_insert random (C ABI)` | +0.118% | +0.3% |
+
+**The deciding cell, in the real program** (`run.sh <run> ref increment`, `scripts/diag_increment.py`, with `SNG_INC_HEAD=ccd7b733`, `SNG_INC_BASE=54f018fa` and `SNG_INC_ISSUE=1892`; every stress-ng cell, 12 rounds, two runs):
+- **T1.** On `sng_judy_4m`, the insert rate (`judy-insert-operations-per-sec`) has a G/M lower bound above 1.0 at W = 1 and at W = 2, in both runs.
+- **L1 and L2** are #1740's first-record bounds, as `scripts/diag_increment_analyze.py` applies them.
+  - **L1:** no primary cell-metric is SLOWER against stock where M is FASTER or EQUIVALENT.
+  - **L2:** no primary cell-metric has a G/M upper bound below 0.98 in both runs.
+
+**Decision.**
+- #1902 merges when all of these hold:
+  - T1 holds;
+  - L1 and L2 hold;
+  - every named arm is within its bound;
+  - no other arm on any instrument rises above +0.1%.
+- Its `allow-regression:` line then cites this section, the two runs' artifacts and the CI run.
+- Otherwise #1902 does not merge on this evidence, and the result is recorded.
+
+**Reported, not gated:** T1's ratio at W = 4 and W = 8, the find and delete rates, and G/S on every cell.
+
+**Expected** (projected): T1 holds at W = 1, given the phase A/B's 2.7–3.1% fewer cycles per insert. W = 2 and above are not predicted.
+
+### Outcome on the reference host: #1902 under the named-arm exemption
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `63532ebd0`; artifacts `results/diagnostic_increment_insert_flat_1902_ref_run{1,2}.json`) (workloads: every `sng_*` cell)
+
+**Hygiene.**
+- Run 1 ran 01:20–01:29 UTC and run 2 01:30–01:40, each under the bench lock.
+- Each run had 720 processes and none was discarded.
+- The worst foreign load over any process was 0.10 and 0.09 core-equivalents; max load1 was 5.24 and 4.90, against a void limit of 12.
+- Library hashes: G `7e556590…`, M `7afbc418…`, S `76f121a8…`; the stress-ng binary is `490c0595…`.
+
+**Verdict: FAIL. #1902 does not merge on this evidence.** T1 holds, but L2 does not:
+
+| cell | W | metric | G/M run 1 | G/M run 2 | rule |
+|---|---|---|---|---|---|
+| `sng_judy_4m` | 1 | insert rate | 1.031 [1.023, 1.039] | 1.033 [1.024, 1.042] | T1 met |
+| `sng_judy_4m` | 2 | insert rate | 1.030 [1.023, 1.038] | 1.029 [1.022, 1.038] | T1 met |
+| `sng_judy_4m` | 4 | insert rate | 1.036 [1.028, 1.043] | 1.038 [1.033, 1.043] | reported |
+| `sng_judy_4m` | 8 | insert rate | 1.035 [1.033, 1.036] | 1.034 [1.031, 1.036] | reported |
+| `sng_judy_1k` | 1 | insert rate | 0.970 [0.965, 0.976] | 0.970 [0.963, 0.979] | **L2 broken** |
+| `sng_judy_1k` | 2 | insert rate | 0.968 [0.963, 0.974] | 0.973 [0.967, 0.979] | **L2 broken** |
+| `sng_judy_1k` | 8 | insert rate | 0.965 [0.961, 0.968] | 0.964 [0.961, 0.967] | **L2 broken** |
+| `sng_judy_1k` | 4 | insert rate | 0.972 [0.968, 0.976] | 0.974 [0.969, 0.980] | within L2 by run 2's upper end |
+| `sng_judy_256k` | 4 | insert rate | 0.977 [0.972, 0.983] | 0.973 [0.967, 0.977] | within L2 by run 1's upper end |
+
+**What else moved:** G/M on the find and delete rates is above 1 on every `judy` cell, for example 1 Ki finds at 1.095–1.123. L1 holds.
+
+**The 1 Ki loss.** It sits where the x86 Callgrind regressions of #1902 sit: inserts that land in the root leaf and never reach the changed walk (`map_oscillate` +2.6%). That is a pattern match, not a measurement. Neither the 1 Ki loss nor the find and delete gains have been attributed.
+
+**What follows.** The 4 Mi insert gain holds at every W in the real program, at about 3–4%. Against stock, that insert rate moves from SLOWER to FASTER at W = 4 and 8; at W = 1 and 2 it stays SLOWER. A candidate that keeps the descent's change without changing the callers' code would meet this record's T1 and might keep L2. That candidate has not been built.
+
+### Diagnostic: the 1 Ki insert loss of #1902
+
+**A diagnostic, not a decision.** [The exemption record](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) found the `sng_judy_1k` insert rate about 3% lower with #1902. Under Callgrind on the reference host, the 1 Ki insert phase (`phase_probe ins_1k 1000`, `--toggle-collect=JudyLIns`) retires 547,296,020 instructions with G and 554,720,020 with M, so G retires 1.3% fewer. The loss is therefore not in retired instructions.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc` with `SNG_INC_SHAPE=ins_1k`):
+- **Arms.** The `insert_inc` design's arms: G is `ccd7b733`, M is `54f018fa`, S is stock.
+- **Shape.** `phase_probe ins_1k 6000`.
+- **Groups.** `exe` and `blk` as before, plus `fe`: `slots`, `idq_uops_not_delivered.core`, `br_misp_retired.all_branches` and `br_inst_retired.all_branches`.
+- **Runs.** 12 rounds × 2 runs.
+
+**Reading, reported per run.**
+- G/M `cycles`.
+- Each group's G − M excess per insert, as a share of the cycle difference: held-load stall, `idq_uops_not_delivered.core` divided by the slot width, mispredicts, and clears.
+- A counter is said to carry the loss when its share is at least 0.5 in both runs. Otherwise the loss is unattributed by these counters.
+- These counters overlap, so the shares are not additive.
+
+#### Result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `3c162e14e`; artifacts `results/diagnostic_insert_inc_ins_1k_ref_run{1,2}.json`) (workload: phase_ins_1k)
+
+**Hygiene.** Run 1 ran 06:19–06:20 UTC and run 2 06:20 UTC, each under the bench lock. Each had 108 processes, none discarded, and max load1 was 0.61 and 0.87.
+
+**Reading: the front end carries the loss.**
+- G takes 4.01 (run 1) and 3.25 (run 2) more cycles per insert than M. G/M `cycles` is 1.0372 [1.0340, 1.0470] and 1.0300 [1.0276, 1.0319], while G retires 0.9852× M's instructions.
+- `idq_uops_not_delivered.core` rises from 125.3 to 169.3 slots per insert in run 1: G/M 1.3516 [1.2302, 1.3943] and 1.3749 [1.3564, 1.3958]. Divided by the slot width, that is 1.83 and 2.42 times the cycle difference.
+
+| G − M, share of the cycle difference | run 1 | run 2 |
+|---|---|---|
+| front end (`idq_uops_not_delivered.core` / width) | +1.825 | +2.415 |
+| held-load stall | +0.320 | +0.357 |
+| `cycle_activity.stalls_l1d_miss` | +0.003 | +0.003 |
+| `exe_activity.bound_on_stores` | −0.001 | −0.010 |
+
+- Mispredicts do not move: G/M 1.0110 [0.9747, 1.0473] and 0.9927 [0.9581, 1.0245].
+- Memory-ordering clears fall, G/M 0.6013 and 0.5464, as they did on the 4 Mi phase.
+- The shares overlap, so they do not add up. Which front-end resource is short (uop cache, instruction cache or decoders) is not measured here.
+
+**What this says.** #1902 changes two things on the inserts. The 4 Mi phase gains from fewer held loads and fewer clears. The 1 Ki phase loses more than that through instruction delivery. A variant has to keep the first without the second.
+- The next diagnostic would name the front-end resource: the `delete_fe` groups (uop cache, instruction cache, decoders) on `ins_1k`.
+- The next candidate would hold the hot insert code's layout steady: function alignment, or the hot-layout script, measured on both shapes.
+
+### Diagnostic: the front-end resource of #1902's 1 Ki loss
+
+**A diagnostic, not a decision.** [The 1 Ki result](#result-reference-host) put #1902's 1 Ki insert loss in the front end: undelivered uop slots rose about 36%. That result did not say which resource. This diagnostic applies the [front-end resource rule](#front-end-resource-result) to the same shape, with G in D's place and M in S's.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc` with `SNG_INC_SHAPE=ins_1k` and `SNG_INC_FE=1`):
+- **Arms and shape.** The arms, the shape (`phase_probe ins_1k 6000`), the rounds and the two runs are those of the 1 Ki diagnostic.
+- **Groups.** The 1k find diagnostic's four groups (`uops`, `fe`, `misc`, `br`), each beside `cycles` and `instructions`.
+- **Output.** `scripts/diag_phase_counters_analyze.py` writes `results/diagnostic_insert_inc_ins_1k_fe_ref_run{1,2}.json`.
+
+**Reading rule.** The front-end resource rule, unchanged. It applies where G's `cycles` lower bound exceeds M's in both runs; d is G's extra cycles.
+- **Named by stall cycles.** A resource is named when its stall counter's G − M excess is at least 0.25 × d in both runs:
+  - UOP-CACHE: `dsb2mite_switches.penalty_cycles`
+  - ICACHE: `icache_data.stalls`
+  - ITLB: `icache_tag.stalls`
+  - LCP: `decode.lcp`
+- **Named by uop source.** UOP-CACHE is also named when G's share of uops from the legacy decoders (`idq.mite_uops`) exceeds M's by at least 0.10 in both runs. LOOP-STREAM is named when G's share from `lsd.uops` is below M's by at least 0.10 in both runs.
+- **Otherwise** the reading is UNNAMED.
+
+#### Front-end resource result (reference host)
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `57f3fbb82`; artifacts `results/diagnostic_insert_inc_ins_1k_fe_ref_run{1,2}.json`) (workload: phase_ins_1k)
+
+**Hygiene.** Run 1 ran 08:19–08:20 UTC and run 2 08:20–08:21, each under the bench lock. Each had 144 processes, none discarded, and max load1 was 0.69 and 0.88.
+
+**Reading: UNNAMED.** G's cycles exceed M's in both runs: 1.0313 [1.0299, 1.0327] and 1.0334 [1.0319, 1.0349]. No measured front-end resource carries the excess.
+
+| Share of G's extra cycles | run 1 | run 2 |
+|---|---|---|
+| UOP-CACHE (`dsb2mite_switches.penalty_cycles`) | 0.066 | 0.064 |
+| ICACHE (`icache_data.stalls`) | 0.013 | 0.010 |
+| ITLB (`icache_tag.stalls`) | −0.037 | −0.033 |
+| LCP (`decode.lcp`) | −0.001 | −0.001 |
+
+- **Uop sources.** They are the same in both arms: 92.3% from the uop cache, 6.9% from the legacy decoders, 0.4% from microcode, 0.4–0.5% from the loop stream detector.
+- **Undelivered slots.** `idq_uops_not_delivered.core` still reads 1.3847 [1.3706, 1.4049] and 1.3773 [1.3617, 1.3912]. Divided by the slot width, that is 2.38 and 2.20 times G's extra cycles.
+- **Resteers.** Neither the resteer counts (`baclears.any`, 0.9491 and 0.8615) nor the mispredicts (1.0214 and 1.0297, intervals containing 1) rise.
+
+The analyzer's per-run line labels the difference "G - S", inherited from the `delete_fe` printout; it is G − M in cycles per process. The printed line about option 2 belongs to the `delete_fe` record and does not apply here.
+
+**What this says.** The added undelivered slots are not uop-cache misses, instruction-cache or TLB stalls, decoder stalls or mispredict resteers. One explanation remains open (unmeasured): the uop cache delivering fewer uops per cycle from the recompiled code's layout, a bandwidth loss these counters do not separate. The next instrument would be the top-down front-end bandwidth metrics. The next candidate would hold the insert code's layout fixed: function alignment, or the hot-layout script, measured on both shapes.
+
+## Pre-registration: #1902 in the release build ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**A diagnostic on one increment, not a METHODOLOGY.md result.** Every #1902 record above built both Expanse arms by `scripts/build_layout_lib.sh` with no flag. The x86_64 Linux release library is built differently: `.github/workflows/release.yml` sets `-C llvm-args=-align-all-functions=6`, which starts every function on a 64-byte boundary, and `EXPANSE_LINK_HOT_LAYOUT=1`, which applies `crates/expanse-capi/hot_layout.ld` and fixes the page offset of `JudyLIns`, `JudyLGet`, `JudyLDel` and the walks they call. [The front-end resource result](#front-end-resource-result-reference-host) left one open explanation for the 1 Ki loss: the uop cache delivering fewer uops per cycle from the recompiled code's layout. This record measures #1902 with the layout the release build already holds fixed. It changes no code.
+
+**Design, fixed before the run** (`run.sh <run> ref phase_insert_inc`):
+- **Arms.**
+  - G is #1902's head `ccd7b733`, M its merge base `54f018fa`. Both are built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1` into `expcompat-ccd7b733-rel` and `expcompat-54f018fa-rel`, and run with `SNG_INC_HEAD=ccd7b733-rel` and `SNG_INC_BASE=54f018fa-rel`.
+  - S is stock, `76f121a8…`.
+  - Each library's sha256 is recorded before the run. The run stops if G and M are the same file, or if `JudyLIns` does not start at page offset `0xb80` in both (`nm`).
+- **Shapes and groups.** The two earlier designs, unchanged:
+  - `phase_probe ins_1k 6000` (`SNG_INC_SHAPE=ins_1k`), groups `exe`, `blk` and `fe`;
+  - `phase_probe judy_4m 4`, groups `exe` and `blk`.
+- **Runs.** 12 rounds × 2 runs per shape, under the bench lock, with the preflight, discard and void rules of the phase-counter design.
+
+**Reading rule, G against M, per shape, over both runs.**
+- FASTER if the G/M `cycles` upper bound is below 1 in both runs; SLOWER if the lower bound is above 1 in both runs; NO CHANGE otherwise.
+
+**Decision.**
+- **The layout carries the 1 Ki loss** if `ins_1k` is FASTER or NO CHANGE and `judy_4m` is FASTER. #1902 then goes back to the [named-arm exemption](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) with release-built arms: its deciding cell, T1, L1 and L2 are run again, with the same named-arm bounds, under a new pre-registration.
+- **The release layout does not remove it** if `ins_1k` is SLOWER. Holding function starts fixed is then not enough, and the record says so.
+- **The 4 Mi gain does not survive the release layout** if `judy_4m` is not FASTER. #1902 is then not worth carrying in the release build, whatever `ins_1k` reads.
+- **Reported, not read:** every counter per insert with its G/M, G/S and M/S intervals, and `idq_uops_not_delivered.core` on `ins_1k` beside the unflagged builds' 1.35–1.37.
+
+**Expected** (projected): not predicted.
+
+### Outcome on the reference host: #1902 in the release build
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `c220b88a0`; artifacts `results/diagnostic_insert_inc_ins_1k_rel_ref_run{1,2}.json`, `results/diagnostic_insert_inc_rel_ref_run{1,2}.json`) (workloads: `phase_ins_1k`, `phase_judy_4m`)
+
+**Hygiene.**
+- All four runs ran between 16:19 and 16:22 UTC under the bench lock, in this order: `ins_1k` run 1, `ins_1k` run 2, `judy_4m` run 1, `judy_4m` run 2.
+- `ins_1k` ran 108 processes per run and `judy_4m` 72; none was discarded. Max load1 was 0.60, 0.81, 0.93 and 0.98, against a void limit of 12.
+- Library hashes: G `05df2409…`, M `49087de6…`, S `76f121a8…`. G and M are different files. `JudyLIns` starts at `0x53b80` in both (page offset `0xb80`), so the stop rule did not fire.
+- The run did not set `EXPANSE_BENCH_COMMIT`, and the harness tree was an export of `c220b88a0` with no `.git`, so each artifact recorded its commit as `unknown`. The commit was written in afterwards, and each artifact's `provenance.commit_source` says so.
+
+**Reading: both shapes FASTER in both runs.**
+
+| shape | counter | G/M run 1 | G/M run 2 | reading |
+|---|---|---|---|---|
+| `ins_1k` | `cycles` | 0.974 [0.972, 0.980] | 0.972 [0.970, 0.975] | FASTER |
+| `judy_4m` | `cycles` | 0.973 [0.967, 0.980] | 0.973 [0.968, 0.978] | FASTER |
+
+**Decision: the layout carries the 1 Ki loss.** With function starts aligned and the hot layout applied, the 1 Ki shape that was SLOWER in the unflagged builds is about 3% faster, and the 4 Mi gain holds at the same size. By this record's rule, #1902 goes back to the named-arm exemption with release-built arms, under a new pre-registration with the same bounds: [its outcome](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption-release-built-arms).
+
+**Reported, not read.**
+- On `ins_1k`, `idq_uops_not_delivered.core` G/M is 0.886 [0.873, 0.899] and 0.874 [0.859, 0.889]. In the unflagged builds it was 1.35–1.37. `slots` G/M is 0.977 [0.972, 0.993] and 0.973 [0.968, 0.978].
+- On `ins_1k`, `exe_activity.bound_on_loads` G/M is 1.152 [1.133, 1.172] and 1.152 [1.115, 1.176], and `cycle_activity.stalls_total` is 1.096 and 1.097. G spends more cycles bound on loads than M but still runs fewer cycles. Retired loads are 0.916× M's and instructions 0.985× (exact counts).
+- On `judy_4m`, G/S `cycles` is 0.981 [0.976, 0.987] and 0.980 [0.976, 0.984], and M/S is 1.008 [1.002, 1.013] and 1.007 [1.003, 1.011]. In this single-insert-phase probe, the release-built merge base is slower than stock and #1902 is faster. That is a probe reading, not the `sng_judy_4m` cell of the evaluation.
+- On `ins_1k`, G/S `cycles` is 0.661 and 0.660, M/S 0.679 in both runs.
+
+**What this does not show.** It shows that holding the release layout fixed turns the 1 Ki shape from slower to faster. It does not name the front-end resource behind the unflagged builds' loss. Nor does it show that the stress-ng cells pass L2 in the release build; only the exemption re-run measures those.
+
+## Pre-registration: #1902 under the named-arm exemption, release-built arms ([#1892](https://github.com/orieg/expanse/issues/1892), [#1902](https://github.com/orieg/expanse/pull/1902))
+
+**What this decides.** Whether #1902 merges, measured the way the x86_64 Linux release library is built. [The first exemption run](#outcome-on-the-reference-host-1902-under-the-named-arm-exemption) used unflagged arms, met T1 and broke L2 on the 1 Ki inserts. [The release-build phase A/B](#outcome-on-the-reference-host-1902-in-the-release-build) then read the 1 Ki shape FASTER once both arms were built as `release.yml` builds them. This record re-runs the same deciding cell with those builds. Its bounds are those of the first record. Only the arms change. The owner approved pre-registering this re-run on 2026-12-07.
+
+**Head and base.** These are the libraries the release-build phase A/B measured, reused unchanged:
+- G is #1902's head `ccd7b733` (`05df2409…`, `expcompat-ccd7b733-rel`).
+- M is its merge base, main `54f018fa` (`49087de6…`, `expcompat-54f018fa-rel`).
+- Both are built by `scripts/build_layout_lib.sh` with `-C llvm-args=-align-all-functions=6` and `EXPANSE_LINK_HOT_LAYOUT=1`.
+- S is stock `76f121a8…`.
+- The run stops if either library's sha256 differs from the above, or if `JudyLIns` does not start at page offset `0xb80` in both (`nm`).
+- The run sets `EXPANSE_BENCH_COMMIT` to the harness commit.
+
+**Named arms and bounds.** These are unchanged from [the first record](#pre-registration-1902-under-the-named-arm-exemption-1892-1902): the same 53 arms, the same bounds and the same +0.1% limit on every other arm. The named arms are deterministic instruction counts that CI takes on #1902's own code, built without the release flags, and this record changes no code. Function-start alignment and the link script move where code sits, not which instructions an arm runs, so the CI evidence cited by the first record stands for the named arms. If #1902's head moves, every instrument is re-read against these bounds before a merge.
+
+**The deciding cell, in the real program** (`run.sh <run> ref increment`, `scripts/diag_increment.py`, with `SNG_INC_HEAD=ccd7b733-rel`, `SNG_INC_BASE=54f018fa-rel` and `SNG_INC_ISSUE=1892`; every stress-ng cell, 12 rounds, two runs, under the bench lock; analysed as `scripts/diag_increment_analyze.py` tag `insert_flat_1902_rel`):
+- **T1.** On `sng_judy_4m`, the insert rate (`judy-insert-operations-per-sec`) has a G/M lower bound above 1.0 at W = 1 and at W = 2, in both runs.
+- **L1 and L2** are #1740's first-record bounds, as `scripts/diag_increment_analyze.py` applies them.
+  - **L1:** no primary cell-metric is SLOWER against stock where M is FASTER or EQUIVALENT.
+  - **L2:** no primary cell-metric has a G/M upper bound below 0.98 in both runs.
+
+**Decision.**
+- #1902 merges when all of these hold:
+  - T1 holds;
+  - L1 and L2 hold;
+  - every named arm is within its bound;
+  - no other arm on any instrument rises above +0.1%.
+- Its `allow-regression:` line then cites this section, the two runs' artifacts and the CI run.
+- Otherwise #1902 does not merge on this evidence, and the result is recorded.
+- **Scope of a pass.** A pass covers the release build. A library built with no flag keeps the first record's result: the 1 Ki insert rate is about 3% lower (L2 broken). The merge record states both results.
+
+**Reported, not gated:** T1's ratio at W = 4 and W = 8, the find and delete rates, G/S on every cell, and each cell's G/M beside the first record's.
+
+**Expected** (projected): T1 holds at W = 1 and W = 2, given the first record's G/M of 1.029–1.033 at those cells and the release-build phase A/B's 0.973 cycles on `judy_4m`. L2 is not predicted: the phase probe times inserts alone, while the stress-ng cell interleaves finds and deletes with them.
+
+### Outcome on the reference host: #1902 under the named-arm exemption, release-built arms
+
+(measured: reference host Intel Core i9-12900F, pin `0,2,4,6,8,10,12,14`, harness `2eec45b38`; artifacts `results/diagnostic_increment_insert_flat_1902_rel_ref_run{1,2}.json`) (workloads: every `sng_*` cell)
+
+**Hygiene.**
+- Run 1 ran 19:19–19:29 UTC and run 2 19:29–19:40, each under the bench lock.
+- Each run had 720 processes. Run 1 discarded 4: the three arms of `sng_judy_1k` W = 4 round 1, and stock's `sng_sm_judy_default` W = 1 round 1, each for foreign load above the per-process limit. Run 2 discarded none.
+- The worst foreign load over a kept process was 0.34 and 0.09 core-equivalents. Max load1 was 4.87 and 5.46, against a void limit of 12.
+- Before the first run, the run script checked both libraries' sha256 and `JudyLIns` at `0x53b80`. The artifacts record G `05df2409…`, M `49087de6…`, S `76f121a8…`, and the stress-ng binary `490c0595…`.
+
+**Verdict: PASS.** T1, L1 and L2 all hold (`scripts/diag_increment_analyze.py`, tag `insert_flat_1902_rel`):
+
+| cell | W | metric | G/M run 1 | G/M run 2 | rule |
+|---|---|---|---|---|---|
+| `sng_judy_4m` | 1 | insert rate | 1.039 [1.015, 1.136] | 1.019 [1.011, 1.028] | T1 met |
+| `sng_judy_4m` | 2 | insert rate | 1.031 [1.025, 1.038] | 1.023 [1.014, 1.035] | T1 met |
+| `sng_judy_4m` | 4 | insert rate | 1.025 [1.018, 1.031] | 1.023 [1.018, 1.028] | reported |
+| `sng_judy_4m` | 8 | insert rate | 1.030 [1.029, 1.034] | 1.028 [1.026, 1.030] | reported |
+| `sng_judy_1k` | 1 | insert rate | 1.025 [1.019, 1.032] | 1.026 [1.021, 1.033] | within L2 |
+| `sng_judy_1k` | 2 | insert rate | 1.025 [1.022, 1.029] | 1.031 [1.025, 1.039] | within L2 |
+| `sng_judy_1k` | 4 | insert rate | 1.026 [1.021, 1.031] | 1.025 [1.018, 1.028] | within L2 |
+| `sng_judy_1k` | 8 | insert rate | 1.028 [1.027, 1.029] | 1.027 [1.025, 1.029] | within L2 |
+| `sng_judy_4m` | 1 | find rate | 0.952 [0.921, 0.984] | 0.976 [0.949, 1.019] | within L2, the closest cell |
+
+- **L2.** No primary cell-metric has a G/M upper bound below 0.98 in both runs. The closest is the 4 Mi find rate at W = 1, with upper bounds 0.984 and 1.019.
+- **L1.** No cell is SLOWER against stock with G where M is FASTER or EQUIVALENT.
+
+**Beside the first record** (reported, not gated):
+- **1 Ki inserts.** G/M was 0.964–0.974 with unflagged arms and is 1.025–1.031 with release-built arms, at every W in both runs.
+- **4 Mi inserts.** G/M was 1.029–1.038 and is 1.019–1.039.
+- **Finds and deletes.** The first record had G/M above 1 on every `judy` cell, for example 1 Ki finds at 1.095–1.123. With release-built arms these sit at 0.989–1.017 on every `judy` cell except the 4 Mi find rate at W = 1 above. The find and delete gains in the unflagged builds did not survive the release layout. They were never attributed.
+- **Against stock.** The 4 Mi insert rate stays SLOWER at W = 1 and 2, with both G and M. At W = 4 and 8 it is FASTER with G and SLOWER with M.
+
+**What this means for #1902.**
+- The decision rule's measured conditions hold for the release build:
+  - T1, L1 and L2;
+  - the named arms, whose bounds were set from #1902's head `ccd7b733`.
+- The remaining condition is CI on the head that merges. If #1902's head moves, every instrument is re-read against the same bounds before the merge.
+- A library built with no flag keeps the first record's result, a 1 Ki insert rate about 3% lower. The merge record states both results.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

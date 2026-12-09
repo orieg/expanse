@@ -11,6 +11,11 @@ regenerates the SVG charts:
 The deterministic instruction-count arm (search_instructions, iai-callgrind)
 is Linux-only and is run separately via the `instruction-counts` CI job or
 `cargo bench -p expanse-trie --bench search_instructions` on a Linux host.
+
+`--dv` runs the deletion-vector cells of METHODOLOGY section 7 instead, and
+nothing else: `scripts/run_dv.py`, which builds the detached crate
+`crates/expanse-croaring-bench` (CRoaring arms) and writes
+results/baseline_dv_latency.json and results/baseline_dv_memory.json.
 """
 
 import os
@@ -65,6 +70,12 @@ def run_bench(bench_name: str, out_file: str, out_dir: Path, quick: bool, prov: 
 
 
 def main():
+    if "--dv" in sys.argv:
+        # METHODOLOGY section 7: its own runner, its own artifacts.
+        import run_dv  # noqa: PLC0415
+        run_dv.main([a for a in sys.argv[1:] if a not in ("--dv", "-q")]
+                    + (["--quick"] if "-q" in sys.argv else []))
+        return
     quick = "--quick" in sys.argv or "-q" in sys.argv
     print(f"Starting ExpanseSet vs Roaring inverted-index suite (quick={quick})...\n")
 

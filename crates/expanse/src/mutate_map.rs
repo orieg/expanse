@@ -366,11 +366,51 @@ pub(crate) unsafe fn map_insert_with_path<const KEEP: bool, const OCC: bool, con
         }
     } else {
         // SAFETY: forwarded contract.
-        unsafe { map_insert_with_path_flat::<KEEP>(a, edge as *mut Edge, key, val, level, path) }
+        unsafe { map_insert_flat_kv::<KEEP>(a, edge as *mut Edge, key, val, level, path) }
     }
 }
 
+/// Marks a value slot as the slot of a key that was already present: bit 0
+/// of the address, which a value slot (8-byte aligned) never sets.
+#[inline(always)]
+fn hit_slot(slot: *mut u64) -> *mut u64 {
+    debug_assert!(slot.addr() & 1 == 0);
+    slot.map_addr(|a| a | 1)
+}
+
+/// [`map_insert_with_path_flat`] with the `(previous value, slot)` result,
+/// decoded from its two-word `(slot, old)` return.
+///
+/// # Safety
+///
+/// Same contract as [`map_insert`].
+#[inline(always)]
+unsafe fn map_insert_flat_kv<const KEEP: bool>(
+    a: &NodeAlloc,
+    edge: *mut Edge,
+    key: Key,
+    val: u64,
+    level: u8,
+    path: &mut InsertPathMap,
+) -> (Option<u64>, *mut u64) {
+    // SAFETY: forwarded contract.
+    let (tagged, old) =
+        unsafe { map_insert_with_path_flat::<KEEP>(a, edge, key, val, level, path) };
+    let hit = tagged.addr() & 1 != 0;
+    (hit.then_some(old), tagged.map_addr(|a| a & !1))
+}
+
 /// Iterative flat descent without function recursion or version checks for single-threaded maps.
+///
+/// Returns the key's value slot and the previous value. When the key was
+/// already present the slot comes back marked by [`hit_slot`] and `old` is
+/// its previous value; otherwise `old` is 0 and means nothing. Two words
+/// return in registers. The three-word `(Option<u64>, *mut u64)` it
+/// replaced returned through a hidden pointer argument, which made `path` a
+/// seventh argument and so a stack argument under the x86-64 SysV
+/// convention (six in registers). The hit store stays in here, so the
+/// callers that inline [`map_insert_flat_kv`] hold neither `val` nor a
+/// store across the call.
 #[inline(always)]
 unsafe fn map_insert_with_path_flat<const KEEP: bool>(
     a: &NodeAlloc,
@@ -379,7 +419,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
     val: u64,
     mut level: u8,
     path: &mut InsertPathMap,
-) -> (Option<u64>, *mut u64) {
+) -> (*mut u64, u64) {
     let mut ancestors: [core::mem::MaybeUninit<(*mut Edge, u8)>; 8] =
         [core::mem::MaybeUninit::uninit(); 8];
     let mut anc_depth = 0;
@@ -408,7 +448,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         bump_pop0(anc, al, 1);
                         path.record_ancestor(anc, al);
                     }
-                    return (None, (&raw mut *edge).cast::<u64>());
+                    return ((&raw mut *edge).cast::<u64>(), 0);
                 }
             }
 
@@ -621,7 +661,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         if !KEEP {
                             slot.write(val);
                         }
-                        return (Some(old), slot);
+                        return (hit_slot(slot), old);
                     }
                 }
                 let rank = node.bitmap.subexpanse_rank(d) as usize;
@@ -677,7 +717,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         path.record_ancestor(anc, al);
                     }
                 }
-                return (None, slot);
+                return (slot, 0);
             }
 
             0x05..=0x0B => {
@@ -723,7 +763,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                             if !KEEP {
                                 slot.write(val);
                             }
-                            return (Some(old), slot);
+                            return (hit_slot(slot), old);
                         }
                     }
                     Err(pos) => {
@@ -756,7 +796,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                     path.record_ancestor(anc, al);
                                 }
                             }
-                            return (None, slot);
+                            return (slot, 0);
                         }
                         let old_ptr = base;
                         let old_size = leaf::size_map(kb, pop);
@@ -795,7 +835,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                     path.record_ancestor(anc, al);
                                 }
                             }
-                            return (None, slot);
+                            return (slot, 0);
                         }
                         // SAFETY: edge is a live linear leaf edge of pop entries.
                         let mut entries = unsafe { read_map_leaf(&*edge, kb, pop) };
@@ -864,10 +904,10 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                     write_decode(&mut *edge, bl, level, entries[0].0);
                                 }
                                 for &(k, v) in &entries {
-                                    let prev = map_insert_with_path_flat::<KEEP>(
+                                    let (slot, _) = map_insert_with_path_flat::<KEEP>(
                                         a, edge, k, v, level, path,
                                     );
-                                    debug_assert!(prev.0.is_none());
+                                    debug_assert!(slot.addr() & 1 == 0);
                                 }
                                 (*edge).set_pop0(bl, entries.len() as u64 - 1);
                             }
@@ -887,7 +927,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         let slot = unsafe { crate::get::locate_slot(&raw mut *edge, key, level) }
                             .expect("just-inserted key")
                             .as_ptr();
-                        return (None, slot);
+                        return (slot, 0);
                     }
                 }
             }
@@ -911,13 +951,17 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                     // SAFETY: live 1-key immediate edge; read aux_word.
                     let existing_k = unsafe { (*edge).aux_word() } & mask;
                     if existing_k == k {
-                        // SAFETY: live 1-key immediate edge; read word0.
-                        let old = unsafe { (*edge).word0() };
-                        if !KEEP {
-                            // SAFETY: edge is a live 1-key immediate.
-                            unsafe { (*edge).set_imm_bytes(val.to_le_bytes()) };
+                        // The value is word 0 of the edge (little-endian only,
+                        // `node.rs`), so the slot is the edge itself.
+                        // SAFETY: live 1-key immediate edge; its word 0 is the value.
+                        unsafe {
+                            let slot = edge.cast::<u64>();
+                            let old = *slot;
+                            if !KEEP {
+                                slot.write(val);
+                            }
+                            return (hit_slot(slot), old);
                         }
-                        return (Some(old), (&raw mut *edge).cast::<u64>());
                     }
                     // SAFETY: live 1-key immediate edge; read word0.
                     let old_val = unsafe { (*edge).word0() };
@@ -943,7 +987,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                 bump_pop0(anc, al, 1);
                                 path.record_ancestor(anc, al);
                             }
-                            return (None, vals.as_ptr().add(pos));
+                            return (vals.as_ptr().add(pos), 0);
                         }
                     } else {
                         let entries = [(slot0_k, slot0_v), (slot1_k, slot1_v)];
@@ -954,7 +998,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                 bump_pop0(anc, al, 1);
                                 path.record_ancestor(anc, al);
                             }
-                            return (None, (*edge).node_ptr().cast::<u64>().add(pos));
+                            return ((*edge).node_ptr().cast::<u64>().add(pos), 0);
                         }
                     }
                 }
@@ -962,14 +1006,14 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                 let pos = match unsafe { leaf::locate((*edge).aux_bytes().as_ptr(), n, kb, k) } {
                     Ok(p) => {
                         // SAFETY: p is in-bounds of live value array.
-                        let slot = unsafe { (*edge).node_ptr().cast::<u64>().add(p) };
-                        // SAFETY: slot is in-bounds and readable.
-                        let old = unsafe { *slot };
-                        if !KEEP {
-                            // SAFETY: slot is writable.
-                            unsafe { slot.write(val) };
+                        unsafe {
+                            let slot = (*edge).node_ptr().cast::<u64>().add(p);
+                            let old = *slot;
+                            if !KEEP {
+                                slot.write(val);
+                            }
+                            return (hit_slot(slot), old);
                         }
-                        return (Some(old), slot);
                     }
                     Err(p) => p,
                 };
@@ -1001,7 +1045,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                                 bump_pop0(anc, al, 1);
                                 path.record_ancestor(anc, al);
                             }
-                            return (None, old_vals.add(pos));
+                            return (old_vals.add(pos), 0);
                         }
                     }
                     let new_vals = a.alloc_bytes_plain(map_immed_val_size(n + 1)).cast::<u64>();
@@ -1035,7 +1079,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                             bump_pop0(anc, al, 1);
                             path.record_ancestor(anc, al);
                         }
-                        return (None, new_vals.as_ptr().add(pos));
+                        return (new_vals.as_ptr().add(pos), 0);
                     }
                 }
                 let ptr = a.alloc_bytes_plain(leaf::size_map(kb, n + 1));
@@ -1077,7 +1121,7 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                         bump_pop0(anc, al, 1);
                         path.record_ancestor(anc, al);
                     }
-                    return (None, vals.add(pos));
+                    return (vals.add(pos), 0);
                 }
             }
         }
@@ -2089,6 +2133,112 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
     // The plain walk only: it edits edges through `&mut`, which a shared
     // tree's readers would alias (#1086); a shared tree takes the copy.
     const { assert!(!OCC, "the plain walk serves unshared trees only") };
+    // One `popcnt` check per operation, here at walk entry (see
+    // `get::test_set`); the walk's recursion stays inside the clone chosen.
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    if crate::bits::popcnt_rt::available() {
+        // SAFETY: forwarded contract; `available()` reported `popcnt`.
+        return unsafe { map_remove_popcnt::<NESTED>(a, edge, key, level, cover) };
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_swar::<NESTED>(a, edge, key, level, cover)
+    }
+    // No dispatch on this target: the body runs here, and its recursion
+    // calls back into this function, as before the dispatch existed.
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_body::<false, NESTED, false>(a, edge, key, level, cover)
+    }
+}
+
+/// One recursive step of the plain walk, staying in the clone `POP` names.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`].
+#[inline(always)]
+unsafe fn map_remove_step<const OCC: bool, const NESTED: bool, const POP: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    const { assert!(!OCC, "the plain walk serves unshared trees only") };
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    if POP {
+        // SAFETY: forwarded contract; `POP` is set only inside the popcnt
+        // clone, which runs only where `popcnt_rt::available()` held.
+        return unsafe { map_remove_popcnt::<NESTED>(a, edge, key, level, cover) };
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove_swar::<NESTED>(a, edge, key, level, cover)
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "popcnt"))))]
+    // SAFETY: forwarded contract.
+    unsafe {
+        map_remove::<OCC, NESTED>(a, edge, key, level, cover)
+    }
+}
+
+/// The portable clone of the plain walk.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`].
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[inline(never)]
+unsafe fn map_remove_swar<const NESTED: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    // SAFETY: forwarded contract.
+    unsafe { map_remove_body::<false, NESTED, false>(a, edge, key, level, cover) }
+}
+
+/// The plain walk compiled with `popcnt`: the `inline(always)` body adopts
+/// the feature, so its bitmap ranks and counts lower to `popcnt`.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`]; the CPU must support `popcnt`.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[target_feature(enable = "popcnt")]
+unsafe fn map_remove_popcnt<const NESTED: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    // SAFETY: forwarded contract; `popcnt` support is the caller's.
+    unsafe { map_remove_body::<false, NESTED, true>(a, edge, key, level, cover) }
+}
+
+/// The plain walk's body, shared by both clones.
+///
+/// # Safety
+///
+/// Same contract as [`map_remove`].
+#[inline(always)]
+unsafe fn map_remove_body<const OCC: bool, const NESTED: bool, const POP: bool>(
+    a: &NodeAlloc,
+    edge: &mut Edge,
+    key: Key,
+    level: u8,
+    cover: Cover,
+) -> Option<u64> {
+    // The plain walk only: it edits edges through `&mut`, which a shared
+    // tree's readers would alias (#1086); a shared tree takes the copy.
+    const { assert!(!OCC, "the plain walk serves unshared trees only") };
     debug_assert!((1..=8).contains(&level));
     let tag = edge.tag().expect("valid edge tag");
     match tag {
@@ -2457,7 +2607,13 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     let slot = (*b).hdr.find(d)?;
                     let inner = Cover::Node(&raw mut (*b).hdr.version);
                     inner.nest_begin::<OCC, NESTED>(a);
-                    let r = map_remove::<OCC, NESTED>(a, &mut (*b).edges[slot], key, bl - 1, inner);
+                    let r = map_remove_step::<OCC, NESTED, POP>(
+                        a,
+                        &mut (*b).edges[slot],
+                        key,
+                        bl - 1,
+                        inner,
+                    );
                     inner.nest_end::<OCC, NESTED>(a);
                     let child_null = r.is_some() && (*b).edges[slot].is_null();
                     if child_null {
@@ -2480,7 +2636,13 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
                     let slot = (*b).hdr.find(d)?;
                     let inner = Cover::Node(&raw mut (*b).hdr.version);
                     inner.nest_begin::<OCC, NESTED>(a);
-                    let r = map_remove::<OCC, NESTED>(a, &mut (*b).edges[slot], key, bl - 1, inner);
+                    let r = map_remove_step::<OCC, NESTED, POP>(
+                        a,
+                        &mut (*b).edges[slot],
+                        key,
+                        bl - 1,
+                        inner,
+                    );
                     inner.nest_end::<OCC, NESTED>(a);
                     let child_null = r.is_some() && (*b).edges[slot].is_null();
                     if child_null {
@@ -2556,7 +2718,7 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
             // SAFETY: bitmap/subarray consistency invariant. The descent is
             // not bracketed; the child frame takes `inner` for its stores.
             let old = match unsafe {
-                map_remove::<OCC, NESTED>(
+                map_remove_step::<OCC, NESTED, POP>(
                     a,
                     &mut *(*b).subarrays[sub].add(rank),
                     key,
@@ -2649,7 +2811,13 @@ pub(crate) unsafe fn map_remove<const OCC: bool, const NESTED: bool>(
             // (or null). The descent is not bracketed; the child frame
             // takes `inner` for its stores into this node's slot.
             let old = match unsafe {
-                map_remove::<OCC, NESTED>(a, &mut (*b).edges[d as usize], key, level - 1, inner)
+                map_remove_step::<OCC, NESTED, POP>(
+                    a,
+                    &mut (*b).edges[d as usize],
+                    key,
+                    level - 1,
+                    inner,
+                )
             } {
                 Some(v) => v,
                 None => {
@@ -3454,7 +3622,7 @@ mod tests {
 
         let mut path = InsertPathMap::empty();
         // SAFETY: edge is a valid Leaf1 map node.
-        unsafe { map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
+        unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
     }
 
     /// Positive companion: covered map Leaf1 in-place mutation succeeds quietly.
@@ -3489,9 +3657,8 @@ mod tests {
         let mut path = InsertPathMap::empty();
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid Leaf1 map node.
-        let (old, _slot) = unsafe {
-            map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
-        };
+        let (old, _slot) =
+            unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
         alloc.bracket_leave_any();
         assert_eq!(old, None);
     }
@@ -3529,7 +3696,7 @@ mod tests {
 
         let mut path = InsertPathMap::empty();
         // SAFETY: edge is a valid immediate node.
-        unsafe { map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
+        unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
     }
 
     /// Positive companion: covered map flat immediate in-place shift succeeds quietly.
@@ -3564,9 +3731,8 @@ mod tests {
         let mut path = InsertPathMap::empty();
         alloc.bracket_enter_any();
         // SAFETY: edge is a valid immediate node.
-        let (old, _slot) = unsafe {
-            map_insert_with_path_flat::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path)
-        };
+        let (old, _slot) =
+            unsafe { map_insert_flat_kv::<false>(&alloc, &mut edge, 0x07, 25, 1, &mut path) };
         alloc.bracket_leave_any();
         assert_eq!(old, None);
     }
