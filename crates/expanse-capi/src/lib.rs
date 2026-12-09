@@ -39,6 +39,10 @@ pub mod blobmap;
 mod compat;
 #[cfg(target_pointer_width = "64")]
 pub mod dnsmap;
+// Ordered traversal and `clear` over `expanse_dnsmap_t` (#1906): a module of
+// its own so the walk surface can be reverted as one unit.
+#[cfg(target_pointer_width = "64")]
+pub mod dnsmap_walk;
 #[cfg(target_pointer_width = "64")]
 pub use compat::*;
 pub mod modern;

@@ -1829,3 +1829,58 @@ def test_dnsmap_agrees_with_a_sorted_model():
         want = (before[-1], model[before[-1]]) if before else None
         assert zone.predecessor_name(probe) == want
         assert zone.predecessor(probe) == (want[1] if want else None)
+
+
+def test_dnsmap_walk_and_clear():
+    def canonical(name: bytes):
+        labels, at = [], 0
+        while name[at]:
+            n = name[at]
+            labels.append(name[at + 1 : at + 1 + n].lower())
+            at += 1 + n
+        return labels[::-1]
+
+    zone = ExpanseDnsMap()
+    assert zone.first_name() is None
+    model = {}
+    for i in range(300):
+        name = _wire(f"H{(i * 7919) % 211}.z{i % 4}.example.com")
+        zone[name] = i
+        model[name.lower()] = i
+    ordered = sorted(model, key=canonical)
+
+    # first_name + successor_name visit every name in canonical order, lower-cased.
+    seen = []
+    cur = zone.first_name()
+    while cur is not None:
+        seen.append(cur)
+        cur = zone.successor_name(cur[0])
+    assert seen == [(n, model[n]) for n in ordered]
+
+    # Strictly after: a stored name does not return itself; an absent one is fine.
+    assert zone.successor_name(ordered[0]) == (ordered[1], model[ordered[1]])
+    assert zone.successor_name(ordered[-1]) is None
+    assert zone.successor_name(_wire("com")) == (ordered[0], model[ordered[0]])
+    assert zone.successor_name(b"\x03com") is None
+    with pytest.raises(TypeError):
+        zone.successor_name("example.com")
+
+    # A walk that removes the name it holds still visits every later name.
+    visited = []
+    cur = zone.first_name()
+    while cur is not None:
+        visited.append(cur[0])
+        del zone[cur[0]]
+        cur = zone.successor_name(cur[0])
+    assert visited == ordered
+    assert len(zone) == 0
+
+    for name in ordered:
+        zone[name] = 1
+    assert zone.mem_used() > 0
+    zone.clear()
+    assert len(zone) == 0
+    assert zone.mem_used() == 0
+    assert zone.first_name() is None
+    zone[_wire("example.org")] = 5
+    assert zone.first_name() == (_wire("example.org"), 5)

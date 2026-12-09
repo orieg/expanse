@@ -643,6 +643,23 @@ export class ExpanseDnsMap {
    * and its value, or `null`.
    */
   predecessorName(name: WireNameInput): DnsMapEntry | null;
+
+  /**
+   * First stored name in canonical order (returned in lower case) and its value, or `null`
+   * on an empty map. With `successorName` it walks the map holding only the last name seen.
+   */
+  firstName(): DnsMapEntry | null;
+
+  /**
+   * Least stored name strictly after `name` in canonical order (returned in lower case) and
+   * its value, or `null` when none is after it or `name` is not a wire name.
+   */
+  successorName(name: WireNameInput): DnsMapEntry | null;
+
+  /**
+   * Removes every name and gives the map's memory back; `memUsed()` reads `0n` afterwards.
+   */
+  clear(): void;
 }
 
 /**

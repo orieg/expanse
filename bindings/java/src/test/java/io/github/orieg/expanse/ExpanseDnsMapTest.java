@@ -132,4 +132,57 @@ class ExpanseDnsMapTest {
             assertEquals(Optional.empty(), zone.predecessorName(wire("com")));
         }
     }
+
+    @Test
+    @DisplayName("Ordered walk with firstName / successorName, and clear")
+    void orderedWalkAndClear() {
+        try (ExpanseDnsMap zone = new ExpanseDnsMap()) {
+            assertEquals(Optional.empty(), zone.firstName());
+            String[] names = {"www.example.com", "example.com", "org", "A.example.com", "z.org"};
+            for (int i = 0; i < names.length; i++) {
+                zone.insert(wire(names[i]), i);
+            }
+            String[] wantNames = {"example.com", "a.example.com", "www.example.com", "org", "z.org"};
+            long[] wantValues = {1L, 3L, 0L, 2L, 4L};
+
+            int i = 0;
+            for (Optional<ExpanseDnsMap.Entry> cur = zone.firstName(); cur.isPresent();
+                    cur = zone.successorName(cur.get().name())) {
+                assertTrue(i < wantNames.length, "walk visited too many names");
+                assertArrayEquals(wire(wantNames[i]), cur.get().name());
+                assertEquals(wantValues[i], cur.get().value());
+                i++;
+            }
+            assertEquals(wantNames.length, i);
+
+            Optional<ExpanseDnsMap.Entry> next = zone.successorName(wire("MAIL.example.com"));
+            assertTrue(next.isPresent());
+            assertArrayEquals(wire("www.example.com"), next.get().name());
+            assertEquals(Optional.empty(), zone.successorName(wire("z.org")));
+            for (byte[] bad : new byte[][] {new byte[0], new byte[] {3, 'c', 'o', 'm'}, new byte[] {(byte) 0xc0, 0x0c}}) {
+                assertEquals(Optional.empty(), zone.successorName(bad));
+            }
+
+            // A walk that removes the name it holds still visits every later name.
+            int visited = 0;
+            for (Optional<ExpanseDnsMap.Entry> cur = zone.firstName(); cur.isPresent();
+                    cur = zone.successorName(cur.get().name())) {
+                assertTrue(zone.remove(cur.get().name()));
+                visited++;
+            }
+            assertEquals(wantNames.length, visited);
+            assertEquals(0L, zone.size());
+
+            for (String n : names) {
+                zone.insert(wire(n), 1L);
+            }
+            assertTrue(zone.memUsed() > 0L);
+            zone.clear();
+            assertEquals(0L, zone.size());
+            assertEquals(0L, zone.memUsed());
+            assertEquals(Optional.empty(), zone.firstName());
+            zone.insert(wire("example.org"), 5L);
+            assertEquals(1L, zone.size());
+        }
+    }
 }
