@@ -478,6 +478,42 @@ The predictions are not gates; the verdict is G1–G5. A P1–P3 failure with th
 
 **Not evaluated by these dispatches.** No mechanism is claimed for any outcome; the counter predictions of the previous pre-registration need pinned `perf stat` runs (AGENTS.md §8.9).
 
+### Result: the no-hint lockstep arm
+
+**Verdict: G1–G4 met; `PASS` withheld until G5 is evaluated.** On the primary arm `lockstep/64/scalar_nohint`, G1 (cold-DRAM benefit), G2 (no warm loss) and G3 (no dense loss) are met in both dispatches at `0ae5ee5a`, the commit that carries the pre-registration. Every primary cell's interval lies below 1.000 in both runs, so each moved in the same direction twice and G4 holds. G5 has not been evaluated: the pull request was a draft when the runs were taken, so its `instruction-counts` job had not run. The outcome becomes `PASS` only if G5 is met, and is otherwise reported as failed on G5. Under the pre-registration a `PASS` justifies a follow-up pull request that switches `get_batch` / `contains_batch` to this mode; this result switches nothing.
+
+Ratios are `R = t(arm) / t(scalar)` with the pre-registered BCa 95% interval (`scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42) over criterion's 20 per-sample times per arm; below 1.000 the arm is faster (workload: `core_batch_lookup`).
+
+| gate | group | run 1 `R` [95% CI] | run 2 `R` [95% CI] | bound on the upper end | verdict |
+|---|---|---|---|---|---|
+| G1 | `map_get_batch/cold_dram/4000000` | 0.628 [0.625, 0.630] | 0.627 [0.623, 0.629] | < 1.000 | met, both runs |
+| G1 | `set_contains_batch/cold_dram/4000000` | 0.636 [0.633, 0.640] | 0.636 [0.632, 0.638] | < 1.000 | met, both runs |
+| G2 | `map_get_batch/warm/100000` | 0.992 [0.991, 0.994] | 0.984 [0.980, 0.987] | ≤ 1.020 | met, both runs |
+| G2 | `set_contains_batch/warm/100000` | 0.981 [0.980, 0.983] | 0.979 [0.978, 0.981] | ≤ 1.020 | met, both runs |
+| G3 | `map_get_batch/dense_sorted/4000632` | 0.952 [0.950, 0.954] | 0.949 [0.947, 0.951] | ≤ 1.020 | met, both runs |
+| G3 | `set_contains_batch/dense_sorted/4000632` | 0.929 [0.925, 0.933] | 0.928 [0.924, 0.934] | ≤ 1.020 | met, both runs |
+| G4 | the six cells above | — | — | same direction in both runs | met |
+| G5 | `instruction-counts`, every existing lookup arm | — | — | within 0.1% of main | not evaluated |
+
+**Predictions.** Each is the primary arm's point estimate minus the reference arm's point estimate from the same run, against the pre-registered tolerance of ±0.02 in `R`. All three hold in both runs and both flavours (workload: `core_batch_lookup`).
+
+| prediction | reference arm | group | run 1 difference | run 2 difference | holds |
+|---|---|---|---|---|---|
+| P1 | `lockstep/64/none` | `map_get_batch/cold_dram/4000000` | −0.014 | −0.014 | yes |
+| P1 | `lockstep/64/none` | `set_contains_batch/cold_dram/4000000` | +0.000 | −0.002 | yes |
+| P2 | `lockstep/64/none` | `map_get_batch/warm/100000` | +0.007 | +0.005 | yes |
+| P2 | `lockstep/64/none` | `set_contains_batch/warm/100000` | −0.004 | −0.001 | yes |
+| P3 | `lockstep/64/adaptive_scalar` | `map_get_batch/dense_sorted/4000632` | +0.001 | −0.001 | yes |
+| P3 | `lockstep/64/adaptive_scalar` | `set_contains_batch/dense_sorted/4000632` | +0.010 | +0.012 | yes |
+
+The tolerance is met, but on three cells the primary arm's interval does not overlap its reference arm's in either run, although the census says both run the same code on the same groups: cold-DRAM `map_get_batch`, where `lockstep/64/none` measured 0.642 [0.638, 0.644] and 0.641 [0.637, 0.644]; warm `map_get_batch`, 0.985 [0.983, 0.986] and 0.979 [0.974, 0.982]; and dense `set_contains_batch`, where `lockstep/64/adaptive_scalar` measured 0.919 [0.915, 0.924] and 0.917 [0.913, 0.921] (workload: `core_batch_lookup`). The pre-registration fixed the ±0.02 criterion, not interval overlap, so these separations do not falsify P1–P3. Their cause is unmeasured; the per-group branch the mode adds is one candidate and arm-specific code placement is another, and neither has been tested (AGENTS.md §8.9).
+
+*(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0, pinned to CPUs 0-15; commit `0ae5ee5a`; run 1 [run 48195248303](https://github.com/orieg/expanse/actions/runs/48195248303), artifact [`results/baseline_batch_lookup_nohint_run1.json`](../results/baseline_batch_lookup_nohint_run1.json); run 2 [run 48203800148](https://github.com/orieg/expanse/actions/runs/48203800148), artifact [`results/baseline_batch_lookup_nohint_run2.json`](../results/baseline_batch_lookup_nohint_run2.json). Both runs were judged undisturbed by the host watcher, with a worst foreign load of 0.14 and 0.12 core-equivalents; neither overlapped another run.)*
+
+**Secondary arms, not gated.** `lockstep/32/scalar_nohint` measured cold DRAM 0.658 [0.654, 0.660] and 0.657 [0.653, 0.659] (map), 0.678 [0.673, 0.680] and 0.678 [0.674, 0.681] (set); warm 0.984 [0.983, 0.986] and 0.979 [0.974, 0.982] (map), 0.970 [0.969, 0.972] and 0.968 [0.966, 0.969] (set); dense 0.974 [0.972, 0.976] and 0.970 [0.968, 0.972] (map), 0.965 [0.959, 0.971] and 0.952 [0.947, 0.958] (set). In the same runs `lockstep/64/adaptive_scalar` again lost on `warm`, 1.331 [1.329, 1.333] and 1.322 [1.315, 1.325] (map), 1.190 [1.188, 1.191] and 1.190 [1.188, 1.191] (set), and `lockstep/64/none` again lost on `dense_sorted`, 1.037 [1.035, 1.038] and 1.035 [1.033, 1.037] (map), 1.381 [1.376, 1.388] and 1.371 [1.366, 1.377] (set) (workload: `core_batch_lookup`). These arms decide nothing here.
+
+No mechanism is claimed for any cell. No counter run has been taken for this mode (AGENTS.md §8.9).
+
 
 ## Benchmark suite vocabulary
 
