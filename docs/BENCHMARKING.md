@@ -434,6 +434,50 @@ No mechanism is claimed for any of these cells. No counter run has been taken fo
 
 **Exploratory arms, not gated.** The pre-registration named one primary arm; every other `lockstep` arm is reported here and decides nothing. A claim about any of them needs its own pre-registration and fresh runs (AGENTS.md §8.19). `lockstep/64/none`, which issues no hints, measured cold DRAM 0.639 [0.633, 0.641] and 0.643 [0.641, 0.645] (map), 0.639 [0.636, 0.641] and 0.639 [0.637, 0.641] (set); warm 0.944 [0.942, 0.945] and 0.950 [0.948, 0.954] (map), 0.983 [0.982, 0.984] and 0.981 [0.980, 0.983] (set); dense 1.003 [0.998, 1.005] and 1.012 [1.010, 1.014] (map, whose first-run interval contains 1.000, so it has no direction across the two runs), 1.251 [1.246, 1.256] and 1.251 [1.244, 1.256] (set) (workload: `core_batch_lookup`). The remaining exploratory arms (`lockstep/64/line`, `lockstep/32/line`, `lockstep/64/adaptive`, `lockstep/64/dedup`) are in the two artifacts and are not summarised here.
 
+### Pre-registration: the no-hint lockstep arm (`lockstep/<G>/scalar_nohint`)
+
+Fixed before any reference-host data for this arm. A change to a gate, cell, estimator or sample size after the first reference-host result is read relabels the outcome `INTERMEDIATE` and needs fresh runs (AGENTS.md §8.19).
+
+**Not blind.** The mode was designed after reading the exploratory `lockstep/64/none` and the primary `lockstep/64/adaptive_scalar` readings of runs [48163832354](https://github.com/orieg/expanse/actions/runs/48163832354) and [48175090027](https://github.com/orieg/expanse/actions/runs/48175090027) at `94c51dc8` (previous section). Those two runs therefore cannot count toward this pre-registration. The test is two fresh dispatches of `/benchmark batch_lookup` at the commit that carries this section.
+
+**Mode.** `get::PF_SCALAR_NOHINT` combines the two existing branches: a group whose first and last keys agree above the two low bytes runs the unchanged single-key walk, exactly as under `PF_ADAPTIVE_SCALAR`; every other group runs the lockstep sweep with no hints, exactly as under `PF_NONE`. No existing mode, the shipped `get_batch` / `contains_batch`, or any non-batch path changes.
+
+**Build.** One build of branch `perf/batch-group-prefetch` carries every arm, so cost and benefit come from the same build (AGENTS.md §8.22.2).
+
+**Primary arm, named before data:** `lockstep/64/scalar_nohint`. Secondary, reported and not gated: `lockstep/32/scalar_nohint`, `lockstep/64/none`, `lockstep/64/adaptive_scalar`.
+
+**Cells and statistic.** Unchanged from the previous pre-registration: the six groups of `benches/batch_lookup.rs` (`map_get_batch` and `set_contains_batch` over `cold_dram/4000000`, `warm/100000` and `dense_sorted`), and per group the ratio `R = t(arm) / t(scalar)` with a BCa 95% interval (`scripts/bca_bootstrap.py` ratio defaults, 2,000 resamples, seed 42) over criterion's per-sample times. Sample size is the harness's criterion configuration, unchanged.
+
+**Gates, all on the primary arm, with the bounds of the previous pre-registration:**
+
+- **G1, benefit.** `cold_dram`, both flavours: the upper bound of `R` is below 1.000.
+- **G2, no warm loss.** `warm`, both flavours: the upper bound of `R` is at most 1.020.
+- **G3, no dense loss.** `dense_sorted`, both flavours: the upper bound of `R` is at most 1.020.
+- **G4, replication** (rule 18). G1–G3 hold in two separate dispatches at the same commit, and a cell is claimed only if it moved in the same direction in both.
+- **G5, single-threaded bound** (AGENTS.md §2.7.4, §6). In the PR's `instruction-counts` job, every existing arm (`map_get/*`, `set_contains/*`, `sync_*` lookups, and the shipped `map_get_batch/*`, `set_contains_batch/*`) is within 0.1% of main.
+
+`PASS` iff G1–G5. G1 met with G2 or G3 failed is a trade and is reported as one, not as a win. A `PASS` would justify a follow-up pull request that switches `get_batch` / `contains_batch` to this mode; it does not switch them by itself.
+
+**Group census (measured, deterministic).** The mode's branch depends only on the probe stream, so which groups take the single-key walk is counted rather than predicted. The harness prints, at sweep setup and outside the timed region, how many of the `G`-aligned groups its timed loop visits (every whole 1,024-probe chunk) pass the first/last test. `cargo test --bench batch_lookup -p expanse-trie -- --nocapture lockstep/64/scalar_nohint` at `70f2ef66`, the code commit before this section, printed:
+
+| cells | `G = 32` | `G = 64` |
+|---|---|---|
+| `cold_dram/4000000` | 0 of 65,536 | 0 of 32,768 |
+| `warm/100000` | 0 of 8,192 | 0 of 4,096 |
+| `dense_sorted` | 249,984 of 249,984 | 124,992 of 124,992 |
+
+Both flavours of a cell read the same probes, so one count covers both. On these cells the mode therefore runs exactly the `PF_NONE` sweep on every cold and warm group and exactly the single-key walk on every dense group.
+
+**Predictions (unmeasured expectations, derived only from the census and the two earlier runs).** Each names the observation that would falsify it. The earlier figures are those of the previous section, from [`results/baseline_batch_lookup_lockstep_run1.json`](../results/baseline_batch_lookup_lockstep_run1.json) and [`results/baseline_batch_lookup_lockstep_run2.json`](../results/baseline_batch_lookup_lockstep_run2.json) (workload: `core_batch_lookup`).
+
+- **P1, cold.** With no cold group clustered, `lockstep/64/scalar_nohint` runs the `lockstep/64/none` code on every cold group and is expected near that arm's 0.639–0.643 (map) and 0.639 (set). Falsified if, in either dispatch, its cold point estimate differs from the same run's `lockstep/64/none` point estimate by more than 0.02 in `R`, in either flavour.
+- **P2, warm.** With no warm group clustered, it is expected near `lockstep/64/none`'s 0.944–0.950 (map) and 0.981–0.983 (set). Falsified on the same criterion against the same run's `lockstep/64/none` warm cells.
+- **P3, dense.** With every dense group clustered, it runs the `lockstep/64/adaptive_scalar` code on every dense group and is expected near that arm's 0.939–0.940 (map) and 0.957–0.962 (set). Falsified on the same criterion against the same run's `lockstep/64/adaptive_scalar` dense cells.
+
+The predictions are not gates; the verdict is G1–G5. A P1–P3 failure with the gates met is reported beside the verdict, since identical code on identical groups reading differently in the same run would point at a defect in the harness or the mode.
+
+**Not evaluated by these dispatches.** No mechanism is claimed for any outcome; the counter predictions of the previous pre-registration need pinned `perf stat` runs (AGENTS.md §8.9).
+
 
 ## Benchmark suite vocabulary
 
