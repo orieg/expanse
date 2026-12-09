@@ -193,6 +193,9 @@ CI_METHOD_PRODUCERS = {
     # The DNS-shaped key suite (#1800): paired per-round ratios and S(W), each
     # written with its `ci_method`.
     "docs/benchmarks/dns_names/scripts/run_all.py",
+    # The inverted-index deletion-vector cells (search_inverted_index
+    # METHODOLOGY section 7): paired per-round ratios, each with its `ci_method`.
+    "docs/benchmarks/search_inverted_index/scripts/run_dv.py",
     "docs/benchmarks/hot_comparison/scripts/run_all.py",
     "docs/benchmarks/hot_comparison/scripts/run_strings.py",
     "docs/benchmarks/masstree_comparison/scripts/run_all.py",
