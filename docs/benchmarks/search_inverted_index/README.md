@@ -368,8 +368,8 @@ artifacts; each statement holds in all three censuses):
   to level 1 without converting it to `FullExpanse`. The engine now converts
   it at the split, so the sorted build is the one that moves: every
   `expanse_set` and `expanse_set_shrunk` figure in the table above, and the
-  `prefix` 50% floor margin, predate the change and are pending re-run
-  (#1918). The figures are left as measured.
+  `prefix` 50% floor margin, predate the change and are pending re-run (#1918).
+  The figures are left as measured.
 - **M1 confirmed** (24 of 24): `run_optimize()` changes nothing on a sparse
   cell, as `dv_bounds` derived.
 - **M2 confirmed** (16 of 16): on every `prefix` cell and both 10⁷-row
