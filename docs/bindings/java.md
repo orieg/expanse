@@ -14,7 +14,7 @@ Standard Java collections (`java.util.HashMap`, `java.util.TreeMap`, `Concurrent
 `expanse-java` solves both bottlenecks:
 - **Project Panama Foreign Function & Memory (FFM) API** (`java.lang.foreign`, Java 22+ / 21 LTS): Replaces JNI with direct native downcalls compiled to native assembly stubs that the C2 JIT compiler can inline directly into Java bytecode.
 - **Pure Off-Heap Digital Trie Storage**: Nodes, branches, bitmap leaves, and values live exclusively in native memory aligned to 64-byte cache lines. Zero objects allocated on the JVM heap during lookups, inserts, and iteration.
-- **Byte-Exact Memory Accounting**: Down to **0.07–0.36 bytes per key** on dense/clustered integer sets, with exact off-heap bytes reported at any time via `map.memoryUsed()`.
+- **Byte-Exact Memory Accounting**: Down to **0.06–0.36 bytes per key** on dense/clustered integer sets, with exact off-heap bytes reported at any time via `map.memoryUsed()`.
 
 ---
 

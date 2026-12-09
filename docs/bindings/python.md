@@ -9,7 +9,7 @@
 
 ## 1. Overview & Key Capabilities
 
-- **Zero-Overhead Memory Compaction**: Consumes as low as **0.07–0.36 bytes/key** on clustered integer sets *(measured: Apple M1, `bytes_per_key` example, commit 6c63826a — deterministic byte accounting)*, versus tens of bytes/key for Python's standard `set` and `dict`.
+- **Zero-Overhead Memory Compaction**: Consumes as low as **0.06–0.36 bytes/key** on clustered integer sets *(measured: deterministic `mem_used()` accounting, host-independent; workload `example_bytes_per_key`; `docs/visualizer_data.json` → `memory_budget`)*, versus tens of bytes/key for Python's standard `set` and `dict`.
 - **Cache-Line Aligned Digital Tries**: $O(\text{depth})$ traversals (at most 8 digit steps for 64-bit keys) keeping branch and leaf evaluations within 64-byte L1 cache lines.
 - **Ordered Traversal & Range Scans**: Native sorted iteration, $O(\text{depth})$ `first()`, `last()`, `next_at_or_after()`, `prev_at_or_before()`, rank (`count_below`), and select (`by_count`) without maintaining secondary index trees.
 - **GIL-Free Optimistic Concurrency Control (OCC)**: `SyncExpanseSet`, `SyncExpanseMap` and the four shared maps of [§4.1](#41-shared-string-bytes-ordered-bytes-and-blob-maps-1538) release the Python GIL (`py.detach`, pyo3 0.29's renamed `allow_threads`) during queries, so multiple Python `threading` / `ThreadPoolExecutor` workers execute reads concurrently across cores without a read lock on the common path. **Which API you call decides whether you get multi-core reads.** Per-call `get` releases and reacquires the GIL around a lookup of tens of nanoseconds, so the handoff costs more than the work and concurrent callers convoy on reacquisition — pinned to the performance cores it measures **0.124x** its own single-thread throughput at 16 threads. `get_many` amortises one release across the batch and is the form to use for concurrent reads; on one thread it is **1.15x [1.04, 1.23]** a plain `dict`, while per-call `get` loses to one. Against the `dict` control only the single-thread comparison is settled; at two threads and above the control is multi-modal and the comparison is `INTERMEDIATE` (#774). The earlier `0.02x` figure for this bullet was measured unpinned and is superseded. Full table and provenance in [§ Concurrency](#concurrency).
@@ -394,14 +394,14 @@ print(f"Total verified items across threads: {sum(results)}")
 
 | Feature / Metric | Python `set` / `dict` | `roaring-bitmap` | `expanse-trie` |
 |---|---|---|---|
-| **Memory (Dense/Clustered Integers)** | ~64 bytes / key | 0.12–0.50 bytes / key | **0.07–0.36 bytes / key** |
+| **Memory (Dense/Clustered Integers)** | ~64 bytes / key | 0.12–0.50 bytes / key | **0.06–0.36 bytes / key** |
 | **Random Point Lookup** | Hash table lookup | Container binary search | **Direct Tagged Pointer / Trie** |
 | **Ordered Range Scan (`range()`)** | $O(N \log N)$ (Unsorted) | $O(\text{containers})$ | **$O(\text{depth})$ Cache-line Traversal** |
 | **Rank / Select (`count_below`)** | Not natively supported | Bit-count traversal | **$O(\text{depth})$ Direct Trie Rank** |
 | **Multithreaded GIL Release** | No (holds GIL) | Partial | **Yes (`SyncExpanseMap`/`Set`)** |
 | **Memory Safety** | C / Python runtime | C / Rust backend | **100% Pure Rust (#![no_std] core)** |
 
-> The `expanse-trie` memory figure (0.07–0.36 bytes/key) is deterministic byte accounting *(measured: Apple M1, `bytes_per_key` example, commit 6c63826a)*; the `set`/`dict` and `roaring-bitmap` columns are approximate references. This table carries no timing measurements.
+> The `expanse-trie` memory figure (0.06–0.36 bytes/key) is deterministic byte accounting *(measured: deterministic `mem_used()` accounting, host-independent; workload `example_bytes_per_key`; `docs/visualizer_data.json` → `memory_budget`)*; the `set`/`dict` and `roaring-bitmap` columns are approximate references. This table carries no timing measurements.
 
 ---
 
