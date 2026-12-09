@@ -149,6 +149,11 @@ ablation-unlocked-plain-acct = []
 # promotion, so the default can itself be ablated. A deferred tree's sharded
 # accounting is the same in both builds.
 ablation-locked-plain-acct = []
+# Diagnostic-only inverse (Refs #1892, AGENTS.md section 2.7): the flat map
+# insert walk dispatches every child edge through its single tag `match` again,
+# instead of first testing for a `BranchU` child ahead of it. A candidate, not
+# a promoted default: it exists so the peeled dispatch can be ablated.
+ablation-unpeeled-insert-dispatch = []
 
 
 [dependencies]

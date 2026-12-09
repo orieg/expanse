@@ -400,6 +400,46 @@ unsafe fn map_insert_flat_kv<const KEEP: bool>(
     (hit.then_some(old), tagged.map_addr(|a| a & !1))
 }
 
+/// Whether [`map_insert_with_path_flat`] tests for a `BranchU` child ahead of
+/// its tag `match` (Refs #1892). On by default;
+/// `ablation-unpeeled-insert-dispatch` restores the single dispatch.
+///
+/// A candidate, measured by its instruction counts only. Without it, the
+/// x86-64 release build stores the child edge pointer to the stack at the top
+/// of every descent step and reloads it at the entry of each arm; with it,
+/// that build keeps the pointer in a register across the dispatch (read from
+/// the disassembly of `map_insert_with_path_flat`). The test itself folds
+/// into the jump table. Why the register allocation changes is not known.
+const PEEL_INSERT_DISPATCH: bool = !cfg!(feature = "ablation-unpeeled-insert-dispatch");
+
+/// One `BranchU` step of [`map_insert_with_path_flat`]: records `*edge` as an
+/// ancestor and moves `edge` to the child slot for `key`'s digit, returning
+/// the new ancestor depth. A `BranchU` slot always exists, so this step never
+/// allocates or calls.
+///
+/// # Safety
+///
+/// `*edge` is a live `BranchU` edge at `*level` (2..=8), and `anc_depth < 8`.
+#[inline(always)]
+unsafe fn descend_branch_u(
+    edge: &mut *mut Edge,
+    level: &mut u8,
+    key: Key,
+    ancestors: &mut [core::mem::MaybeUninit<(*mut Edge, u8)>; 8],
+    mut anc_depth: usize,
+) -> usize {
+    debug_assert!(*level >= 2);
+    let d = digit(key, *level);
+    // SAFETY: caller contract; `*edge` is a live BranchU edge.
+    let b = unsafe { (**edge).node_ptr().cast::<BranchU>() };
+    ancestors[anc_depth].write((*edge, *level));
+    anc_depth += 1;
+    // SAFETY: `b` is a live BranchU node; `d` indexes its 256 slots.
+    *edge = unsafe { &raw mut (*b).edges[d as usize] };
+    *level -= 1;
+    anc_depth
+}
+
 /// Iterative flat descent without function recursion or version checks for single-threaded maps.
 ///
 /// Returns the key's value slot and the previous value. When the key was
@@ -427,6 +467,12 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
         debug_assert!((1..=8).contains(&level));
         // SAFETY: edge points to a live valid Edge in the trie.
         let tag = unsafe { (*edge).tag_byte() };
+        if PEEL_INSERT_DISPATCH && tag == EdgeType::BranchU.as_u8() {
+            // SAFETY: as the `0x04` arm below, which this duplicates.
+            anc_depth =
+                unsafe { descend_branch_u(&mut edge, &mut level, key, &mut ancestors, anc_depth) };
+            continue;
+        }
         match tag {
             0x00 => {
                 path.clear();
@@ -627,14 +673,10 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
             }
 
             0x04 => {
-                debug_assert!(level >= 2);
-                let d = digit(key, level);
                 // SAFETY: edge is a live BranchU node.
-                let b = unsafe { &mut *(*edge).node_ptr().cast::<BranchU>() };
-                ancestors[anc_depth].write((edge, level));
-                anc_depth += 1;
-                edge = &raw mut b.edges[d as usize];
-                level -= 1;
+                anc_depth = unsafe {
+                    descend_branch_u(&mut edge, &mut level, key, &mut ancestors, anc_depth)
+                };
                 continue;
             }
 
@@ -3586,6 +3628,56 @@ mod tests {
         fn drop(&mut self) {
             // SAFETY: ptr was allocated with size on alloc and is freed once on drop/unwind.
             unsafe { self.alloc.free_bytes(self.ptr, self.size) };
+        }
+    }
+
+    /// The flat walk's `BranchU` step, peeled ahead of the tag dispatch by
+    /// default (Refs #1892): inserts that descend through `BranchU` nodes at
+    /// two levels land, overwrite and count as a model `BTreeMap` says, and
+    /// every ancestor population the step records validates.
+    #[test]
+    fn flat_insert_through_branch_u_matches_model() {
+        let mut m = crate::map::ExpanseMap::new();
+        let mut model = std::collections::BTreeMap::new();
+        let mut put = |m: &mut crate::map::ExpanseMap, k: u64, v: u64| {
+            assert_eq!(m.insert(k, v), model.insert(k, v), "insert {k:#x}");
+        };
+        // 256 top digits: the top branch becomes a `BranchU` at level 8.
+        for t in 0..=255u64 {
+            put(&mut m, (t << 56) | 0x1234, t);
+        }
+        // 256 second digits under one top digit: a `BranchU` at level 7.
+        for s in 0..=255u64 {
+            put(&mut m, (0x42 << 56) | (s << 48) | 0x77, s ^ 0xff);
+        }
+        // New keys below both `BranchU` levels, then overwrites of them.
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut keys = Vec::new();
+        for i in 0..4096u64 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let k = if i % 2 == 0 {
+                x
+            } else {
+                (0x42 << 56) | (x >> 8)
+            };
+            keys.push(k);
+            put(&mut m, k, i);
+        }
+        for (i, &k) in keys.iter().enumerate().step_by(3) {
+            put(&mut m, k, !(i as u64));
+        }
+        let stats = m.stats();
+        assert!(
+            stats.node_counts.branch_u >= 2,
+            "precondition: the walk must cross BranchU nodes at two levels, saw {}",
+            stats.node_counts.branch_u
+        );
+        m.validate();
+        assert_eq!(m.len(), model.len() as u64);
+        for (&k, &v) in &model {
+            assert_eq!(m.get(k), Some(v), "get {k:#x}");
         }
     }
 

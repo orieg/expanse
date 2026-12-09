@@ -1149,6 +1149,17 @@ jobs:
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' locked-acct.log \
             || { echo "::error::test_plain_acct_values ran zero tests under ablation-locked-plain-acct"; exit 1; }
 
+      # `ablation-unpeeled-insert-dispatch` (Refs #1892) sends the flat map
+      # insert walk's `BranchU` step back through the single tag dispatch; the
+      # model test of that step must pass under it as under the default.
+      - name: Test the flat map insert walk under the unpeeled dispatch
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test -p expanse-trie --features ablation-unpeeled-insert-dispatch --lib -- mutate_map::tests:: 2>&1 | tee unpeeled-dispatch.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' unpeeled-dispatch.log \
+            || { echo "::error::the mutate_map::tests:: filter ran zero tests under ablation-unpeeled-insert-dispatch"; exit 1; }
+
       # `ablation-branchu-header-count` (Refs #1202) keeps a child count in
       # every BranchU header; the default build compiles its maintenance to
       # nothing. The validator and the debug cross-check after every null
