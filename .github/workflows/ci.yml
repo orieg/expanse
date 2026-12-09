@@ -74,6 +74,7 @@ jobs:
       wasm: ${{ steps.filter.outputs.wasm }}
       go: ${{ steps.filter.outputs.go }}
       integrations: ${{ steps.filter.outputs.integrations }}
+      sqlite: ${{ steps.filter.outputs.sqlite }}
       esp-component: ${{ steps.filter.outputs.esp-component }}
       packaging: ${{ steps.filter.outputs.packaging }}
       # Push only: 'true' when the pushed tree is the merged pull request's
@@ -147,6 +148,11 @@ jobs:
               # `expanse-croaring-bench` is detached the same way and compiles
               # CRoaring (C) for the inverted-index suite's deletion-vector arms.
               - '!crates/expanse-croaring-bench/**'
+              # `expanse-sqlite` is detached the same way (rusqlite's MSRV is
+              # above the workspace floor, and its `bundled` feature compiles
+              # SQLite) and is built by `test-sqlite` alone, on the `sqlite`
+              # filter below.
+              - '!crates/expanse-sqlite/**'
               - 'include/**'
               - 'tests/cpp/**'
               - 'fuzz/**'
@@ -358,7 +364,17 @@ jobs:
               - 'include/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+            # The SQLite virtual-table crate, detached from the workspace and
+            # built by exactly one job (`test-sqlite`), and the engine it links.
+            # The engine's own lanes stay on `rust-src`; this only adds the one
+            # job that compiles SQLite.
+            sqlite:
+              - 'crates/expanse-sqlite/**'
+              - 'crates/expanse/src/**'
+              - 'crates/expanse/Cargo.toml'
+              - 'deny.toml'
             # `components/expanse/**` is C outside the cargo workspace, built
+
             # by exactly one job (test-esp32c3) -- the same shape as
             # `integrations`, and for the same reason it gets its own filter
             # rather than widening `rust-src`. Until #620 nothing matched it
@@ -404,7 +420,7 @@ jobs:
     # filter lint does not read would run none of that filter's lanes.
     # `scripts/check_ci_filters.py` fails when a gated job reads a filter
     # this condition does not.
-    if: needs.detect-changes.outputs.rust-src == 'true' || needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.visualizer == 'true' || needs.detect-changes.outputs.wasm == 'true' || needs.detect-changes.outputs.perf-tooling == 'true' || needs.detect-changes.outputs.concurrency-instrument == 'true' || needs.detect-changes.outputs.ablation-plan == 'true' || needs.detect-changes.outputs.ycsb-concurrent-instrument == 'true' || needs.detect-changes.outputs.python == 'true' || needs.detect-changes.outputs.node == 'true' || needs.detect-changes.outputs.dotnet == 'true' || needs.detect-changes.outputs.java == 'true' || needs.detect-changes.outputs.ruby == 'true' || needs.detect-changes.outputs.php == 'true' || needs.detect-changes.outputs.go == 'true' || needs.detect-changes.outputs.integrations == 'true' || needs.detect-changes.outputs.esp-component == 'true' || needs.detect-changes.outputs.packaging == 'true' || github.event_name != 'pull_request' || needs.detect-changes.outputs.ci-workflow-all == 'true' || contains(needs.detect-changes.outputs.changed-jobs, '|lint|')
+    if: needs.detect-changes.outputs.rust-src == 'true' || needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.visualizer == 'true' || needs.detect-changes.outputs.wasm == 'true' || needs.detect-changes.outputs.perf-tooling == 'true' || needs.detect-changes.outputs.concurrency-instrument == 'true' || needs.detect-changes.outputs.ablation-plan == 'true' || needs.detect-changes.outputs.ycsb-concurrent-instrument == 'true' || needs.detect-changes.outputs.python == 'true' || needs.detect-changes.outputs.node == 'true' || needs.detect-changes.outputs.dotnet == 'true' || needs.detect-changes.outputs.java == 'true' || needs.detect-changes.outputs.ruby == 'true' || needs.detect-changes.outputs.php == 'true' || needs.detect-changes.outputs.go == 'true' || needs.detect-changes.outputs.integrations == 'true' || needs.detect-changes.outputs.sqlite == 'true' || needs.detect-changes.outputs.esp-component == 'true' || needs.detect-changes.outputs.packaging == 'true' || github.event_name != 'pull_request' || needs.detect-changes.outputs.ci-workflow-all == 'true' || contains(needs.detect-changes.outputs.changed-jobs, '|lint|')
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -3944,6 +3960,70 @@ jobs:
           cd bindings/go
           go test -v -bench=. -benchtime=100ms .
 
+  test-sqlite:
+    name: Integrations / SQLite Virtual Tables
+    runs-on: ubuntu-26.04
+    needs: [detect-changes, fast-lane]
+    if: needs.detect-changes.outputs.sqlite == 'true' || github.event_name != 'pull_request' || needs.detect-changes.outputs.ci-workflow-all == 'true' || contains(needs.detect-changes.outputs.changed-jobs, '|test-sqlite|')
+    timeout-minutes: 20
+    env:
+      MANIFEST: crates/expanse-sqlite/Cargo.toml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # `rusqlite` 0.43 needs 1.89, above the workspace floor: the crate is
+      # detached from the workspace for that reason and builds on stable.
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/expanse-sqlite -> target
+          env-vars: ImageOS
+
+      # The root workspace's `cargo fmt --all` and clippy do not reach a
+      # detached crate, so this job runs both for it.
+      - name: Format
+        run: cargo fmt --manifest-path "$MANIFEST" --check
+
+      - name: Clippy (default and ablation backends)
+        run: |
+          cargo clippy --manifest-path "$MANIFEST" --locked --all-targets -- -D warnings
+          cargo clippy --manifest-path "$MANIFEST" --locked --all-targets --features ablation-btree-backend -- -D warnings
+
+      # Unit tests, the SQL behaviour tests and the differential test against a
+      # plain SQLite table, over the trie backends and then over the BTreeMap
+      # ablation, which runs the identical SQL layer.
+      - name: Tests (Expanse backend)
+        run: cargo test --manifest-path "$MANIFEST" --locked
+
+      - name: Tests (BTreeMap ablation backend)
+        run: cargo test --manifest-path "$MANIFEST" --locked --features ablation-btree-backend
+
+      # The Rust tests register the modules directly; this enters the
+      # extension through `sqlite3_extension_init`, as `.load` does. The
+      # cdylib is copied out first so the example's own build cannot replace it.
+      - name: Loadable extension loads and runs
+        run: |
+          cargo build --manifest-path "$MANIFEST" --locked --release --no-default-features --features loadable
+          mkdir -p "$RUNNER_TEMP/ext"
+          cp crates/expanse-sqlite/target/release/libexpanse_sqlite.so "$RUNNER_TEMP/ext/"
+          cargo run --manifest-path "$MANIFEST" --locked --release --example load_extension -- "$RUNNER_TEMP/ext/libexpanse_sqlite.so" | tee "$RUNNER_TEMP/load.log"
+          grep -qE '^load_extension: [1-9][0-9]* checks passed' "$RUNNER_TEMP/load.log"
+
+      # `supply-chain` checks the root workspace's graph only; a detached
+      # crate's dependencies are checked against the same policy here.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: crates/expanse-sqlite/Cargo.toml
+          command: check
+          arguments: ""
+          # cargo-deny reads `deny.toml` from the working directory, the
+          # repository root, so the policy is the workspace's own.
+          command-arguments: advisories bans licenses sources
+
   supply-chain:
     name: Core / Supply Chain (advisories, licences, sources)
     needs: [detect-changes, fast-lane]
@@ -4080,6 +4160,7 @@ jobs:
       - test-wasm
       - test-wasm64
       - test-go
+      - test-sqlite
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
