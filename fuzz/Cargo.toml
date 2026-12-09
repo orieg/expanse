@@ -19,6 +19,9 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
 expanse-trie = { path = "../crates/expanse" }
+# The C ABI, for the targets that drive it beside the Rust type (its library
+# is named `expanse`).
+expanse-capi = { path = "../crates/expanse-capi" }
 
 [[bin]]
 name = "set_ops"

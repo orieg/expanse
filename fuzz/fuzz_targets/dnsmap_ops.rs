@@ -25,11 +25,31 @@
 //! refused by `insert` with the error `parse` names and must read as absent
 //! everywhere else.
 //!
+//! The traversal reads (`first_name`, `successor_name`, `for_each`) and
+//! `clear` are checked against the same model: the first entry, the least
+//! entry strictly after a name, and the whole map in order.
+//!
+//! The C ABI (`expanse_dnsmap_*`, `crates/expanse-capi/src/dnsmap.rs`) is
+//! driven beside the Rust type: a second map behind a C handle takes every
+//! mutation, and every read through it must return what the model says,
+//! with the status and out-parameters the Rust map implies and the same
+//! `mem_used`. The C side is [`CMap`] and the lines marked `C ABI`;
+//! deleting them leaves the Rust half intact. The C surface has no
+//! traversal or `clear` entry point on this branch, so a `clear` is
+//! mirrored there by removing every name.
+//!
 //! Run: `cargo +nightly fuzz run dnsmap_ops`
 
 #![no_main]
 
 use arbitrary::Arbitrary;
+use core::ffi::c_void;
+use expanse::dnsmap::{
+    ExpanseDnsInsertStatus, expanse_dnsmap_closest_encloser, expanse_dnsmap_free,
+    expanse_dnsmap_get, expanse_dnsmap_insert, expanse_dnsmap_len, expanse_dnsmap_mem_used,
+    expanse_dnsmap_new, expanse_dnsmap_predecessor, expanse_dnsmap_predecessor_name,
+    expanse_dnsmap_remove, expanse_dnsmap_shrink_to_fit,
+};
 use expanse_trie::dns::{ExpanseDnsMap, WIRE_NAME_MAX, WireNameError};
 use libfuzzer_sys::fuzz_target;
 use std::collections::BTreeMap;
@@ -276,6 +296,140 @@ fn at_or_before<'a>(model: &'a BTreeMap<Canon, u64>, key: &Canon) -> Option<(&'a
         .map(|(k, v)| (k, *v))
 }
 
+/// The model's least entry strictly after `key`.
+fn after<'a>(model: &'a BTreeMap<Canon, u64>, key: &Canon) -> Option<(&'a Canon, u64)> {
+    model
+        .range::<Canon, _>((Bound::Excluded(key), Bound::Unbounded))
+        .next()
+        .map(|(k, v)| (k, *v))
+}
+
+/// A map behind the C ABI, freed on drop (a panic included).
+struct CMap(*mut ExpanseDnsMap);
+
+impl Drop for CMap {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from `expanse_dnsmap_new` and is freed once.
+        unsafe { expanse_dnsmap_free(self.0) }
+    }
+}
+
+/// `(pointer, length)` of a name argument. An empty name goes as null, the
+/// form the C contract allows only with a zero length.
+fn arg(name: &[u8]) -> (*const c_void, usize) {
+    if name.is_empty() {
+        (core::ptr::null(), 0)
+    } else {
+        (name.as_ptr().cast(), name.len())
+    }
+}
+
+impl CMap {
+    fn new() -> Self {
+        let h = expanse_dnsmap_new();
+        assert!(!h.is_null());
+        CMap(h)
+    }
+
+    fn len(&self) -> u64 {
+        // SAFETY: live handle.
+        unsafe { expanse_dnsmap_len(self.0) }
+    }
+
+    fn mem_used(&self) -> usize {
+        // SAFETY: live handle.
+        unsafe { expanse_dnsmap_mem_used(self.0) }
+    }
+
+    fn shrink_to_fit(&mut self) -> usize {
+        // SAFETY: live handle.
+        unsafe { expanse_dnsmap_shrink_to_fit(self.0) }
+    }
+
+    /// The status of an insert, and the old value written through
+    /// `old_out` (`None` unless the status is `Replaced`).
+    fn insert(&mut self, name: &[u8], v: u64) -> (ExpanseDnsInsertStatus, Option<u64>) {
+        let (p, n) = arg(name);
+        let mut old = 0xA5A5_A5A5_A5A5_A5A5u64;
+        // SAFETY: live handle, `name` readable for `n` bytes, `old` writable.
+        let st = unsafe { expanse_dnsmap_insert(self.0, p, n, v, &mut old) };
+        if st != ExpanseDnsInsertStatus::Replaced {
+            assert_eq!(
+                old, 0xA5A5_A5A5_A5A5_A5A5,
+                "C insert wrote old_out on {st:?}"
+            );
+        }
+        (st, (st == ExpanseDnsInsertStatus::Replaced).then_some(old))
+    }
+
+    fn get(&self, name: &[u8]) -> Option<u64> {
+        let (p, n) = arg(name);
+        let mut v = 0u64;
+        // SAFETY: live handle, readable name, writable out.
+        let hit = unsafe { expanse_dnsmap_get(self.0, p, n, &mut v) };
+        // SAFETY: as above; a null `value_out` is a membership test.
+        let member = unsafe { expanse_dnsmap_get(self.0, p, n, core::ptr::null_mut()) };
+        assert_eq!(hit, member, "C get: membership test disagrees");
+        hit.then_some(v)
+    }
+
+    fn remove(&mut self, name: &[u8]) -> Option<u64> {
+        let (p, n) = arg(name);
+        let mut v = 0u64;
+        // SAFETY: live handle, readable name, writable out.
+        let hit = unsafe { expanse_dnsmap_remove(self.0, p, n, &mut v) };
+        hit.then_some(v)
+    }
+
+    fn closest_encloser(&self, name: &[u8]) -> Option<(usize, u64)> {
+        let (p, n) = arg(name);
+        let (mut off, mut v) = (usize::MAX, 0u64);
+        // SAFETY: live handle, readable name, writable outs.
+        let hit = unsafe { expanse_dnsmap_closest_encloser(self.0, p, n, &mut off, &mut v) };
+        if !hit {
+            assert_eq!(off, usize::MAX, "C closest_encloser wrote on a miss");
+        }
+        hit.then_some((off, v))
+    }
+
+    fn predecessor(&self, name: &[u8]) -> Option<u64> {
+        let (p, n) = arg(name);
+        let mut v = 0u64;
+        // SAFETY: live handle, readable name, writable out.
+        let hit = unsafe { expanse_dnsmap_predecessor(self.0, p, n, &mut v) };
+        hit.then_some(v)
+    }
+
+    fn predecessor_name(&self, name: &[u8]) -> Option<(Vec<u8>, u64)> {
+        let (p, n) = arg(name);
+        let mut out = [0x5Au8; WIRE_NAME_MAX];
+        let (mut len, mut v) = (usize::MAX, 0u64);
+        // SAFETY: live handle, readable name, `out` writable for
+        // WIRE_NAME_MAX bytes and not overlapping `name`, writable outs.
+        let hit = unsafe {
+            expanse_dnsmap_predecessor_name(self.0, p, n, out.as_mut_ptr(), &mut len, &mut v)
+        };
+        if !hit {
+            assert_eq!(len, usize::MAX, "C predecessor_name wrote on a miss");
+            return None;
+        }
+        assert!(len <= WIRE_NAME_MAX, "C predecessor_name length {len}");
+        Some((out[..len].to_vec(), v))
+    }
+}
+
+/// The C status `insert` must return for a Rust insert result.
+fn status_of(r: Result<Option<u64>, WireNameError>) -> (ExpanseDnsInsertStatus, Option<u64>) {
+    match r {
+        Ok(None) => (ExpanseDnsInsertStatus::Inserted, None),
+        Ok(Some(old)) => (ExpanseDnsInsertStatus::Replaced, Some(old)),
+        Err(WireNameError::Truncated) => (ExpanseDnsInsertStatus::Truncated, None),
+        Err(WireNameError::BadLabel) => (ExpanseDnsInsertStatus::BadLabel, None),
+        Err(WireNameError::TooLong) => (ExpanseDnsInsertStatus::TooLong, None),
+        Err(_) => (ExpanseDnsInsertStatus::Invalid, None),
+    }
+}
+
 #[derive(Arbitrary, Debug)]
 enum Op {
     Insert(Probe, u64),
@@ -287,6 +441,19 @@ enum Op {
     ClosestEncloser(Probe),
     Predecessor(Probe),
     PredecessorName(Probe),
+    /// `first_name`.
+    FirstName,
+    /// `successor_name`: the least name strictly after the probe.
+    SuccessorName(Probe),
+    /// `for_each` against the model, in order.
+    ForEach,
+    /// A walk by `first_name`, then `successor_name` from each name found,
+    /// removing every `n`-th name visited on the way (`0` removes none).
+    /// The walk keeps no state but the last name, so it must still visit
+    /// every name after it.
+    Walk(u8),
+    /// `clear`.
+    Clear,
     ShrinkToFit,
     Audit,
 }
@@ -296,23 +463,28 @@ fuzz_target!(|ops: Vec<Op>| {
         return;
     }
     let mut map = ExpanseDnsMap::new();
+    let mut cmap = CMap::new();
     let mut model: BTreeMap<Canon, u64> = BTreeMap::new();
     let empty_bytes = map.mem_used();
+    assert_eq!(cmap.mem_used(), empty_bytes, "C ABI: a new map's mem_used");
 
     for op in &ops {
         match op {
             Op::Insert(p, v) => {
                 let wire = p.wire();
-                match parse(&wire) {
-                    Ok(starts) => {
-                        let want = model.insert(canon(&wire, &starts), *v);
-                        assert_eq!(map.insert(&wire, *v), Ok(want), "insert {wire:02x?}");
-                    }
-                    Err(e) => {
-                        assert_eq!(map.insert(&wire, *v), Err(e), "insert {wire:02x?}");
-                    }
-                }
+                let want = match parse(&wire) {
+                    Ok(starts) => Ok(model.insert(canon(&wire, &starts), *v)),
+                    Err(e) => Err(e),
+                };
+                assert_eq!(map.insert(&wire, *v), want, "insert {wire:02x?}");
+                // C ABI
+                assert_eq!(
+                    cmap.insert(&wire, *v),
+                    status_of(want),
+                    "C insert {wire:02x?}"
+                );
                 assert_eq!(map.len(), model.len() as u64, "len after insert");
+                assert_eq!(cmap.len(), model.len() as u64, "C len after insert");
             }
             Op::Fill(zone, from, n) => {
                 let zone = ZONES[*zone as usize % ZONES.len()];
@@ -324,6 +496,12 @@ fuzz_target!(|ops: Vec<Op>| {
                     let starts = parse(&wire).expect("a template name is well formed");
                     let want = model.insert(canon(&wire, &starts), i);
                     assert_eq!(map.insert(&wire, i), Ok(want), "fill {wire:02x?}");
+                    // C ABI
+                    assert_eq!(
+                        cmap.insert(&wire, i),
+                        status_of(Ok(want)),
+                        "C fill {wire:02x?}"
+                    );
                 }
             }
             Op::Remove(p) => {
@@ -332,7 +510,10 @@ fuzz_target!(|ops: Vec<Op>| {
                     .ok()
                     .and_then(|starts| model.remove(&canon(&wire, &starts)));
                 assert_eq!(map.remove(&wire), want, "remove {wire:02x?}");
+                // C ABI
+                assert_eq!(cmap.remove(&wire), want, "C remove {wire:02x?}");
                 assert_eq!(map.len(), model.len() as u64, "len after remove");
+                assert_eq!(cmap.len(), model.len() as u64, "C len after remove");
             }
             Op::Get(p) => {
                 let wire = p.wire();
@@ -340,6 +521,8 @@ fuzz_target!(|ops: Vec<Op>| {
                     .ok()
                     .and_then(|starts| model.get(&canon(&wire, &starts)).copied());
                 assert_eq!(map.get(&wire), want, "get {wire:02x?}");
+                // C ABI
+                assert_eq!(cmap.get(&wire), want, "C get {wire:02x?}");
             }
             Op::ClosestEncloser(p) => {
                 let wire = p.wire();
@@ -362,6 +545,12 @@ fuzz_target!(|ops: Vec<Op>| {
                     want,
                     "closest_encloser {wire:02x?}"
                 );
+                // C ABI
+                assert_eq!(
+                    cmap.closest_encloser(&wire),
+                    want,
+                    "C closest_encloser {wire:02x?}"
+                );
             }
             Op::Predecessor(p) => {
                 let wire = p.wire();
@@ -370,6 +559,8 @@ fuzz_target!(|ops: Vec<Op>| {
                     .and_then(|starts| at_or_before(&model, &canon(&wire, &starts)))
                     .map(|(_, v)| v);
                 assert_eq!(map.predecessor(&wire), want, "predecessor {wire:02x?}");
+                // C ABI
+                assert_eq!(cmap.predecessor(&wire), want, "C predecessor {wire:02x?}");
             }
             Op::PredecessorName(p) => {
                 let wire = p.wire();
@@ -382,6 +573,91 @@ fuzz_target!(|ops: Vec<Op>| {
                     .predecessor_name(&wire, &mut out)
                     .map(|(len, v)| (out[..len].to_vec(), v));
                 assert_eq!(got, want, "predecessor_name {wire:02x?}");
+                // C ABI
+                assert_eq!(
+                    cmap.predecessor_name(&wire),
+                    want,
+                    "C predecessor_name {wire:02x?}"
+                );
+            }
+            Op::FirstName => {
+                let want = model.iter().next().map(|(k, v)| (wire_of_canon(k), *v));
+                let mut out = [0xA5u8; WIRE_NAME_MAX];
+                let got = map
+                    .first_name(&mut out)
+                    .map(|(len, v)| (out[..len].to_vec(), v));
+                assert_eq!(got, want, "first_name");
+            }
+            Op::SuccessorName(p) => {
+                let wire = p.wire();
+                let want = parse(&wire)
+                    .ok()
+                    .and_then(|starts| after(&model, &canon(&wire, &starts)))
+                    .map(|(k, v)| (wire_of_canon(k), v));
+                let mut out = [0xA5u8; WIRE_NAME_MAX];
+                let got = map
+                    .successor_name(&wire, &mut out)
+                    .map(|(len, v)| (out[..len].to_vec(), v));
+                assert_eq!(got, want, "successor_name {wire:02x?}");
+            }
+            Op::ForEach => {
+                let mut seen = Vec::with_capacity(model.len());
+                map.for_each(|name, v| seen.push((name.to_vec(), v)));
+                let want: Vec<(Vec<u8>, u64)> =
+                    model.iter().map(|(k, v)| (wire_of_canon(k), *v)).collect();
+                assert_eq!(seen, want, "for_each");
+            }
+            Op::Walk(every) => {
+                let mut out = [0u8; WIRE_NAME_MAX];
+                let mut at = map
+                    .first_name(&mut out)
+                    .map(|(len, v)| (out[..len].to_vec(), v));
+                let mut cursor: Option<Canon> = None;
+                let mut visited = 0usize;
+                loop {
+                    let want = match &cursor {
+                        None => model.iter().next().map(|(k, v)| (k.clone(), *v)),
+                        Some(c) => after(&model, c).map(|(k, v)| (k.clone(), v)),
+                    };
+                    let want_wire = want.as_ref().map(|(k, v)| (wire_of_canon(k), *v));
+                    assert_eq!(at, want_wire, "walk step {visited}");
+                    let Some((key, _)) = want else { break };
+                    let wire = wire_of_canon(&key);
+                    visited += 1;
+                    if *every != 0 && visited % (*every as usize) == 0 {
+                        let v = model.remove(&key);
+                        assert_eq!(map.remove(&wire), v, "walk remove {wire:02x?}");
+                        // C ABI
+                        assert_eq!(cmap.remove(&wire), v, "C walk remove {wire:02x?}");
+                    }
+                    at = map
+                        .successor_name(&wire, &mut out)
+                        .map(|(len, v)| (out[..len].to_vec(), v));
+                    cursor = Some(key);
+                }
+                assert_eq!(map.len(), model.len() as u64, "len after walk");
+            }
+            Op::Clear => {
+                map.clear();
+                assert!(map.is_empty(), "clear left names");
+                assert_eq!(map.mem_used(), 0, "clear kept blocks");
+                assert_eq!(
+                    map.shrink_to_fit(),
+                    0,
+                    "shrink_to_fit after clear found pages"
+                );
+                let mut out = [0u8; WIRE_NAME_MAX];
+                assert_eq!(map.first_name(&mut out), None, "first_name after clear");
+                // C ABI: no clear entry point, so every name is removed.
+                for (k, v) in &model {
+                    assert_eq!(
+                        cmap.remove(&wire_of_canon(k)),
+                        Some(*v),
+                        "C clear by remove"
+                    );
+                }
+                assert_eq!(cmap.len(), 0, "C len after clear by remove");
+                model.clear();
             }
             Op::ShrinkToFit => {
                 // Gives idle pages back; nothing live moves or is counted
@@ -390,6 +666,15 @@ fuzz_target!(|ops: Vec<Op>| {
                 map.shrink_to_fit();
                 assert_eq!(map.mem_used(), used, "shrink_to_fit changed mem_used");
                 assert_eq!(map.shrink_to_fit(), 0, "a second shrink_to_fit found pages");
+                // C ABI
+                let cused = cmap.mem_used();
+                cmap.shrink_to_fit();
+                assert_eq!(cmap.mem_used(), cused, "C shrink_to_fit changed mem_used");
+                assert_eq!(
+                    cmap.shrink_to_fit(),
+                    0,
+                    "C second shrink_to_fit found pages"
+                );
             }
             Op::Audit => {
                 assert_eq!(map.len(), model.len() as u64);
@@ -397,6 +682,8 @@ fuzz_target!(|ops: Vec<Op>| {
                 if model.is_empty() {
                     assert_eq!(map.mem_used(), empty_bytes, "an empty map holds blocks");
                 }
+                // C ABI
+                assert_eq!(cmap.len(), model.len() as u64, "C len");
             }
         }
     }
@@ -405,7 +692,23 @@ fuzz_target!(|ops: Vec<Op>| {
     // predecessor and its own closest encloser, and the map hands the same
     // name back. In canonical order, so the walk is also the order check:
     // each name's predecessor is itself and not a later name.
+    // The whole map, in order, by `for_each` and by a `successor_name` walk.
+    let want: Vec<(Vec<u8>, u64)> = model.iter().map(|(k, v)| (wire_of_canon(k), *v)).collect();
+    let mut seen = Vec::with_capacity(want.len());
+    map.for_each(|name, v| seen.push((name.to_vec(), v)));
+    assert_eq!(seen, want, "final for_each");
     let mut out = [0u8; WIRE_NAME_MAX];
+    let mut walked = Vec::with_capacity(want.len());
+    let mut at = map
+        .first_name(&mut out)
+        .map(|(len, v)| (out[..len].to_vec(), v));
+    while let Some((wire, v)) = at {
+        at = map
+            .successor_name(&wire, &mut out)
+            .map(|(len, v)| (out[..len].to_vec(), v));
+        walked.push((wire, v));
+    }
+    assert_eq!(walked, want, "final successor_name walk");
     for (key, &v) in &model {
         let wire = wire_of_canon(key);
         assert_eq!(map.get(&wire), Some(v), "final get {wire:02x?}");
@@ -418,12 +721,33 @@ fuzz_target!(|ops: Vec<Op>| {
             .predecessor_name(&wire, &mut out)
             .expect("a stored name is at or before itself");
         assert_eq!((&out[..len], got), (&wire[..], v), "final predecessor_name");
+        // C ABI
+        assert_eq!(cmap.get(&wire), Some(v), "final C get {wire:02x?}");
+        assert_eq!(
+            cmap.closest_encloser(&wire),
+            Some((0, v)),
+            "final C encloser"
+        );
+        assert_eq!(
+            cmap.predecessor_name(&wire),
+            Some((wire.clone(), v)),
+            "final C predecessor_name"
+        );
     }
+    // The two maps took the same mutations, so they hold the same blocks.
+    assert_eq!(
+        cmap.mem_used(),
+        map.mem_used(),
+        "C and Rust mem_used differ"
+    );
     // Drain: the removal path, and the freeing of emptied nodes and blocks.
     let keys: Vec<Canon> = model.keys().cloned().collect();
     for (i, key) in keys.iter().enumerate() {
         let wire = wire_of_canon(key);
-        assert_eq!(map.remove(&wire), model.remove(key), "drain {wire:02x?}");
+        let v = model.remove(key);
+        assert_eq!(map.remove(&wire), v, "drain {wire:02x?}");
+        // C ABI
+        assert_eq!(cmap.remove(&wire), v, "C drain {wire:02x?}");
         // What is left still answers in order: the next name's predecessor
         // is itself, and the removed name's is whatever the model says.
         if i % 8 == 0 {
@@ -434,6 +758,27 @@ fuzz_target!(|ops: Vec<Op>| {
     assert!(map.is_empty());
     assert_eq!(map.len(), 0);
     assert_eq!(map.mem_used(), empty_bytes, "leak after drain");
+    // C ABI
+    assert_eq!(cmap.len(), 0, "C len after drain");
+    assert_eq!(cmap.mem_used(), empty_bytes, "C leak after drain");
+    // A null handle reads as an empty map and refuses every write.
+    let root = [0u8];
+    // SAFETY: every entry point below takes a null handle; `root` is
+    // readable for one byte.
+    unsafe {
+        let null = core::ptr::null_mut::<ExpanseDnsMap>();
+        assert_eq!(expanse_dnsmap_len(null), 0);
+        assert_eq!(
+            expanse_dnsmap_insert(null, root.as_ptr().cast(), 1, 1, core::ptr::null_mut()),
+            ExpanseDnsInsertStatus::Invalid
+        );
+        assert!(!expanse_dnsmap_get(
+            null,
+            root.as_ptr().cast(),
+            1,
+            core::ptr::null_mut()
+        ));
+    }
     assert_eq!(map.get(&[0]), None);
     assert_eq!(map.predecessor(&[0]), None);
 });
