@@ -118,6 +118,12 @@ if [ "$QUICK" -eq 0 ]; then
     | tee "${TMPDIR:-/tmp}/gate-locked-acct.log"
   grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-locked-acct.log" \
     || { echo "test_plain_acct_values ran zero tests under ablation-locked-plain-acct" >&2; exit 1; }
+  # Same as the CI `test` job's unpeeled-dispatch step (Refs #1892).
+  echo "  + flat map insert walk under ablation-unpeeled-insert-dispatch"
+  cargo test -p expanse-trie --features ablation-unpeeled-insert-dispatch --lib -- mutate_map::tests:: 2>&1 \
+    | tee "${TMPDIR:-/tmp}/gate-unpeeled-dispatch.log"
+  grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-unpeeled-dispatch.log" \
+    || { echo "the mutate_map::tests:: filter ran zero tests under ablation-unpeeled-insert-dispatch" >&2; exit 1; }
 else
   step "3/6 cargo test — skipped (--quick)"
 fi
