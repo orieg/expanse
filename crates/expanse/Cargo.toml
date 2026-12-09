@@ -192,6 +192,13 @@ required-features = ["layout-census"]
 name = "descent_visits"
 required-features = ["descent-visits"]
 
+# An authoritative-only DNS responder over `ExpanseDnsMap`. `test = true` puts
+# its unit tests, which are the checks of its packet handling, in `cargo test`.
+[[example]]
+name = "dns_authoritative"
+required-features = ["std"]
+test = true
+
 [[bench]]
 name = "leaf_layout_timing"
 harness = false
