@@ -860,6 +860,32 @@ impl<const MAP: bool> core::marker::Unpin for expanse_trie::iter::RawIter<MAP>
 impl<const MAP: bool> core::marker::UnsafeUnpin for expanse_trie::iter::RawIter<MAP>
 impl<const MAP: bool> core::panic::unwind_safe::RefUnwindSafe for expanse_trie::iter::RawIter<MAP>
 impl<const MAP: bool> core::panic::unwind_safe::UnwindSafe for expanse_trie::iter::RawIter<MAP>
+pub mod expanse_trie::iter_batch
+pub struct expanse_trie::iter_batch::MapIterBatched<'a, const N: usize>
+impl<const N: usize> core::iter::traits::iterator::Iterator for expanse_trie::iter_batch::MapIterBatched<'_, N>
+pub type expanse_trie::iter_batch::MapIterBatched<'_, N>::Item = (u64, u64)
+pub fn expanse_trie::iter_batch::MapIterBatched<'_, N>::next(&mut self) -> core::option::Option<(expanse_trie::types::Key, u64)>
+impl<const N: usize> core::iter::traits::marker::FusedIterator for expanse_trie::iter_batch::MapIterBatched<'_, N>
+impl<'a, const N: usize> core::marker::Freeze for expanse_trie::iter_batch::MapIterBatched<'a, N> where [(u64, u64); N]: core::marker::Freeze
+impl<'a, const N: usize> !core::marker::Send for expanse_trie::iter_batch::MapIterBatched<'a, N>
+impl<'a, const N: usize> !core::marker::Sync for expanse_trie::iter_batch::MapIterBatched<'a, N>
+impl<'a, const N: usize> core::marker::Unpin for expanse_trie::iter_batch::MapIterBatched<'a, N> where [(u64, u64); N]: core::marker::Unpin
+impl<'a, const N: usize> core::marker::UnsafeUnpin for expanse_trie::iter_batch::MapIterBatched<'a, N> where [(u64, u64); N]: core::marker::UnsafeUnpin
+impl<'a, const N: usize> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::iter_batch::MapIterBatched<'a, N>
+impl<'a, const N: usize> !core::panic::unwind_safe::UnwindSafe for expanse_trie::iter_batch::MapIterBatched<'a, N>
+pub struct expanse_trie::iter_batch::SetIterBatched<'a, const N: usize>
+impl<const N: usize> core::iter::traits::iterator::Iterator for expanse_trie::iter_batch::SetIterBatched<'_, N>
+pub type expanse_trie::iter_batch::SetIterBatched<'_, N>::Item = u64
+pub fn expanse_trie::iter_batch::SetIterBatched<'_, N>::next(&mut self) -> core::option::Option<expanse_trie::types::Key>
+impl<const N: usize> core::iter::traits::marker::FusedIterator for expanse_trie::iter_batch::SetIterBatched<'_, N>
+impl<'a, const N: usize> core::marker::Freeze for expanse_trie::iter_batch::SetIterBatched<'a, N> where [u64; N]: core::marker::Freeze
+impl<'a, const N: usize> !core::marker::Send for expanse_trie::iter_batch::SetIterBatched<'a, N>
+impl<'a, const N: usize> !core::marker::Sync for expanse_trie::iter_batch::SetIterBatched<'a, N>
+impl<'a, const N: usize> core::marker::Unpin for expanse_trie::iter_batch::SetIterBatched<'a, N> where [u64; N]: core::marker::Unpin
+impl<'a, const N: usize> core::marker::UnsafeUnpin for expanse_trie::iter_batch::SetIterBatched<'a, N> where [u64; N]: core::marker::UnsafeUnpin
+impl<'a, const N: usize> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::iter_batch::SetIterBatched<'a, N>
+impl<'a, const N: usize> !core::panic::unwind_safe::UnwindSafe for expanse_trie::iter_batch::SetIterBatched<'a, N>
+pub const expanse_trie::iter_batch::DEFAULT_BATCH: usize
 pub mod expanse_trie::leaf
 pub const fn expanse_trie::leaf::cap_class(usize) -> usize
 pub const fn expanse_trie::leaf::map_keys_offset(usize) -> usize
@@ -888,6 +914,8 @@ pub fn expanse_trie::map::ExpanseMap::ins_slot(&mut self, expanse_trie::types::K
 pub fn expanse_trie::map::ExpanseMap::insert(&mut self, expanse_trie::types::Key, u64) -> core::option::Option<u64>
 pub fn expanse_trie::map::ExpanseMap::is_empty(&self) -> bool
 pub fn expanse_trie::map::ExpanseMap::iter(&self) -> expanse_trie::map::MapIter<'_>
+pub fn expanse_trie::map::ExpanseMap::iter_batched(&self) -> expanse_trie::iter_batch::MapIterBatched<'_>
+pub fn expanse_trie::map::ExpanseMap::iter_batched_n<const N: usize>(&self) -> expanse_trie::iter_batch::MapIterBatched<'_, N>
 pub fn expanse_trie::map::ExpanseMap::iter_rev(&self) -> expanse_trie::map::MapIterRev<'_>
 pub fn expanse_trie::map::ExpanseMap::last(&self) -> core::option::Option<(u64, u64)>
 pub fn expanse_trie::map::ExpanseMap::len(&self) -> u64
@@ -1819,6 +1847,8 @@ pub fn expanse_trie::set::ExpanseSet::cursor(&self) -> expanse_trie::cursor::Set
 pub fn expanse_trie::set::ExpanseSet::cursor_from(&self, expanse_trie::types::Key) -> expanse_trie::cursor::SetCursor<'_>
 pub fn expanse_trie::set::ExpanseSet::first(&self) -> core::option::Option<u64>
 pub fn expanse_trie::set::ExpanseSet::iter(&self) -> expanse_trie::set::SetIter<'_>
+pub fn expanse_trie::set::ExpanseSet::iter_batched(&self) -> expanse_trie::iter_batch::SetIterBatched<'_>
+pub fn expanse_trie::set::ExpanseSet::iter_batched_n<const N: usize>(&self) -> expanse_trie::iter_batch::SetIterBatched<'_, N>
 pub fn expanse_trie::set::ExpanseSet::iter_rev(&self) -> expanse_trie::set::SetIterRev<'_>
 pub fn expanse_trie::set::ExpanseSet::last(&self) -> core::option::Option<u64>
 pub fn expanse_trie::set::ExpanseSet::next_after(&self, expanse_trie::types::Key) -> core::option::Option<u64>
@@ -4267,6 +4297,8 @@ pub fn expanse_trie::map::ExpanseMap::ins_slot(&mut self, expanse_trie::types::K
 pub fn expanse_trie::map::ExpanseMap::insert(&mut self, expanse_trie::types::Key, u64) -> core::option::Option<u64>
 pub fn expanse_trie::map::ExpanseMap::is_empty(&self) -> bool
 pub fn expanse_trie::map::ExpanseMap::iter(&self) -> expanse_trie::map::MapIter<'_>
+pub fn expanse_trie::map::ExpanseMap::iter_batched(&self) -> expanse_trie::iter_batch::MapIterBatched<'_>
+pub fn expanse_trie::map::ExpanseMap::iter_batched_n<const N: usize>(&self) -> expanse_trie::iter_batch::MapIterBatched<'_, N>
 pub fn expanse_trie::map::ExpanseMap::iter_rev(&self) -> expanse_trie::map::MapIterRev<'_>
 pub fn expanse_trie::map::ExpanseMap::last(&self) -> core::option::Option<(u64, u64)>
 pub fn expanse_trie::map::ExpanseMap::len(&self) -> u64
@@ -4452,6 +4484,8 @@ pub fn expanse_trie::set::ExpanseSet::cursor(&self) -> expanse_trie::cursor::Set
 pub fn expanse_trie::set::ExpanseSet::cursor_from(&self, expanse_trie::types::Key) -> expanse_trie::cursor::SetCursor<'_>
 pub fn expanse_trie::set::ExpanseSet::first(&self) -> core::option::Option<u64>
 pub fn expanse_trie::set::ExpanseSet::iter(&self) -> expanse_trie::set::SetIter<'_>
+pub fn expanse_trie::set::ExpanseSet::iter_batched(&self) -> expanse_trie::iter_batch::SetIterBatched<'_>
+pub fn expanse_trie::set::ExpanseSet::iter_batched_n<const N: usize>(&self) -> expanse_trie::iter_batch::SetIterBatched<'_, N>
 pub fn expanse_trie::set::ExpanseSet::iter_rev(&self) -> expanse_trie::set::SetIterRev<'_>
 pub fn expanse_trie::set::ExpanseSet::last(&self) -> core::option::Option<u64>
 pub fn expanse_trie::set::ExpanseSet::next_after(&self, expanse_trie::types::Key) -> core::option::Option<u64>

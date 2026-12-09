@@ -5405,6 +5405,21 @@ impl ExpanseMap {
         self.core.iter()
     }
 
+    /// Ascending iterator over `(key, value)` entries that yields from an
+    /// inline buffer of [`DEFAULT_BATCH`](crate::iter_batch::DEFAULT_BATCH)
+    /// entries, refilled out of line (#1871, a candidate). Yields the same
+    /// sequence as [`iter`](Self::iter).
+    #[must_use]
+    pub fn iter_batched(&self) -> crate::iter_batch::MapIterBatched<'_> {
+        crate::iter_batch::MapIterBatched::new(self.core.iter_fwd_raw())
+    }
+
+    /// [`iter_batched`](Self::iter_batched) with a batch of `N` entries.
+    #[must_use]
+    pub fn iter_batched_n<const N: usize>(&self) -> crate::iter_batch::MapIterBatched<'_, N> {
+        crate::iter_batch::MapIterBatched::new(self.core.iter_fwd_raw())
+    }
+
     /// Returns an iterator over entries in the inclusive range `[start, end]`.
     #[must_use]
     pub fn range(&self, range: core::ops::RangeInclusive<Key>) -> MapRange<'_> {

@@ -1961,6 +1961,21 @@ impl ExpanseSet {
         }
     }
 
+    /// Ascending iterator over the keys that yields from an inline buffer of
+    /// [`DEFAULT_BATCH`](crate::iter_batch::DEFAULT_BATCH) keys, refilled out
+    /// of line (#1871, a candidate). Yields the same sequence as
+    /// [`iter`](Self::iter).
+    #[must_use]
+    pub fn iter_batched(&self) -> crate::iter_batch::SetIterBatched<'_> {
+        crate::iter_batch::SetIterBatched::new(self.iter_fwd_raw())
+    }
+
+    /// [`iter_batched`](Self::iter_batched) with a batch of `N` keys.
+    #[must_use]
+    pub fn iter_batched_n<const N: usize>(&self) -> crate::iter_batch::SetIterBatched<'_, N> {
+        crate::iter_batch::SetIterBatched::new(self.iter_fwd_raw())
+    }
+
     /// Returns an iterator over keys in the inclusive range `[start, end]`.
     #[must_use]
     pub fn range(&self, range: core::ops::RangeInclusive<Key>) -> SetRange<'_> {
