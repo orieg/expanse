@@ -27,8 +27,7 @@ use core_alloc::vec::Vec;
 // mutation ladder's convergent shapes (immediate ≤ `max_count`, linear leaf ≤
 // cap, bitmap leaf / full-expanse / branch by population and divergence), so a
 // tree built here is content-equivalent to the insert path's, canonical, and
-// never less compact — it may pick the more-compact `FullExpanse` where an
-// ascending insert leaves a full bitmap leaf. All node construction reuses the
+// holds the same node census as a key-by-key build. All node construction reuses the
 // mutation engine's constructors, so the invariants validator, Miri, and the
 // fuzzers certify one construction path, not two.
 // ===========================================================================

@@ -2272,9 +2272,9 @@ impl ExpanseSet {
     /// image key stream, or the output of a set-algebra merge).
     ///
     /// The result is content-equivalent to the insert path's tree, canonical,
-    /// and never less compact (the builder may pick the more-compact
-    /// `FullExpanse` where an ascending insert leaves a full bitmap leaf), so it
-    /// composes with every later `insert`/`remove`/query unchanged.
+    /// and holds the same node census (`mem_used`) as a key-by-key build of the
+    /// same keys in any order, so it composes with every later
+    /// `insert`/`remove`/query unchanged.
     #[must_use]
     pub fn from_sorted_iter<I: IntoIterator<Item = Key>>(iter: I) -> Self {
         let mut keys: Vec<u64> = iter.into_iter().collect();
@@ -3239,10 +3239,9 @@ mod tests {
     const OPS: usize = 6000;
 
     /// `from_sorted_iter` must produce a tree content-equivalent to the insert
-    /// path's — identical contents, canonical, and never less compact
-    /// (`mem_used() <=` insert; the builder may pick the more-compact
-    /// `FullExpanse` where ascending insert leaves a full bitmap leaf) — and it
-    /// must pass the invariants validator.
+    /// path's — identical contents, canonical, and the same node census
+    /// (`mem_used()` equal to an ascending key-by-key build's) — and it must
+    /// pass the invariants validator.
     #[test]
     fn from_sorted_iter_matches_insert() {
         type Gen = fn(&mut XorShift, usize) -> Vec<u64>;
@@ -3308,17 +3307,16 @@ mod tests {
                     keys,
                     "{name} n={n}: contents"
                 );
-                // The builder emits the same forms the insert ladder converges
-                // to, except it may pick the more-compact `FullExpanse` where
-                // an ascending insert (which fills a still-skipped bitmap leaf
-                // before the parent branch exists) leaves a `LeafBitmap1(256)`.
-                // Both are valid and equal in content; the bulk build is never
-                // *less* compact than insert.
-                assert!(
-                    built.mem_used() <= inserted.mem_used(),
-                    "{name} n={n}: builder less compact than insert ({} > {})",
+                // The builder emits the forms the insert ladder converges to.
+                // Equality, not `<=`: an ascending insert once kept a
+                // `LeafBitmap1(256)` where the builder emits `FullExpanse`,
+                // when the leaf filled while still skipping and was split
+                // afterwards (#1918, `mutate::fold_full_split_child`); the
+                // `dense` cells at n = 300 and up pin that.
+                assert_eq!(
                     built.mem_used(),
-                    inserted.mem_used()
+                    inserted.mem_used(),
+                    "{name} n={n}: builder and ascending insert hold different censuses"
                 );
 
                 // Built tree must remain mutable and correct.
