@@ -154,8 +154,8 @@ one that does not link, and a link error names the gap at build time.
 
 | Configuration | Cargo invocation | Exported C symbols |
 |---|---|---|
-| 64-bit, `std` (default) | `cargo build -p expanse-capi` | 290 |
-| 64-bit, `no_std` | `--no-default-features` | 175 |
+| 64-bit, `std` (default) | `cargo build -p expanse-capi` | 293 |
+| 64-bit, `no_std` | `--no-default-features` | 178 (derived, unmeasured) |
 | 32-bit (any) | `--no-default-features --target riscv32imc-unknown-none-elf` | 70 |
 
 (Counts measured from `llvm-nm --defined-only` on the built artifacts — the
@@ -206,6 +206,13 @@ eleven, the parent was not built) and the 64-bit `no_std` row from 164 to 175
 (`llvm-nm --defined-only --extern-only` on the `x86_64-unknown-none` staticlib
 built with `--features embedded-panic-handler`); the 32-bit row is unchanged
 by construction, because the DNS map compiles only on 64-bit targets.
+`expanse_dnsmap_first_name`, `_successor_name` and `_clear` took the 64-bit
+`std` row from 290 to 293 (`nm -D --defined-only` on an x86-64 Linux release
+`libexpanse.so`, counting `T` symbols: 293 in all, 14 of them
+`expanse_dnsmap_*`; the parent was not built). The 64-bit `no_std` row is
+derived, not measured: `dnsmap_walk.rs` is gated on the pointer width only,
+as `dnsmap.rs` is, so it adds the same three symbols there; the 32-bit row is
+unchanged by construction.
 Reproduce with the invocations above; the 32-bit row needs
 `--features embedded-panic-handler`, as the CI job does.)
 
