@@ -549,6 +549,51 @@ impl ExpanseSet {
         }
     }
 
+    /// [`ExpanseSet::contains_batch`] through the level-synchronous driver at
+    /// an explicit group size `G` and read-hint mode `PF` (`get::PF_*`).
+    ///
+    /// Exists so `benches/batch_lookup.rs` can sweep the driver against the
+    /// round-robin one in one build. Not a stable API: use
+    /// [`ExpanseSet::contains_batch`].
+    #[doc(hidden)]
+    #[inline]
+    pub fn contains_batch_lockstep<const G: usize, const PF: u8>(
+        &self,
+        keys: &[Key],
+        out: &mut [bool],
+    ) -> usize {
+        assert_eq!(
+            keys.len(),
+            out.len(),
+            "keys and out slices must have equal length"
+        );
+        if keys.is_empty() {
+            return 0;
+        }
+        match &self.root {
+            Root::Empty => {
+                out.fill(false);
+                0
+            }
+            Root::Leaf { .. } => {
+                let mut count = 0;
+                for (k, o) in keys.iter().zip(out.iter_mut()) {
+                    let hit = self.contains(*k);
+                    *o = hit;
+                    count += usize::from(hit);
+                }
+                count
+            }
+            Root::Tree { top, .. } => {
+                // SAFETY: tree satisfies lookup invariants.
+                unsafe {
+                    get::test_set_batch_lockstep::<G, PF>(top, keys, out, 8);
+                }
+                out.iter().filter(|&&b| b).count()
+            }
+        }
+    }
+
     /// Membership test returning `c_int` (1 or 0).
     #[inline(always)]
     #[must_use]

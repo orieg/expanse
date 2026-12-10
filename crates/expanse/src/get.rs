@@ -884,7 +884,7 @@ fn tag_has_node(tag: u8) -> bool {
 /// Same contract as [`test_set`]: `lane.edge` must reference a live,
 /// well-formed edge of the tree reachable from the caller's root.
 #[inline(always)]
-unsafe fn step_set(lane: &mut Lane) -> Option<bool> {
+unsafe fn step_set<const PF: u8>(lane: &mut Lane, last: &mut *const u8) -> Option<bool> {
     // SAFETY: caller contract — `lane.edge` is a live edge in the trie.
     let edge = unsafe { &*lane.edge };
     let tag = edge.tag_byte();
@@ -914,7 +914,7 @@ unsafe fn step_set(lane: &mut Lane) -> Option<bool> {
             };
             // SAFETY: `slot < 3` accesses a valid child edge pointer.
             let next = unsafe { &*b.edges.as_ptr().add(slot) };
-            advance(lane, next, bl - 1);
+            advance::<PF, false>(lane, next, bl - 1, last);
             None
         }
 
@@ -932,7 +932,7 @@ unsafe fn step_set(lane: &mut Lane) -> Option<bool> {
             debug_assert!(slot < b.edges.len());
             // SAFETY: `slot < 7` accesses a valid child edge pointer.
             let next = unsafe { &*b.edges.as_ptr().add(slot) };
-            advance(lane, next, bl - 1);
+            advance::<PF, false>(lane, next, bl - 1, last);
             None
         }
 
@@ -953,7 +953,7 @@ unsafe fn step_set(lane: &mut Lane) -> Option<bool> {
             let sub_ptr = unsafe { *b.subarrays.as_ptr().add(sub) };
             // SAFETY: slot is the verified rank inside the live subarray.
             let next = unsafe { &*sub_ptr.add(slot) };
-            advance(lane, next, bl - 1);
+            advance::<PF, false>(lane, next, bl - 1, last);
             None
         }
 
@@ -967,7 +967,7 @@ unsafe fn step_set(lane: &mut Lane) -> Option<bool> {
             let d = digit(key, level);
             // SAFETY: pointer-tagged edge → live BranchU with 256 edges.
             let next = unsafe { &*(*b_ptr).edges.as_ptr().add(d as usize) };
-            advance(lane, next, level - 1);
+            advance::<PF, false>(lane, next, level - 1, last);
             None
         }
 
@@ -1024,7 +1024,7 @@ unsafe fn step_set(lane: &mut Lane) -> Option<bool> {
 ///
 /// Same contract as [`step_set`].
 #[inline(always)]
-unsafe fn step_map(lane: &mut Lane) -> Option<Option<u64>> {
+unsafe fn step_map<const PF: u8>(lane: &mut Lane, last: &mut *const u8) -> Option<Option<u64>> {
     // SAFETY: caller contract — `lane.edge` is a live edge in the trie.
     let edge = unsafe { &*lane.edge };
     let tag = edge.tag_byte();
@@ -1054,7 +1054,7 @@ unsafe fn step_map(lane: &mut Lane) -> Option<Option<u64>> {
             };
             // SAFETY: `slot < 3` accesses a valid child edge pointer.
             let next = unsafe { &*b.edges.as_ptr().add(slot) };
-            advance(lane, next, bl - 1);
+            advance::<PF, true>(lane, next, bl - 1, last);
             None
         }
 
@@ -1072,7 +1072,7 @@ unsafe fn step_map(lane: &mut Lane) -> Option<Option<u64>> {
             debug_assert!(slot < b.edges.len());
             // SAFETY: `slot < 7` accesses a valid child edge pointer.
             let next = unsafe { &*b.edges.as_ptr().add(slot) };
-            advance(lane, next, bl - 1);
+            advance::<PF, true>(lane, next, bl - 1, last);
             None
         }
 
@@ -1091,7 +1091,7 @@ unsafe fn step_map(lane: &mut Lane) -> Option<Option<u64>> {
             let sub_ptr = unsafe { *b.subarrays.as_ptr().add(sub) };
             // SAFETY: slot is the verified rank inside the live subarray.
             let next = unsafe { &*sub_ptr.add(slot) };
-            advance(lane, next, bl - 1);
+            advance::<PF, true>(lane, next, bl - 1, last);
             None
         }
 
@@ -1100,7 +1100,7 @@ unsafe fn step_map(lane: &mut Lane) -> Option<Option<u64>> {
             let d = digit(key, level);
             // SAFETY: pointer-tagged edge → live BranchU with 256 edges.
             let next = unsafe { &*(*b_ptr).edges.as_ptr().add(d as usize) };
-            advance(lane, next, level - 1);
+            advance::<PF, true>(lane, next, level - 1, last);
             None
         }
 
@@ -1175,15 +1175,160 @@ unsafe fn step_map(lane: &mut Lane) -> Option<Option<u64>> {
     }
 }
 
-/// Points `lane` at `next` and issues the read hint for the node behind it.
-///
-/// The hint is the only thing here that is not plain bookkeeping: it is
-/// issued now and consumed W-1 lane visits later, which is the predetermined
-/// distance `docs/HARDWARE.md` §1.5's in-descent case could not supply.
+/// Read-hint mode of a batched descent: no hint.
+#[doc(hidden)]
+pub const PF_NONE: u8 = 0;
+/// Read-hint mode: one hint on the child node's first line, x86-64 only —
+/// the mode the round-robin driver has used since #294.
+#[doc(hidden)]
+pub const PF_NODE: u8 = 1;
+/// Read-hint mode: hints on the lines the next step will read
+/// (`hint_next_lines`), on x86-64 and AArch64.
+#[doc(hidden)]
+pub const PF_LINE: u8 = 2;
+/// [`PF_LINE`], skipped when the child node is the previous hint's node —
+/// the sorted batch, whose consecutive lanes step into the same node.
+#[doc(hidden)]
+pub const PF_LINE_DEDUP: u8 = 3;
+/// Lockstep driver only: per group, [`PF_NONE`] when the group's first and
+/// last keys share every byte above the low two (a sorted or clustered
+/// group, whose lanes walk the same resident nodes), else [`PF_LINE`].
+#[doc(hidden)]
+pub const PF_ADAPTIVE: u8 = 4;
+/// Lockstep driver only: as [`PF_ADAPTIVE`], but a group under one level-2
+/// subtree runs the single-key walk instead of the lockstep sweep.
+#[doc(hidden)]
+pub const PF_ADAPTIVE_SCALAR: u8 = 5;
+/// Lockstep driver only: a group under one level-2 subtree runs the
+/// single-key walk, as under [`PF_ADAPTIVE_SCALAR`]; every other group runs
+/// the lockstep sweep with no hints, as under [`PF_NONE`].
+#[doc(hidden)]
+pub const PF_SCALAR_NOHINT: u8 = 6;
+
+/// Issues a read hint for `ptr` on x86-64 and AArch64. Like
+/// [`prefetch_read`], a hint is architecturally a no-op that may be dropped,
+/// so this is never load-bearing for correctness.
 #[inline(always)]
-fn advance(lane: &mut Lane, next: &Edge, level: u8) {
-    if tag_has_node(next.tag_byte()) {
-        prefetch_read(next.node_ptr());
+fn prefetch_line(ptr: *const u8) {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    // SAFETY: _mm_prefetch is a non-faulting hint instruction; it reads
+    // nothing observable and tolerates an unmapped address.
+    unsafe {
+        core::arch::x86_64::_mm_prefetch::<{ core::arch::x86_64::_MM_HINT_T0 }>(ptr.cast::<i8>());
+    }
+    #[cfg(all(target_arch = "aarch64", not(miri)))]
+    // SAFETY: PRFM is a hint: it never faults, writes nothing, and changes no
+    // architectural state other than cache contents.
+    unsafe {
+        core::arch::asm!(
+            "prfm pldl1keep, [{0}]",
+            in(reg) ptr,
+            options(nostack, preserves_flags, readonly)
+        );
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", not(miri)),
+        all(target_arch = "aarch64", not(miri))
+    )))]
+    {
+        let _ = ptr;
+    }
+}
+
+/// Hints the cache lines the next step of a lane standing on `next` (at
+/// `level`, descending `key`) will read.
+///
+/// [`PF_NODE`] hints the child node's first line, which is the wrong line
+/// for the two node forms a uniform-random descent crosses most: a
+/// `BranchU` step reads only `edges[digit]`, and `edges` starts at offset 64
+/// (`node.rs` asserts it), so the header line it hints is never read by a
+/// lookup; and a `BranchB` step reads `level`, at offset 116 on the second
+/// line, before anything else. A map leaf's keys start at
+/// `map_keys_offset(pop)`, past its values. This hints those lines instead,
+/// computed from the edge and the key alone, with no load of the child.
+#[inline(always)]
+fn hint_next_lines<const MAP: bool>(next: &Edge, key: Key, level: u8) {
+    let tag = next.tag_byte();
+    let p = next.node_ptr().cast_const();
+    match tag {
+        // `edges` starts at the second line; the step reads one edge.
+        0x04 => prefetch_line(p.wrapping_add(64 + 16 * digit(key, level) as usize)),
+        // BranchL7 spans two lines; BranchB reads `level` (offset 116) first,
+        // and its bitmap and `subarrays` straddle both.
+        0x02 | 0x03 => {
+            prefetch_line(p);
+            prefetch_line(p.wrapping_add(64));
+        }
+        0x01 => prefetch_line(p),
+        0x0C => {
+            prefetch_line(p);
+            if MAP {
+                // LeafBitmapL: `values[sub]` spans offsets 32..96.
+                prefetch_line(p.wrapping_add(64));
+            }
+        }
+        0x05..=0x0B => {
+            let lf = tag - 0x04;
+            let pop = next.pop0(lf) as usize + 1;
+            let keys = if MAP {
+                p.wrapping_add(leaf::map_keys_offset(pop))
+            } else {
+                p
+            };
+            let span = pop * lf as usize;
+            // The search's probes land across the key span; cover up to four
+            // lines of it.
+            prefetch_line(keys);
+            if span > 64 {
+                prefetch_line(keys.wrapping_add(64));
+            }
+            if span > 128 {
+                prefetch_line(keys.wrapping_add(128));
+            }
+            if span > 192 {
+                prefetch_line(keys.wrapping_add(192));
+            }
+            if MAP {
+                prefetch_line(p);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Points `lane` at `next` and issues the read hint `PF` selects.
+///
+/// Under the round-robin driver the hint is issued now and consumed W-1 lane
+/// visits later, which is the predetermined distance `docs/HARDWARE.md`
+/// §1.5's in-descent case could not supply. `last` carries the previous
+/// hinted node for [`PF_LINE_DEDUP`] and is untouched by the other modes.
+#[inline(always)]
+fn advance<const PF: u8, const MAP: bool>(
+    lane: &mut Lane,
+    next: &Edge,
+    level: u8,
+    last: &mut *const u8,
+) {
+    match PF {
+        PF_NODE => {
+            if tag_has_node(next.tag_byte()) {
+                prefetch_read(next.node_ptr());
+            }
+        }
+        PF_LINE => hint_next_lines::<MAP>(next, lane.key, level),
+        PF_LINE_DEDUP => {
+            // Same node as the previous hint: its lines are already
+            // requested (or resident). Comparing the node, not the hinted
+            // line, also skips a BranchU whose edge line differs; on a
+            // uniform-random batch two consecutive lanes share a lower
+            // BranchU rarely, on a sorted one they share it on purpose.
+            let node = next.node_ptr().cast_const();
+            if node != *last {
+                *last = node;
+                hint_next_lines::<MAP>(next, lane.key, level);
+            }
+        }
+        _ => {}
     }
     lane.edge = next as *const Edge;
     lane.level = level;
@@ -1213,6 +1358,8 @@ macro_rules! batch_driver {
         // Output slot each occupied lane is serving.
         let mut slots = [0usize; $w];
 
+        // `PF_NODE` never reads or writes it.
+        let mut unused_last: *const u8 = core::ptr::null();
         let mut live = 0usize;
         let mut next = 0usize;
         while live < $w && next < n {
@@ -1227,7 +1374,7 @@ macro_rules! batch_driver {
             while i < live {
                 // SAFETY: forwarded caller contract — every lane holds a live
                 // edge reachable from `root`.
-                match unsafe { $step(&mut lanes[i]) } {
+                match unsafe { $step::<PF_NODE>(&mut lanes[i], &mut unused_last) } {
                     None => i += 1,
                     Some(result) => {
                         $out[slots[i]] = result;
@@ -1254,6 +1401,197 @@ macro_rules! batch_driver {
             }
         }
     }};
+}
+
+/// Level-synchronous ("lockstep") driver shared by both flavors.
+///
+/// The round-robin driver above refills a retired lane at once, so after the
+/// first retirements its lanes stand at different depths: consecutive
+/// `step` calls decode different tags, and whether a call retires its lane
+/// depends on which lane it is. On the reference host that driver's branch
+/// misses doubled from `W = 2` to `W = 3` with instructions and L1 traffic
+/// flat (`docs/BENCHMARKING.md`, "Measured: the batched descent").
+///
+/// This driver takes the batch `G` keys at a time and advances the whole
+/// group one level per sweep, so at sweep `k` every live lane is `k` levels
+/// down: the tag sequence the dispatch sees within a sweep is the trie's
+/// shape at that depth, the same for most lanes. A lane that terminates is
+/// not refilled; its result is stored unconditionally (an unfinished lane's
+/// placeholder is overwritten by its final store) and the live list is
+/// compacted by index arithmetic, so retirement adds no branch of its own.
+/// The cost is that the group drains to its deepest lane before the next
+/// group starts — the chunked form #294 replaced, without its branches.
+macro_rules! lockstep_driver {
+    ($g:ident, $pf:ident, $root:ident, $keys:ident, $out:ident, $level:ident, $step:ident, $scalar:ident, $placeholder:expr) => {{
+        let n = $keys.len();
+        debug_assert_eq!(n, $out.len());
+        const { assert!($g > 0, "a group of 0 makes no progress") };
+        let root_ptr = $root as *const Edge;
+        let mut last: *const u8 = core::ptr::null();
+        let mut lanes = [Lane {
+            edge: root_ptr,
+            key: 0,
+            level: $level,
+        }; $g];
+        let mut live_idx = [0usize; $g];
+        let mut base = 0usize;
+        while base < n {
+            let m = if n - base < $g { n - base } else { $g };
+            let keys_g = &$keys[base..base + m];
+            let out_g = &mut $out[base..base + m];
+            if ($pf == PF_ADAPTIVE_SCALAR || $pf == PF_SCALAR_NOHINT)
+                && (keys_g[0] ^ keys_g[m - 1]) >> 16 == 0
+            {
+                // A group under one level-2 subtree (see `PF_ADAPTIVE`): its
+                // descents share every node above the leaf, so there is no
+                // miss chain to overlap and the lockstep bookkeeping is pure
+                // cost. Run the single-key walk over it instead — the walk
+                // itself, unchanged and not modified here.
+                let mut i = 0;
+                while i < m {
+                    // SAFETY: forwarded caller contract.
+                    out_g[i] = unsafe { $scalar($root, keys_g[i], $level) };
+                    i += 1;
+                }
+                base += m;
+                continue;
+            }
+            let mut i = 0;
+            while i < m {
+                lanes[i] = Lane {
+                    edge: root_ptr,
+                    key: keys_g[i],
+                    level: $level,
+                };
+                live_idx[i] = i;
+                i += 1;
+            }
+            if $pf == PF_ADAPTIVE_SCALAR {
+                lockstep_sweep!(
+                    PF_LINE,
+                    m,
+                    lanes,
+                    live_idx,
+                    out_g,
+                    last,
+                    $step,
+                    $placeholder
+                );
+            } else if $pf == PF_SCALAR_NOHINT {
+                // The groups the single-key walk did not take: no hints, the
+                // `PF_NONE` sweep itself.
+                lockstep_sweep!(
+                    PF_NONE,
+                    m,
+                    lanes,
+                    live_idx,
+                    out_g,
+                    last,
+                    $step,
+                    $placeholder
+                );
+            } else if $pf == PF_ADAPTIVE {
+                // A group whose first and last keys agree above the two low
+                // bytes sits under one level-2 subtree (for sorted input,
+                // every key between them does too): the first lane brings
+                // the shared nodes in and every hint after it re-requests a
+                // resident line. Hint only groups that spread out. One
+                // compare per group, outside the sweep.
+                if (keys_g[0] ^ keys_g[m - 1]) >> 16 == 0 {
+                    lockstep_sweep!(
+                        PF_NONE,
+                        m,
+                        lanes,
+                        live_idx,
+                        out_g,
+                        last,
+                        $step,
+                        $placeholder
+                    );
+                } else {
+                    lockstep_sweep!(
+                        PF_LINE,
+                        m,
+                        lanes,
+                        live_idx,
+                        out_g,
+                        last,
+                        $step,
+                        $placeholder
+                    );
+                }
+            } else {
+                lockstep_sweep!($pf, m, lanes, live_idx, out_g, last, $step, $placeholder);
+            }
+            base += m;
+        }
+    }};
+}
+
+/// The sweep loop of [`lockstep_driver`]: advances the `m` lanes of one
+/// group one level per pass until every lane has terminated.
+macro_rules! lockstep_sweep {
+    ($pf:ident, $m:ident, $lanes:ident, $live_idx:ident, $out_g:ident, $last:ident, $step:ident, $placeholder:expr) => {{
+        let mut live = $m;
+        while live > 0 {
+            let mut kept = 0usize;
+            let mut j = 0;
+            while j < live {
+                // SAFETY: `j < live <= m <= G`, and `live_idx[..live]` holds
+                // lane indices below `m`, written by the init loop or by the
+                // compaction below (which only copies them).
+                let l = unsafe { *$live_idx.get_unchecked(j) };
+                // SAFETY: `l < m <= G` (above); the lane holds a live edge
+                // reachable from `root` — forwarded caller contract.
+                let r = unsafe { $step::<$pf>($lanes.get_unchecked_mut(l), &mut $last) };
+                let done = r.is_some();
+                // SAFETY: `l < m == out_g.len()`.
+                unsafe {
+                    *$out_g.get_unchecked_mut(l) = match r {
+                        Some(v) => v,
+                        None => $placeholder,
+                    };
+                }
+                // SAFETY: `kept <= j < G`.
+                unsafe { *$live_idx.get_unchecked_mut(kept) = l };
+                kept += usize::from(!done);
+                j += 1;
+            }
+            live = kept;
+        }
+    }};
+}
+
+/// Set-flavor lockstep descent: groups of `G`, read-hint mode `PF`.
+///
+/// # Safety
+///
+/// Same contract as [`test_set`].
+#[doc(hidden)]
+#[inline]
+pub unsafe fn test_set_batch_lockstep<const G: usize, const PF: u8>(
+    root: &Edge,
+    keys: &[Key],
+    out: &mut [bool],
+    level: u8,
+) {
+    lockstep_driver!(G, PF, root, keys, out, level, step_set, test_set, false)
+}
+
+/// Map-flavor lockstep descent: groups of `G`, read-hint mode `PF`.
+///
+/// # Safety
+///
+/// Same contract as [`get_map`].
+#[doc(hidden)]
+#[inline]
+pub unsafe fn get_map_batch_lockstep<const G: usize, const PF: u8>(
+    root: &Edge,
+    keys: &[Key],
+    out: &mut [Option<u64>],
+    level: u8,
+) {
+    lockstep_driver!(G, PF, root, keys, out, level, step_map, get_map, None)
 }
 
 /// Set-flavor batched descent at an explicit interleave width.
@@ -1365,9 +1703,10 @@ pub(crate) unsafe fn descent_steps_map(edge: &Edge, key: Key, level: u8) -> u32 
         level,
     };
     let mut steps = 0;
+    let mut last = core::ptr::null();
     // SAFETY: forwarded caller contract; `step_map` maintains it across
     // advances.
-    while unsafe { step_map(&mut lane) }.is_none() {
+    while unsafe { step_map::<PF_NONE>(&mut lane, &mut last) }.is_none() {
         steps += 1;
         assert!(steps < 64, "descent did not terminate");
     }

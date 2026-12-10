@@ -1176,6 +1176,38 @@ impl MapCore {
         }
     }
 
+    /// [`MapCore::get_batch`] through the level-synchronous driver: groups of
+    /// `G`, read-hint mode `PF` (`get::PF_*`).
+    #[inline]
+    pub(crate) fn get_batch_lockstep<const G: usize, const PF: u8>(
+        &self,
+        keys: &[Key],
+        out: &mut [Option<u64>],
+    ) {
+        assert_eq!(
+            keys.len(),
+            out.len(),
+            "keys and out slices must have equal length"
+        );
+        if keys.is_empty() {
+            return;
+        }
+        match &self.root {
+            Root::Empty => out.fill(None),
+            Root::Leaf { .. } => {
+                for (k, o) in keys.iter().zip(out.iter_mut()) {
+                    *o = self.get(*k);
+                }
+            }
+            Root::Tree { top, .. } => {
+                // SAFETY: tree satisfies lookup invariants.
+                unsafe {
+                    get::get_map_batch_lockstep::<G, PF>(top, keys, out, 8);
+                }
+            }
+        }
+    }
+
     /// Look up a batch of `keys`, writing found values into `out_values` and presence flags
     /// into `out_found` (when `Some`). Returns the count of found keys.
     #[inline]
@@ -4941,6 +4973,22 @@ impl ExpanseMap {
         self.core.get_batch_width::<W>(keys, out);
     }
 
+    /// [`ExpanseMap::get_batch`] through the level-synchronous driver at an
+    /// explicit group size `G` and read-hint mode `PF` (`get::PF_*`).
+    ///
+    /// Exists so `benches/batch_lookup.rs` can sweep the driver against the
+    /// round-robin one in one build. Not a stable API: use
+    /// [`ExpanseMap::get_batch`].
+    #[doc(hidden)]
+    #[inline]
+    pub fn get_batch_lockstep<const G: usize, const PF: u8>(
+        &self,
+        keys: &[Key],
+        out: &mut [Option<u64>],
+    ) {
+        self.core.get_batch_lockstep::<G, PF>(keys, out);
+    }
+
     /// Look up a batch of `keys`, writing found values into `out_values` and presence flags
     /// into `out_found` (when `Some`). Returns the count of found keys.
     #[inline]
@@ -7119,6 +7167,152 @@ mod tests {
             })*};
         }
         check!(1, 2, 3, 4, 5, 8, 12, 16, 24, 32, 64);
+    }
+
+    /// The lockstep driver must agree with `get` at every group size and in
+    /// every read-hint mode, on a random population (BranchU/BranchB and
+    /// linear leaves) and a dense one (bitmap leaves), with misses that
+    /// descend as deep as hits.
+    #[test]
+    fn batch_lockstep_parity_with_single_get() {
+        use crate::get::{
+            PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE,
+            PF_SCALAR_NOHINT,
+        };
+        let mut st = 0x452821E6_38D01377u64;
+        let mut random = ExpanseMap::new();
+        let mut dense = ExpanseMap::new();
+        let mut present = Vec::new();
+        for i in 0..40_000u64 {
+            let k = xs64(&mut st);
+            random.insert(k, k ^ 0x5DEE_CE66);
+            present.push(k);
+            if xs64(&mut st) & 1 == 1 {
+                dense.insert(i, !i);
+            }
+        }
+        let mut probes = Vec::new();
+        for &k in present.iter().take(4_000) {
+            probes.push(k);
+            probes.push(xs64(&mut st));
+        }
+        let dense_probes: Vec<u64> = (0..40_000u64).collect();
+        let mixed = clustered_and_spread_probes(&present, &mut st);
+        for (map, probes) in [
+            (&random, &probes),
+            (&dense, &dense_probes),
+            (&random, &mixed),
+        ] {
+            let expect: Vec<Option<u64>> = probes.iter().map(|&k| map.get(k)).collect();
+            // Both outcomes present, so a driver that answered all-hit or
+            // all-miss could not pass.
+            assert!(expect.iter().any(Option::is_some) && expect.iter().any(Option::is_none));
+            macro_rules! check {
+                ($pf:expr; $($g:literal),*) => {$({
+                    let mut out = vec![Some(0); probes.len()];
+                    map.get_batch_lockstep::<$g, { $pf }>(probes, &mut out);
+                    assert_eq!(out, expect, "lockstep G={} PF={}", $g, $pf);
+                    for len in [0usize, 1, 2, $g - 1, $g, $g + 1, 2 * $g + 3] {
+                        let len = len.min(probes.len());
+                        let mut short = vec![Some(0); len];
+                        map.get_batch_lockstep::<$g, { $pf }>(&probes[..len], &mut short);
+                        assert_eq!(short[..], expect[..len], "len {} G={} PF={}", len, $g, $pf);
+                    }
+                })*};
+            }
+            check!(PF_NONE; 1, 3, 8, 16, 32, 64);
+            check!(PF_NODE; 8, 64);
+            check!(PF_LINE; 1, 8, 16, 32, 64);
+            check!(PF_LINE_DEDUP; 1, 8, 16, 32, 64);
+            check!(PF_ADAPTIVE; 1, 8, 16, 32, 64);
+            check!(PF_ADAPTIVE_SCALAR; 1, 8, 16, 32, 64);
+            check!(PF_SCALAR_NOHINT; 1, 3, 8, 16, 32, 64);
+        }
+    }
+
+    /// Probes in blocks of 64 that alternate between the two group kinds the
+    /// adaptive lockstep modes tell apart: a spread block (present keys and
+    /// uniform-random misses), a clustered block (one present key and 63
+    /// misses sharing its bytes above the low two), and a block whose first
+    /// and last keys share those bytes while its middle keys are spread, so
+    /// the single-key branch also runs on a group the test misjudges.
+    fn clustered_and_spread_probes(present: &[u64], st: &mut u64) -> Vec<u64> {
+        let mut out = Vec::new();
+        for (b, &k) in present.iter().take(48).enumerate() {
+            let hi = k & !0xFFFF;
+            for j in 0..64u64 {
+                out.push(match b % 3 {
+                    0 if j % 2 == 0 => present[(b * 64 + j as usize) % present.len()],
+                    0 => xs64(st),
+                    1 if j == 31 => k,
+                    1 => hi | ((j * 1021) & 0xFFFF),
+                    _ if j == 0 => k,
+                    _ if j == 63 => hi | 0xFFFF,
+                    _ => present[(b * 64 + j as usize) % present.len()],
+                });
+            }
+        }
+        // Both group kinds present at G = 64.
+        let clustered = out
+            .chunks(64)
+            .filter(|g| (g[0] ^ g[g.len() - 1]) >> 16 == 0)
+            .count();
+        assert!(clustered > 0 && clustered < out.len() / 64);
+        out
+    }
+
+    /// The same parity requirement for the set flavor's lockstep driver.
+    #[test]
+    fn batch_lockstep_parity_with_single_contains() {
+        use crate::get::{
+            PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NONE, PF_SCALAR_NOHINT,
+        };
+        use crate::set::ExpanseSet;
+        let mut st = 0xA4093822_299F31D0u64;
+        let mut random = ExpanseSet::new();
+        let mut dense = ExpanseSet::new();
+        let mut present = Vec::new();
+        for i in 0..40_000u64 {
+            let k = xs64(&mut st);
+            random.insert(k);
+            present.push(k);
+            if xs64(&mut st) & 1 == 1 {
+                dense.insert(i);
+            }
+        }
+        let mut probes = Vec::new();
+        for &k in present.iter().take(4_000) {
+            probes.push(k);
+            probes.push(xs64(&mut st));
+        }
+        let dense_probes: Vec<u64> = (0..40_000u64).collect();
+        let mixed = clustered_and_spread_probes(&present, &mut st);
+        for (set, probes) in [
+            (&random, &probes),
+            (&dense, &dense_probes),
+            (&random, &mixed),
+        ] {
+            let expect: Vec<bool> = probes.iter().map(|&k| set.contains(k)).collect();
+            let hits = expect.iter().filter(|&&b| b).count();
+            assert!(
+                hits > 0 && hits < expect.len(),
+                "probes must mix hits and misses"
+            );
+            macro_rules! check {
+                ($pf:expr; $($g:literal),*) => {$({
+                    let mut out = vec![true; probes.len()];
+                    let n = set.contains_batch_lockstep::<$g, { $pf }>(probes, &mut out);
+                    assert_eq!(out, expect, "lockstep G={} PF={}", $g, $pf);
+                    assert_eq!(n, hits);
+                })*};
+            }
+            check!(PF_NONE; 1, 8, 64);
+            check!(PF_LINE; 8, 16, 32, 64);
+            check!(PF_LINE_DEDUP; 8, 64);
+            check!(PF_ADAPTIVE; 8, 32, 64);
+            check!(PF_ADAPTIVE_SCALAR; 8, 32, 64);
+            check!(PF_SCALAR_NOHINT; 1, 8, 32, 64);
+        }
     }
 
     /// The same parity requirement for the set flavor.
