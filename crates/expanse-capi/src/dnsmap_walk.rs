@@ -109,8 +109,11 @@ pub unsafe extern "C" fn expanse_dnsmap_successor_name(
 /// `map` must be null or a live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn expanse_dnsmap_clear(map: *mut ExpanseDnsMap) {
-    // SAFETY: null or live handle per contract.
-    if let Some(m) = unsafe { map.as_mut() } {
-        m.clear();
+    // An explicit null test, not `as_mut`: it is the form static analysis
+    // recognises as a guard on the handle the engine then writes through.
+    if map.is_null() {
+        return;
     }
+    // SAFETY: `map` is non-null, so live per the C contract.
+    unsafe { (*map).clear() };
 }
