@@ -50,17 +50,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "expanse-capi"
+version = "0.20.0"
+dependencies = [
+ "expanse-trie",
+]
+
+[[package]]
 name = "expanse-fuzz"
 version = "0.0.0"
 dependencies = [
  "arbitrary",
+ "expanse-capi",
  "expanse-trie",
  "libfuzzer-sys",
 ]
 
 [[package]]
 name = "expanse-trie"
-version = "0.6.0"
+version = "0.20.0"
 dependencies = [
  "loom",
 ]
