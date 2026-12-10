@@ -1699,6 +1699,9 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: gcc-arm-none-eabi libnewlib-arm-none-eabi
+          # The harness is C only. Recommends pull libstdc++-arm-none-eabi-newlib
+          # (487 MB), whose download timed out all three apt attempts.
+          install-recommends: 'false'
 
       # Links the STM32H747 harness (integrations/stm32h747) against the
       # staticlib with -mfloat-abi=hard. The ARM linker refuses a soft/hard
