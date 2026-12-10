@@ -2833,9 +2833,9 @@ here; how the runner is stood up and triggered is an operations concern.
 
 | dist | set 1k | set 100k | set 1M | map 1M | |
 |---|---|---|---|---|---|
-| sequential | 0.32 | 0.07 | **0.07** | 8.56 | full-expanse + bitmap-leaf compression |
+| sequential | 0.26 | 0.07 | **0.06** | 8.56 | full-expanse + bitmap-leaf compression; was 0.32 / 0.07 / 0.07 while a full bitmap leaf split down to level 1 kept its node instead of becoming `FullExpanse` (#1918) |
 | clustered 256-run | 0.38 | 0.37 | **0.36** | 8.61 | was 1.34 before leaf-targeted narrow pointers — a 3.7× improvement |
-| clustered 4096-run | 0.32 | 0.12 | **0.12** | 8.60 | was 0.64 / 0.20 / 0.19 before **branch-targeted** narrow pointers (divergence-level branch placement + `split_skip`) |
+| clustered 4096-run | 0.26 | 0.10 | **0.10** | 8.60 | was 0.64 / 0.20 / 0.19 before **branch-targeted** narrow pointers (divergence-level branch placement + `split_skip`), and 0.32 / 0.12 / 0.12 before the split converted a full bitmap leaf to `FullExpanse` (#1918) |
 | random | 13.50 | 14.85 | 8.21 | 17.58 | not part of the dense/clustered target. **Density-dependent** — the only row that is: λ = N / 2¹⁶ = 0.02 · 1.53 · **15.26** (48% of `LEAF_CAP`); see below |
 | sparse `i << 40` | 16.83 | 16.32 | **16.31** | 16.31 | one 16-byte edge per isolated key — the structural floor, not a chain cost (immediates absorb the remainders) |
 

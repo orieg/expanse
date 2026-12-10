@@ -591,6 +591,55 @@ pub(crate) fn split_skip<const OCC: bool>(
     wrap_skip_level::<OCC>(a, edge, at, level, subtree_pop);
 }
 
+/// Set flavor: after [`split_skip`] split a *full* narrow `LeafBitmap1`
+/// (256 keys), converts the wrapped child to `FullExpanse` when the split
+/// left it in a level-1 slot. Call only when the split leaf held 256 keys.
+///
+/// A narrow leaf cannot be `FullExpanse` (that edge covers its whole current
+/// expanse, and a skipping slot's expanse is wider than the leaf's byte), so a
+/// skipping bitmap leaf that fills stays a `LeafBitmap1(256)`. The insert that
+/// fills a non-skipping one converts it in place. Without this step the
+/// split that un-skips a full leaf kept the bitmap, so the census depended
+/// on whether the leaf filled before or after its sibling arrived: keys
+/// `[0, 257)` built ascending held a 64-byte leaf that the descending build
+/// did not (#1918).
+///
+/// The canonical rule this restores: a level-1 slot holding 256 keys is
+/// `FullExpanse`, whichever transition produced it. When the split leaves
+/// the child skipping (`at > 2`), the leaf stays a bitmap, as on every other
+/// path, and the split that later brings it down to level 1 converts it.
+///
+/// Out of line and cold: it runs at most once per full leaf, and the split
+/// branch it follows sits inside the insert walks.
+///
+/// # Safety
+///
+/// `edge` is the `BranchL3` edge [`split_skip`] just wrote. Its node is still
+/// private to the caller (not yet stored where a reader can reach it); the
+/// leaf it wraps may still be reachable through the old edge, so it is
+/// freed through the collector when `OCC`.
+#[cold]
+#[inline(never)]
+pub(crate) unsafe fn fold_full_split_child<const OCC: bool>(a: &NodeAlloc, edge: &Edge) {
+    debug_assert_eq!(edge.tag_byte(), EdgeType::BranchL3.as_u8());
+    let node = edge.node_ptr().cast::<BranchL3>();
+    // SAFETY: `edge` holds the freshly allocated, still private BranchL3 that
+    // `wrap_skip_level` wrote, with its one child at slot 0.
+    unsafe {
+        if (*node).hdr.level != 2 {
+            return;
+        }
+        let child = &mut (*node).edges[0];
+        debug_assert_eq!(child.tag_byte(), EdgeType::LeafB1.as_u8());
+        debug_assert_eq!(child.pop0(1), 255, "caller passes only a full leaf");
+        let leaf = core::ptr::NonNull::new(child.node_ptr().cast::<LeafBitmap1>());
+        a.free_node_dispatch::<OCC, _>(leaf.expect("leaf ptr"));
+        *child = Edge::NULL;
+        child.set_tag(EdgeType::FullExpanse.as_u8());
+        child.set_pop0(1, 255);
+    }
+}
+
 /// Bumps the subtree `pop0` of an edge at `level` by `delta` (level 8 has
 /// no pop0 field; the tree owner tracks the total).
 ///
@@ -1104,6 +1153,11 @@ unsafe fn insert_with_path_flat(
                     path.clear();
                     // SAFETY: split_skip maintains tree invariants.
                     unsafe { split_skip::<false>(a, &mut *edge, key, level, pop) };
+                    if pop == 256 {
+                        // SAFETY: `edge` is the BranchL3 split_skip just
+                        // wrote; the tree is unshared on the flat walk.
+                        unsafe { fold_full_split_child::<false>(a, &*edge) };
+                    }
                     continue;
                 }
                 a.assert_bracketed();
@@ -1931,6 +1985,12 @@ unsafe fn insert_with_path_occ<const OCC: bool, const NESTED: bool>(
                     path.clear();
                     cover.begin_if::<OCC, NESTED>(a);
                     split_skip::<OCC>(a, edge, key, level, pop);
+                    if pop == 256 {
+                        // SAFETY: `edge` holds the BranchL3 split_skip just
+                        // wrote, not yet stored; the old leaf is freed
+                        // through the collector on a shared tree.
+                        unsafe { fold_full_split_child::<OCC>(a, edge) };
+                    }
                     // SAFETY: the frame's live edge; its bracket is open.
                     unsafe { Edge::store_at::<OCC>(edge_ptr, *edge) };
                     cover.end_if::<OCC, NESTED>(a);
