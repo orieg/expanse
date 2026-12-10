@@ -1176,26 +1176,33 @@ unsafe fn step_map<const PF: u8>(lane: &mut Lane, last: &mut *const u8) -> Optio
 }
 
 /// Read-hint mode of a batched descent: no hint.
+#[doc(hidden)]
 pub const PF_NONE: u8 = 0;
 /// Read-hint mode: one hint on the child node's first line, x86-64 only —
 /// the mode the round-robin driver has used since #294.
+#[doc(hidden)]
 pub const PF_NODE: u8 = 1;
 /// Read-hint mode: hints on the lines the next step will read
 /// (`hint_next_lines`), on x86-64 and AArch64.
+#[doc(hidden)]
 pub const PF_LINE: u8 = 2;
 /// [`PF_LINE`], skipped when the child node is the previous hint's node —
 /// the sorted batch, whose consecutive lanes step into the same node.
+#[doc(hidden)]
 pub const PF_LINE_DEDUP: u8 = 3;
 /// Lockstep driver only: per group, [`PF_NONE`] when the group's first and
 /// last keys share every byte above the low two (a sorted or clustered
 /// group, whose lanes walk the same resident nodes), else [`PF_LINE`].
+#[doc(hidden)]
 pub const PF_ADAPTIVE: u8 = 4;
 /// Lockstep driver only: as [`PF_ADAPTIVE`], but a group under one level-2
 /// subtree runs the single-key walk instead of the lockstep sweep.
+#[doc(hidden)]
 pub const PF_ADAPTIVE_SCALAR: u8 = 5;
 /// Lockstep driver only: a group under one level-2 subtree runs the
 /// single-key walk, as under [`PF_ADAPTIVE_SCALAR`]; every other group runs
 /// the lockstep sweep with no hints, as under [`PF_NONE`].
+#[doc(hidden)]
 pub const PF_SCALAR_NOHINT: u8 = 6;
 
 /// Issues a read hint for `ptr` on x86-64 and AArch64. Like
@@ -1560,6 +1567,7 @@ macro_rules! lockstep_sweep {
 /// # Safety
 ///
 /// Same contract as [`test_set`].
+#[doc(hidden)]
 #[inline]
 pub unsafe fn test_set_batch_lockstep<const G: usize, const PF: u8>(
     root: &Edge,
@@ -1575,6 +1583,7 @@ pub unsafe fn test_set_batch_lockstep<const G: usize, const PF: u8>(
 /// # Safety
 ///
 /// Same contract as [`get_map`].
+#[doc(hidden)]
 #[inline]
 pub unsafe fn get_map_batch_lockstep<const G: usize, const PF: u8>(
     root: &Edge,

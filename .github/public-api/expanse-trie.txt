@@ -829,20 +829,11 @@ impl<'a> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::domain::Reso
 impl<'a> !core::panic::unwind_safe::UnwindSafe for expanse_trie::domain::ResolveIter<'a>
 pub mod expanse_trie::get
 pub const expanse_trie::get::BATCH_WIDTH: usize
-pub const expanse_trie::get::PF_ADAPTIVE: u8
-pub const expanse_trie::get::PF_ADAPTIVE_SCALAR: u8
-pub const expanse_trie::get::PF_LINE: u8
-pub const expanse_trie::get::PF_LINE_DEDUP: u8
-pub const expanse_trie::get::PF_NODE: u8
-pub const expanse_trie::get::PF_NONE: u8
-pub const expanse_trie::get::PF_SCALAR_NOHINT: u8
 pub unsafe fn expanse_trie::get::get_map(&expanse_trie::node::Edge, expanse_trie::types::Key, u8) -> core::option::Option<u64>
 pub unsafe fn expanse_trie::get::get_map_batch(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
-pub unsafe fn expanse_trie::get::get_map_batch_lockstep<const G: usize, const PF: u8>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
 pub unsafe fn expanse_trie::get::get_map_batch_w<const W: usize>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
 pub unsafe fn expanse_trie::get::test_set(&expanse_trie::node::Edge, expanse_trie::types::Key, u8) -> bool
 pub unsafe fn expanse_trie::get::test_set_batch(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [bool], u8)
-pub unsafe fn expanse_trie::get::test_set_batch_lockstep<const G: usize, const PF: u8>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [bool], u8)
 pub unsafe fn expanse_trie::get::test_set_batch_w<const W: usize>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [bool], u8)
 pub unsafe fn expanse_trie::get::test_set_c_int(&expanse_trie::node::Edge, expanse_trie::types::Key, u8) -> core::ffi::primitives::c_int
 pub mod expanse_trie::iter

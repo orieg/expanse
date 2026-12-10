@@ -480,7 +480,7 @@ The predictions are not gates; the verdict is G1–G5. A P1–P3 failure with th
 
 ### Result: the no-hint lockstep arm
 
-**Verdict: G1–G4 met; `PASS` withheld until G5 is evaluated.** On the primary arm `lockstep/64/scalar_nohint`, G1 (cold-DRAM benefit), G2 (no warm loss) and G3 (no dense loss) are met in both dispatches at `0ae5ee5a`, the commit that carries the pre-registration. Every primary cell's interval lies below 1.000 in both runs, so each moved in the same direction twice and G4 holds. G5 has not been evaluated: the pull request was a draft when the runs were taken, so its `instruction-counts` job had not run. The outcome becomes `PASS` only if G5 is met, and is otherwise reported as failed on G5. Under the pre-registration a `PASS` justifies a follow-up pull request that switches `get_batch` / `contains_batch` to this mode; this result switches nothing.
+**Verdict: `PASS` as pre-registered, for the arm as a spike; no switch.** On the primary arm `lockstep/64/scalar_nohint`, G1 (cold-DRAM benefit), G2 (no warm loss) and G3 (no dense loss) are met in both dispatches at `0ae5ee5a`, the commit that carries the pre-registration. Every primary cell's interval lies below 1.000 in both runs, so each moved in the same direction twice and G4 holds. G5 is met at `afabf5f4`, where the shipped `get_batch` / `contains_batch` still ran the round-robin driver: it bounds the instructions the spike's code adds to the existing arms, and says nothing about a switch, under which the `map_get_batch` and `set_contains_batch` arms run the new driver. A switch was measured on this pull request and is not shipped: it regressed `map_get_batch/random` by 3.86% and `set_contains_batch/random` by 4.76% against main (measured: `instruction-counts`, commit `88581eb1`, [run 48465391441](https://github.com/orieg/expanse/actions/runs/48465391441)), and was reverted. Under the pre-registration a `PASS` justifies a follow-up pull request that switches `get_batch` / `contains_batch` to this mode; that pull request pre-registers its own gates, against the round-robin `batch/8` driver as well as the scalar walk, and names the Callgrind arms the switch is expected to lose with a bound for each.
 
 Ratios are `R = t(arm) / t(scalar)` with the pre-registered BCa 95% interval (`scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42) over criterion's 20 per-sample times per arm; below 1.000 the arm is faster (workload: `core_batch_lookup`).
 
@@ -493,7 +493,7 @@ Ratios are `R = t(arm) / t(scalar)` with the pre-registered BCa 95% interval (`s
 | G3 | `map_get_batch/dense_sorted/4000632` | 0.952 [0.950, 0.954] | 0.949 [0.947, 0.951] | ≤ 1.020 | met, both runs |
 | G3 | `set_contains_batch/dense_sorted/4000632` | 0.929 [0.925, 0.933] | 0.928 [0.924, 0.934] | ≤ 1.020 | met, both runs |
 | G4 | the six cells above | — | — | same direction in both runs | met |
-| G5 | `instruction-counts`, every existing lookup arm | — | — | within 0.1% of main | not evaluated |
+| G5 | `instruction-counts`, every existing lookup arm | — | — | within 0.1% of main | met at `afabf5f4`, before any switch: 0 regressed arms ([run 48385651700](https://github.com/orieg/expanse/actions/runs/48385651700)) |
 
 **Predictions.** Each is the primary arm's point estimate minus the reference arm's point estimate from the same run, against the pre-registered tolerance of ±0.02 in `R`. All three hold in both runs and both flavours (workload: `core_batch_lookup`).
 
