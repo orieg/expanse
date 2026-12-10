@@ -139,7 +139,9 @@ ROOT_ARTIFACTS = ("baseline_comparative.json", "baseline_compare.json",
                   "baseline_batch_lookup_lockstep_run1.json",
                   "baseline_batch_lookup_lockstep_run2.json",
                   "baseline_batch_lookup_nohint_run1.json",
-                  "baseline_batch_lookup_nohint_run2.json")
+                  "baseline_batch_lookup_nohint_run2.json",
+                  "baseline_batch_lookup_switch_run1.json",
+                  "baseline_batch_lookup_switch_run2.json")
 ROOT_PREFIX = "results/"
 
 # The cell lists of a root artifact, and the raw rows each cell carries in

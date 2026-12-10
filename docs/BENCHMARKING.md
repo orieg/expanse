@@ -600,6 +600,44 @@ The margins over the commit-1 costs absorb codegen drift between the replica com
 
 **Not gated, reported.** One pinned counter run: `cycles`, `instructions`, `l1d_pend_miss.pending_cycles` and `br_misp_retired.all_branches` per probe on `shipped` and `batch/8`, cold and warm, on P-cores and E-cores separately. The event groups are split so `cycle_activity.stalls_l3_miss` is not co-scheduled to zero. No mechanism is claimed for any cell until that run is read (AGENTS.md §8.9). No AArch64 cell is in scope: a `PASS` holds for x86_64 on the reference host, and the pull request says so.
 
+### Result: switching the shipped batch entries
+
+**Verdict: not `PASS`; a trade, and no switch.** S4 is not met. On `switch_calls_8`, where every call passes 8 keys, the switched entry is slower than `batch/8` in both flavours and both dispatches, with upper bounds of 1.115 and 1.116 against the 1.020 bound. Every other cell's interval lies below 1.000 in both runs. S1, S2, S3 and the other ten S4 cells are met, and every cell moved in the same direction in both runs (S5). S6 and S7 are met (below). Under the pre-registration, S1 met with S4 not met is a trade, and it does not switch the entries. The switch commit `cca0db50` is reverted on this pull request, and `get_batch` / `contains_batch` stay on the round-robin driver.
+
+Ratios are `R = t(shipped) / t(batch/8)`, with the pre-registered BCa 95% interval: `scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42, over criterion's 20 per-sample times per arm. Below 1.000, the switched entry is faster (workload: `core_batch_lookup`).
+
+| gate | group | run 1 `R` [95% CI] | run 2 `R` [95% CI] | bound on the upper end | verdict |
+|---|---|---|---|---|---|
+| S1 | `map_get_batch/cold_dram/4000000` | 0.567 [0.565, 0.570] | 0.568 [0.567, 0.569] | < 1.000 | met, both runs |
+| S2 | `map_get_batch/warm/100000` | 0.730 [0.729, 0.731] | 0.732 [0.731, 0.734] | ≤ 1.020 | met, both runs |
+| S3 | `map_get_batch/dense_sorted/4000632` | 0.987 [0.985, 0.990] | 0.987 [0.986, 0.988] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_sorted_sparse/4000000` | 0.608 [0.607, 0.609] | 0.607 [0.605, 0.610] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_all_hit/4000000` | 0.915 [0.911, 0.917] | 0.911 [0.909, 0.913] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_half_clustered/4000632` | 0.944 [0.936, 0.947] | 0.946 [0.943, 0.949] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_calls_8/4000000` | 1.110 [1.107, 1.115] | 1.113 [1.110, 1.116] | ≤ 1.020 | **not met**, both runs |
+| S4 | `map_get_batch/switch_calls_32/4000000` | 0.730 [0.729, 0.732] | 0.725 [0.722, 0.727] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_calls_64/4000000` | 0.612 [0.611, 0.614] | 0.611 [0.609, 0.613] | ≤ 1.020 | met, both runs |
+| S1 | `set_contains_batch/cold_dram/4000000` | 0.564 [0.562, 0.570] | 0.559 [0.555, 0.561] | < 1.000 | met, both runs |
+| S2 | `set_contains_batch/warm/100000` | 0.635 [0.634, 0.636] | 0.635 [0.634, 0.636] | ≤ 1.020 | met, both runs |
+| S3 | `set_contains_batch/dense_sorted/4000632` | 0.769 [0.768, 0.771] | 0.780 [0.777, 0.785] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_sorted_sparse/4000000` | 0.610 [0.609, 0.611] | 0.609 [0.605, 0.611] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_all_hit/4000000` | 0.913 [0.911, 0.916] | 0.915 [0.912, 0.917] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_half_clustered/4000632` | 0.956 [0.954, 0.958] | 0.956 [0.953, 0.958] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_calls_8/4000000` | 1.111 [1.106, 1.115] | 1.113 [1.111, 1.116] | ≤ 1.020 | **not met**, both runs |
+| S4 | `set_contains_batch/switch_calls_32/4000000` | 0.747 [0.745, 0.748] | 0.743 [0.741, 0.745] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_calls_64/4000000` | 0.605 [0.601, 0.608] | 0.609 [0.608, 0.611] | ≤ 1.020 | met, both runs |
+| S5 | every cell above | — | — | same direction in both runs | met |
+| S6 | `instruction-counts`, the 381 untargeted arms | — | — | within 0.1% of main | met: 0.0000% on every arm ([run 48508484137](https://github.com/orieg/expanse/actions/runs/48508484137)) |
+| S7 | `map_get_batch/*`, `set_contains_batch/*` | — | — | the bounds commit 1 set | met: map then set, `random` +3.86% and +4.76%, `random_miss50` +3.75% and +4.77%, `seq_sorted` −30.71% and −34.03% ([run 48508484137](https://github.com/orieg/expanse/actions/runs/48508484137)) |
+
+*(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0, pinned to CPUs 0-15; commit `cca0db50`; run 1 [run 48523802794](https://github.com/orieg/expanse/actions/runs/48523802794), artifact [`results/baseline_batch_lookup_switch_run1.json`](../results/baseline_batch_lookup_switch_run1.json); run 2 [run 48534236587](https://github.com/orieg/expanse/actions/runs/48534236587), artifact [`results/baseline_batch_lookup_switch_run2.json`](../results/baseline_batch_lookup_switch_run2.json). Both runs were judged undisturbed by the host watcher, with a worst foreign load of 0.14 and 0.11 core-equivalents; neither overlapped another run.)*
+
+**Discarded run.** An earlier dispatch at the same commit, [run 48513360223](https://github.com/orieg/expanse/actions/runs/48513360223), was voided by the host watcher. Within its first two minutes, the host's `apt-daily` timer put up to 1.02 core-equivalents of foreign load on the pinned CPUs, across six samples. None of its numbers were read, and none are reported (AGENTS.md §8.17).
+
+**What the loss is not.** The `switch_calls_32` and `switch_calls_64` cells, with 32 and 64 keys per call, are met with room. The census does not count 8-key calls as groups, so the loss is not a group-test effect. Its cause is unmeasured: one candidate is the per-call setup of a 64-lane sweep over 8 keys, and nothing here tests it (AGENTS.md §8.9). The pre-registered counter run was not taken, because the verdict does not depend on it.
+
+A follow-up that switches only calls at or above some length would be a new design. It would need its own pre-registration and fresh runs, and these cells cannot select its threshold after the fact (AGENTS.md §8.19).
+
 ## Benchmark suite vocabulary
 
 
