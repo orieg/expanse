@@ -361,6 +361,7 @@ impl ExpanseSet {
         match &self.root {
             Root::Empty => false,
             Root::Leaf { keys, pop } => {
+                descent_visit!(Leaf);
                 let pop = *pop;
                 let kptr = keys.as_ptr().cast::<u64>();
                 if pop <= 4 {
