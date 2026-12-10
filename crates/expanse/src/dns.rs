@@ -38,6 +38,14 @@
 //! lookups read the root node and one block.
 //! `docs/benchmarks/dns_names/METHODOLOGY.md` A9 has the layout and what it
 //! was measured against.
+//!
+//! # In use
+//!
+//! The map holds names and one word under each; records live with the
+//! caller. `examples/dns_authoritative.rs` is a small authoritative-only
+//! responder that answers queries from these three lookups, including the
+//! empty non-terminal test [`ExpanseDnsMap::predecessor_name`] makes
+//! possible. It is a demonstration, not a server to deploy.
 
 use crate::dns_trie::{DnsTrie, KEY_OUT};
 use core::mem::MaybeUninit;
