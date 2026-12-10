@@ -515,6 +515,32 @@ The tolerance is met, but on three cells the primary arm's interval does not ove
 No mechanism is claimed for any cell. No counter run has been taken for this mode (AGENTS.md §8.9).
 
 
+### Attribution: the instruction cost of switching the shipped batch entries
+
+This section records a Callgrind attribution of the reverted switch (previous section). It is commit 1 of the switch study, and it sets that study's instruction bounds; it gates nothing itself. Two replica trees were built: `afabf5f4`, the round-robin driver, and `88581eb1`, `get_batch` / `contains_batch` on `*_batch_lockstep::<64, PF_SCALAR_NOHINT>`. They ran with CI's compiler and the bench profile with line info. Their deltas match the `instruction-counts` job of [run 48465391441](https://github.com/orieg/expanse/actions/runs/48465391441) to 0.01 percentage points.
+
+| arm (50,000 probes) | round-robin Ir | lockstep Ir | change | per probe |
+|---|---|---|---|---|
+| `map_get_batch/random` | 8,534,782 | 8,864,081 | +3.86% | +6.59 |
+| `map_get_batch/random_miss50` | 7,434,202 | 7,712,750 | +3.75% | +5.57 |
+| `map_get_batch/seq_sorted` | 9,888,069 | 6,851,502 | −30.71% | −60.73 |
+| `set_contains_batch/random` | 8,372,803 | 8,771,378 | +4.76% | +7.97 |
+| `set_contains_batch/random_miss50` | 7,413,122 | 7,766,775 | +4.77% | +7.07 |
+| `set_contains_batch/seq_sorted` | 8,498,408 | 5,606,116 | −34.03% | −57.85 |
+
+*(measured: x86_64 Linux build host, Callgrind through iai-callgrind-runner 0.16.1, rustc 1.100.1; commits `afabf5f4` and `88581eb1`; artifact [`results/batch_switch_callgrind_attribution.json`](../results/batch_switch_callgrind_attribution.json).)* Callgrind counts are exact, so no interval applies. The scalar `map_get` and `set_contains` arms are identical between the two builds.
+
+On the random arms, every 64-key group takes the lockstep sweep, because none falls under one level-2 subtree. On `map_get_batch/random`:
+
+- **Removed:** the round-robin loop, 1.82M Ir, plus 0.37M of inlined range checks.
+- **Added:** the sweep, 1.20M; its unchecked index helpers, 0.45M; per-group lane setup, 0.40M; lane write-backs in the step, 0.15M.
+- **Unattributed:** 0.42M sits on instructions with no debug line.
+- **Saved by the dropped read hint:** 0.08M of prefetches and 0.15M in `node.rs`. That offsets part of the added cost, not all of it.
+
+`set_contains_batch/random` has the same shape. On `seq_sorted`, every group passes the group test and runs the single-key walk. The whole 31–34% reduction comes from that fallback, not from the sweep.
+
+The sweep's per-step bookkeeping is therefore the cost, and removing it means changing the sweep, not the step functions. That last point is a reading of these counts only. No counter run has been taken, and nothing here says what these instructions cost in cycles.
+
 ## Benchmark suite vocabulary
 
 
