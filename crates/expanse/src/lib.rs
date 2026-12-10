@@ -60,6 +60,22 @@ compile_error!(
      Enable one of the two."
 );
 
+// Counts one dependent node visit on the real lookup descent (Refs #1249).
+// With the `descent-visits` diagnostic feature off this expands to no tokens,
+// so the lookup engine compiles exactly as it did without the counter
+// (AGENTS.md §2.1 invariant 5). Defined before the modules that use it:
+// `macro_rules!` scope is textual.
+#[cfg(all(target_pointer_width = "64", feature = "descent-visits"))]
+macro_rules! descent_visit {
+    ($v:ident) => {
+        $crate::descent_visits::bump($crate::descent_visits::Visit::$v)
+    };
+}
+#[cfg(all(target_pointer_width = "64", not(feature = "descent-visits")))]
+macro_rules! descent_visit {
+    ($v:ident) => {};
+}
+
 #[cfg(target_pointer_width = "64")]
 mod algebra;
 #[cfg(target_pointer_width = "64")]
@@ -79,6 +95,8 @@ pub mod codec;
 mod common;
 #[cfg(target_pointer_width = "64")]
 pub mod cursor;
+#[cfg(all(target_pointer_width = "64", feature = "descent-visits"))]
+pub mod descent_visits;
 #[cfg(target_pointer_width = "64")]
 pub mod domain;
 #[cfg(target_pointer_width = "64")]

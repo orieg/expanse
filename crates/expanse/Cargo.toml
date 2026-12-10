@@ -121,6 +121,13 @@ ablation-unpacked-suffix = []
 # absorb. Feeds `scripts/leaf_layout_model.py`. Off by default and compiled out
 # entirely; no default path changes.
 layout-census = []
+# Diagnostic-only (Refs #1249): counts dependent node visits on the real
+# lookup descent (`get`, `contains`) in per-thread counters read through
+# `descent_visits::{measure, take, snapshot}`. Off by default and compiled out
+# entirely: without it every `descent_visit!` site in the lookup engine expands
+# to no tokens. Needs `std` for the thread-local counters. Never enable it for
+# a published benchmark.
+descent-visits = ["std"]
 # Diagnostic (Refs #1310): cumulative per-size-class block counters on the
 # 64-bit epoch collector — retired, reclaimed, recycled, reused and released —
 # read through `collector_counters()` on the `Sync*` wrappers and
@@ -180,6 +187,10 @@ loom = "0.7"
 [[example]]
 name = "leaf_layout_census"
 required-features = ["layout-census"]
+
+[[example]]
+name = "descent_visits"
+required-features = ["descent-visits"]
 
 # An authoritative-only DNS responder over `ExpanseDnsMap`. `test = true` puts
 # its unit tests, which are the checks of its packet handling, in `cargo test`.

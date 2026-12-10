@@ -220,6 +220,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
             0x00 => return false, // EdgeType::Null
 
             0x01 => {
+                descent_visit!(Edge);
                 // SAFETY: pointer-tagged edge → live BranchL3.
                 let b = unsafe { &*edge.node_ptr().cast::<BranchL3>() };
                 let bl = b.hdr.level;
@@ -243,6 +244,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
             }
 
             0x02 => {
+                descent_visit!(Edge);
                 // SAFETY: pointer-tagged edge → live BranchL7.
                 let b = unsafe { &*edge.node_ptr().cast::<BranchL7>() };
                 let bl = b.hdr.level;
@@ -260,6 +262,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
             }
 
             0x03 => {
+                descent_visit!(Edge);
                 // SAFETY: pointer-tagged edge → live BranchB.
                 let b = unsafe { &*edge.node_ptr().cast::<BranchB>() };
                 let bl = b.level;
@@ -270,6 +273,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
                 let Some((sub, slot)) = b.bitmap.test_and_subexpanse_rank_with_sub(d) else {
                     return false;
                 };
+                descent_visit!(BranchBSubarray);
                 // SAFETY: `sub < 8` accesses a valid subarray pointer; the bit is set,
                 // so the subexpanse subarray is non-null and holds at least `subexpanse_rank + 1` edges.
                 let sub_ptr = unsafe { *b.subarrays.as_ptr().add(sub) };
@@ -279,6 +283,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
             }
 
             0x04 => {
+                descent_visit!(Edge);
                 let mut b_ptr = edge.node_ptr().cast::<BranchU>();
                 loop {
                     let d = digit(key, level);
@@ -287,6 +292,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
                     level -= 1;
                     let next_tag = next_edge.tag_byte();
                     if next_tag == 0x04 {
+                        descent_visit!(Edge);
                         b_ptr = next_edge.node_ptr().cast::<BranchU>();
                     } else {
                         edge = next_edge;
@@ -299,6 +305,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
                 if level > 1 && !decode_matches(edge, key, 1, level) {
                     return false;
                 }
+                descent_visit!(Leaf);
                 let d = (key & 0xFF) as u8;
                 // SAFETY: pointer-tagged edge → live LeafBitmap1.
                 let l = unsafe { &*edge.node_ptr().cast::<LeafBitmap1>() };
@@ -310,6 +317,7 @@ unsafe fn walk_set_impl(edge: &Edge, key: Key, level: u8) -> bool {
                 if level > lf && !decode_matches(edge, key, lf, level) {
                     return false;
                 }
+                descent_visit!(Leaf);
                 let pop = edge.pop0(lf) as usize + 1;
                 let base = edge.node_ptr();
                 // SAFETY: set leaves are `pop * lf` readable key bytes.
@@ -362,6 +370,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
             0x00 => return miss,
 
             0x01 => {
+                descent_visit!(Edge);
                 // SAFETY: pointer-tagged edge → live BranchL3.
                 let b = unsafe { &*edge.node_ptr().cast::<BranchL3>() };
                 let bl = b.hdr.level;
@@ -385,6 +394,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
             }
 
             0x02 => {
+                descent_visit!(Edge);
                 // SAFETY: pointer-tagged edge → live BranchL7.
                 let b = unsafe { &*edge.node_ptr().cast::<BranchL7>() };
                 let bl = b.hdr.level;
@@ -402,6 +412,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
             }
 
             0x03 => {
+                descent_visit!(Edge);
                 // SAFETY: pointer-tagged edge → live BranchB.
                 let b = unsafe { &*edge.node_ptr().cast::<BranchB>() };
                 let bl = b.level;
@@ -412,6 +423,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
                 let Some((sub, slot)) = b.bitmap.test_and_subexpanse_rank_with_sub(d) else {
                     return miss;
                 };
+                descent_visit!(BranchBSubarray);
                 // SAFETY: `sub < 8` accesses a valid subarray pointer.
                 let sub_ptr = unsafe { *b.subarrays.as_ptr().add(sub) };
                 // SAFETY: slot is the verified rank inside the live subexpanse subarray.
@@ -420,6 +432,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
             }
 
             0x04 => {
+                descent_visit!(Edge);
                 let mut b_ptr = edge.node_ptr().cast::<BranchU>();
                 loop {
                     let d = digit(key, level);
@@ -428,6 +441,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
                     level -= 1;
                     let next_tag = next_edge.tag_byte();
                     if next_tag == 0x04 {
+                        descent_visit!(Edge);
                         b_ptr = next_edge.node_ptr().cast::<BranchU>();
                     } else {
                         edge = next_edge;
@@ -440,12 +454,14 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
                 if level > 1 && !decode_matches(edge, key, 1, level) {
                     return miss;
                 }
+                descent_visit!(Leaf);
                 let d = (key & 0xFF) as u8;
                 // SAFETY: pointer-tagged edge → live LeafBitmapL.
                 let l = unsafe { &*edge.node_ptr().cast::<LeafBitmapL>() };
                 let Some((sub, slot)) = l.bitmap.test_and_subexpanse_rank_with_sub(d) else {
                     return miss;
                 };
+                descent_visit!(Leaf);
                 // SAFETY: `sub < 8` accesses a valid values subarray pointer.
                 let vals = unsafe { *l.values.as_ptr().add(sub) };
                 // SAFETY: the bit is set, so the value subarray is non-null and holds at least `slot + 1` values.
@@ -457,6 +473,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
                 if level > lf && !decode_matches(edge, key, lf, level) {
                     return miss;
                 }
+                descent_visit!(Leaf);
                 let pop = edge.pop0(lf) as usize + 1;
                 let base = edge.node_ptr();
                 // SAFETY: map leaves are one live allocation of `pop` values followed by the packed keys.
@@ -509,6 +526,7 @@ unsafe fn walk_map_impl<R: Copy, F: OnFound<R>>(
                 let Some(slot) = immed_find(im, edge.aux_bytes(), key) else {
                     return miss;
                 };
+                descent_visit!(Leaf);
                 let vals = edge.node_ptr().cast::<u64>().cast_const();
                 // SAFETY: multi-key map immediates store a pointer to a live array of `key_count` values in word 0.
                 let v = unsafe { *vals.add(slot) };

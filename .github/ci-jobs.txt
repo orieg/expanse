@@ -41,6 +41,7 @@ test-rocksdb-memtable
 test-ruby
 test-rv32
 test-rv32-zbb
+test-sqlite
 test-wasm
 test-wasm64
 test-x86_64-none

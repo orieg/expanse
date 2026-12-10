@@ -839,6 +839,23 @@ toward an allocation failure over a long deployment.
 
 See [`docs/benchmarks/rocksdb_memtable/`](benchmarks/rocksdb_memtable/README.md) for full benchmarks and methodology, and [`integrations/rocksdb/`](../integrations/rocksdb/README.md) for integration options and build instructions.
 
+### 5.5 SQLite Virtual Tables (`expanse_map` / `expanse_strmap`) — first version
+
+[`crates/expanse-sqlite`](../crates/expanse-sqlite/src/lib.rs) registers two SQLite virtual-table modules, from Rust (`expanse_sqlite::register_all(&conn)`) or as a run-time loadable extension (`.load libexpanse_sqlite`, built with `--no-default-features --features loadable`):
+
+```sql
+CREATE VIRTUAL TABLE ids    USING expanse_map;                          -- key INTEGER, value INTEGER
+CREATE VIRTUAL TABLE routes USING expanse_strmap(ip_prefix, gateway_id); -- TEXT key, value of any type
+SELECT gateway_id FROM routes WHERE ip_prefix >= '192.168.' AND ip_prefix < '192.169.';
+```
+
+- **Storage.** `expanse_map` keeps `i64 -> i64` in an `ExpanseMap`, keyed by `key ^ (1 << 63)` so the trie's unsigned order is SQL's signed order. `expanse_strmap` keeps a TEXT key (no NUL character) in an `ExpanseStrMap`, whose value word is a handle into a slab of SQL values, so the value column keeps its storage class.
+- **Planning.** `xBestIndex` uses `=` on the key as a point lookup, and one lower and one upper bound (`>`, `>=`, `<`, `<=`) as a range seek; `ORDER BY key` in either direction needs no sort. A bound under a collation other than `BINARY`, or of a storage class the key cannot hold (a REAL bound on the integer key), does not narrow the scan. No constraint is omitted: SQLite re-checks every one, so the scan returns a superset and the rows are right whatever the plan. `expanse_sqlite_rows_visited(table)` counts the rows the scans positioned on, which is how a test sees a scan wider than its plan.
+- **Limits.** Rows live in memory, per connection, for the life of the table; nothing reaches the database file. There are no transactions: `ROLLBACK` does not undo a write, and a multi-row statement that fails part-way keeps the rows it wrote. A duplicate key fails the statement; `INSERT OR REPLACE` and `OR IGNORE` are not honoured. The loadable build needs a host SQLite at least as new as 3.45.3.
+- **Seams.** The ordered maps sit behind two traits (`backend.rs`); the `ablation-btree-backend` feature swaps both for `BTreeMap` under the identical SQL layer. `xBestIndex` is a pure function (`plan.rs`), and each table kind's SQL-value encoding is one type (`store.rs`).
+- **Verification.** A differential test runs every statement against the virtual table and a plain SQLite table with the same schema, over seeded random inserts, updates (the key included), deletes, point lookups and bounded scans in both directions, and compares rows, change counts, error classes and the whole table after each statement. CI job `test-sqlite` runs it over both backends and loads the extension through `sqlite3_load_extension` (`docs/CI.md`). The crate is detached from the workspace: rusqlite 0.43 requires Rust 1.89, above the workspace's 1.88.
+- **Not measured.** No throughput, latency or memory figure exists for these tables, against SQLite's own B-tree tables or otherwise *(pending: no benchmark harness yet, tracked in #180)*. The issue's motivation (fewer page allocations, cheaper point and prefix queries) is a hypothesis until one does.
+
 ---
 
 ## 6. Zero-Copy Shared-Memory Analytics (Multi-Process IPC) — *(roadmap / target, not yet implemented)*

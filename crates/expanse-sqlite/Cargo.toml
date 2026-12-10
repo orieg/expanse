@@ -1,0 +1,64 @@
+# Detached from the root workspace on purpose, as `expanse-croaring-bench`,
+# `expanse-hot-bench` and `expanse-dns-bench` are.
+#
+# `rusqlite` 0.43 declares `rust-version = "1.89"`, above the workspace floor
+# (AGENTS.md section 5, MSRV 1.88), and its `bundled` feature compiles the
+# SQLite amalgamation (C) with `cc`. As a workspace member it would put a C
+# compile and a second MSRV into every lane of the matrix (`cargo test
+# --workspace` on three operating systems, clippy, the MSRV job). It is built
+# and tested by its own CI job, `test-sqlite`, gated on its own path filter.
+# Design and limits: docs/DATABASE.md, "SQLite virtual tables".
+[package]
+name = "expanse-sqlite"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "SQLite virtual table modules (expanse_map, expanse_strmap) backed by Expanse tries; first version, not published"
+
+[workspace]
+
+[lib]
+# `rlib` for the Rust API and the tests, `cdylib` for the loadable extension.
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["bundled"]
+# Compile SQLite from rusqlite's bundled amalgamation: the configuration the
+# tests and a Rust embedder use.
+bundled = ["rusqlite/bundled"]
+# Build the cdylib as a run-time loadable extension (`.load`,
+# `sqlite3_load_extension`). Every SQLite call then goes through the host's
+# `sqlite3_api_routines`, so it excludes `bundled`: build it with
+# `--no-default-features --features loadable`.
+loadable = ["rusqlite/loadable_extension"]
+# Ablation seam: swap both trie backends for `std::collections::BTreeMap`
+# under the identical SQL layer, so the virtual-table layer's cost can be
+# separated from the engine's.
+ablation-btree-backend = []
+
+[dependencies]
+expanse-trie = { path = "../expanse" }
+# Exact pin (AGENTS.md section 6.5, `allow-dependency`): MIT, on deny.toml's
+# allow list.
+rusqlite = { version = "=0.43.0", default-features = false, features = ["vtab", "functions"] }
+
+[dev-dependencies]
+# The same crate at the same pin, plus `load_extension`, which only
+# examples/load_extension.rs uses: it loads the `loadable` cdylib into this
+# build's bundled SQLite. Dev-dependency features do not reach the library
+# built for a consumer.
+rusqlite = { version = "=0.43.0", default-features = false, features = ["vtab", "functions", "load_extension"] }
+
+[[example]]
+name = "load_extension"
+required-features = ["bundled"]
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
