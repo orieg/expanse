@@ -1141,9 +1141,15 @@ impl MapCore {
         }
     }
 
-    /// Look up a batch of `keys` simultaneously, writing values into `out`.
+    /// Look up a batch of `keys` simultaneously, writing values into `out`:
+    /// the lockstep driver at [`get::LOCKSTEP_GROUP`] in
+    /// [`get::PF_SCALAR_NOHINT`] mode, or the round-robin driver at
+    /// [`get::BATCH_WIDTH`] under `ablation-roundrobin-batch`.
     #[inline]
     pub(crate) fn get_batch(&self, keys: &[Key], out: &mut [Option<u64>]) {
+        #[cfg(not(feature = "ablation-roundrobin-batch"))]
+        self.get_batch_lockstep::<{ get::LOCKSTEP_GROUP }, { get::PF_SCALAR_NOHINT }>(keys, out);
+        #[cfg(feature = "ablation-roundrobin-batch")]
         self.get_batch_width::<{ get::BATCH_WIDTH }>(keys, out);
     }
 
@@ -4951,11 +4957,13 @@ impl ExpanseMap {
     /// Look up a batch of `keys` simultaneously, writing values into `out`.
     ///
     /// Results are identical to calling [`ExpanseMap::get`] on each key. When
-    /// the root is a multi-level digital trie the descents are advanced one
-    /// level at a time, [`get::BATCH_WIDTH`] of them interleaved, so their
-    /// dependent misses can be outstanding together instead of serialising —
-    /// see the batched-descent notes on `get`. Nothing in that path is shared
-    /// with the single-key walk.
+    /// the root is a multi-level digital trie the keys are taken
+    /// [`get::LOCKSTEP_GROUP`] at a time and each group's descents advance one
+    /// level per sweep, so their dependent misses can be outstanding together
+    /// instead of serialising; a group whose keys share one level-2 subtree
+    /// runs the single-key walk instead ([`get::PF_SCALAR_NOHINT`]). The
+    /// `ablation-roundrobin-batch` feature restores the round-robin driver,
+    /// [`get::BATCH_WIDTH`] descents interleaved.
     #[inline]
     pub fn get_batch(&self, keys: &[Key], out: &mut [Option<u64>]) {
         self.core.get_batch(keys, out);

@@ -829,6 +829,7 @@ impl<'a> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::domain::Reso
 impl<'a> !core::panic::unwind_safe::UnwindSafe for expanse_trie::domain::ResolveIter<'a>
 pub mod expanse_trie::get
 pub const expanse_trie::get::BATCH_WIDTH: usize
+pub const expanse_trie::get::LOCKSTEP_GROUP: usize
 pub unsafe fn expanse_trie::get::get_map(&expanse_trie::node::Edge, expanse_trie::types::Key, u8) -> core::option::Option<u64>
 pub unsafe fn expanse_trie::get::get_map_batch(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
 pub unsafe fn expanse_trie::get::get_map_batch_w<const W: usize>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
