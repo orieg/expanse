@@ -31,12 +31,20 @@
 //!   share every node above the leaf, so nothing is cold and a read hint can
 //!   only re-request a resident line. A batched path that wins `cold_dram`
 //!   and loses here is a trade to state, not a win.
+//! * `switch_*` — the regimes a switch of the shipped entries has to survive
+//!   that the three populations above do not cover: sorted-but-sparse probes,
+//!   all hits, short calls of 8, 32 and 64 keys, and groups that alternate
+//!   between clustered and scattered (`regime_probes`,
+//!   `half_clustered_probes`). These groups carry only `scalar`, `batch/8`
+//!   and `shipped`.
 //!
 //! **The twin.** `scalar` is the same probe slice through
 //! `ExpanseMap::get` / `ExpanseSet::contains` in a loop, writing the same
 //! outputs to the same buffer. `batch/1` is the batched driver reduced to one
 //! lane — a different arm from `scalar`, and the one that isolates the
-//! driver's own bookkeeping from the interleaving.
+//! driver's own bookkeeping from the interleaving. `shipped` calls
+//! `ExpanseMap::get_batch` / `ExpanseSet::contains_batch` themselves, so it
+//! measures whichever driver the shipped entry uses in the build under test.
 //!
 //! Run:
 //! ```text
@@ -49,14 +57,14 @@
 //! |---|---|
 //! | `workload_id` | `core_batch_lookup` |
 //! | `group` | 2 |
-//! | `population` | 100k, 4M random; about 4M dense (`dense_sorted`: each key of `0..8,000,000` kept on one generator draw) |
+//! | `population` | 100k, 4M random; about 4M dense (`dense_sorted` and `switch_half_clustered`: each key of `0..8,000,000` kept on one generator draw); the `switch_*` groups other than `switch_half_clustered` use the 4M random population |
 //! | `insertion_order` | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build |
-//! | `probes_and_reuse` | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks |
-//! | `hit_rate` | 50% (`dense_sorted`: 50% in expectation, the generator's keep rate) |
-//! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted`: the span keys the population's own draws rejected |
+//! | `probes_and_reuse` | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks; `switch_sorted_sparse` is the 2M random stream sorted; `switch_all_hit` is 2M present keys drawn with replacement; `switch_calls_{8,32,64}` read the 2M random stream in calls of that many keys; `switch_half_clustered` is 2M probes in 64-key groups alternating between an ascending run of the span and 64 uniform draws over it |
+//! | `hit_rate` | 50% (`dense_sorted` and `switch_half_clustered`: 50% in expectation, the generator's keep rate; `switch_all_hit`: 100%) |
+//! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted` and `switch_half_clustered`: the span keys the population's own draws rejected; `switch_all_hit` draws no misses |
 //! | `value_dereference` | `black_box(&out[..CHUNK])` |
 //! | `measured_region` | Clean rolling offset |
-//! | `arm_symmetry` | Symmetric (scalar vs batch lanes) |
+//! | `arm_symmetry` | Symmetric (scalar vs batch lanes); every arm of a group reads the same probes and writes the same outputs |
 //! | `statistics` | Criterion estimate |
 //! | `verdict` | ✅ **RESOLVED in #470 — was DEFECT (Class 3)** `[verified: CODE READ]`: Fixed high-bit XOR alternating pattern corrupts batched descent depth (though #467 confirmed not the root of the 40% jump). |
 
@@ -245,6 +253,16 @@ fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
         })
     });
 
+    // The entry callers use, whichever driver it dispatches to.
+    let mut off = 0usize;
+    g.bench_function("shipped", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            map.get_batch(&probes[o..o + CHUNK], &mut out[..CHUNK]);
+            black_box(&out[..CHUNK]);
+        })
+    });
+
     map_width_arm!(g, map, probes, out, 1, 2, 3, 4, 6, 8, 10, 12, 16, 32);
     map_lockstep_arm!(
         g,
@@ -306,6 +324,15 @@ fn set_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
         })
     });
 
+    let mut off = 0usize;
+    g.bench_function("shipped", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            let n = set.contains_batch(&probes[o..o + CHUNK], &mut out[..CHUNK]);
+            black_box(n);
+        })
+    });
+
     set_width_arm!(g, set, probes, out, 1, 2, 3, 4, 6, 8, 10, 12, 16, 32);
     set_lockstep_arm!(
         g,
@@ -360,13 +387,211 @@ fn bench_warm(c: &mut Criterion) {
 /// this arm prices the batched path, and any read hint it issues, where
 /// nothing is cold.
 fn bench_dense_sorted(c: &mut Criterion) {
-    const DENSE_SPAN: u64 = 8_000_000;
-    let mut rng = XorShift(0xD15E_5EED_0000_0003);
-    let ks: Vec<u64> = (0..DENSE_SPAN).filter(|_| rng.next() & 1 == 1).collect();
+    let ks = dense_population();
     let probes: Vec<u64> = (0..DENSE_SPAN).collect();
     map_sweep_with(c, "dense_sorted", &ks, &probes);
     set_sweep_with(c, "dense_sorted", &ks, &probes);
 }
 
-criterion_group!(benches, bench_cold_dram, bench_warm, bench_dense_sorted);
+/// One regime cell of the switch study: `scalar`, the round-robin driver at
+/// the shipped width (`batch/8`) and the shipped entry (`shipped`), on the
+/// same probes. Each timed iteration reads one `CHUNK`, passed to the batched
+/// arms in calls of `call_len` keys, so a short `call_len` prices what a
+/// caller holding few keys at a time pays.
+fn map_regime(c: &mut Criterion, label: &str, map: &ExpanseMap, probes: &[u64], call_len: usize) {
+    assert!(CHUNK.is_multiple_of(call_len), "call_len must divide CHUNK");
+    clustered_group_census(label, probes);
+    let mut out = vec![None; CHUNK];
+    let mut g = c.benchmark_group(format!("map_get_batch/{label}/{}", map.len()));
+    g.throughput(Throughput::Elements(CHUNK as u64));
+    g.sample_size(20);
+
+    let mut off = 0usize;
+    g.bench_function("scalar", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            for (i, &k) in probes[o..o + CHUNK].iter().enumerate() {
+                out[i] = map.get(black_box(k));
+            }
+            black_box(&out[..CHUNK]);
+        })
+    });
+    let mut off = 0usize;
+    g.bench_function("batch/8", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            for (k, v) in probes[o..o + CHUNK]
+                .chunks_exact(call_len)
+                .zip(out[..CHUNK].chunks_exact_mut(call_len))
+            {
+                map.get_batch_width::<8>(k, v);
+            }
+            black_box(&out[..CHUNK]);
+        })
+    });
+    let mut off = 0usize;
+    g.bench_function("shipped", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            for (k, v) in probes[o..o + CHUNK]
+                .chunks_exact(call_len)
+                .zip(out[..CHUNK].chunks_exact_mut(call_len))
+            {
+                map.get_batch(k, v);
+            }
+            black_box(&out[..CHUNK]);
+        })
+    });
+    g.finish();
+}
+
+/// Set-flavor twin of `map_regime`.
+fn set_regime(c: &mut Criterion, label: &str, set: &ExpanseSet, probes: &[u64], call_len: usize) {
+    assert!(CHUNK.is_multiple_of(call_len), "call_len must divide CHUNK");
+    let mut out = vec![false; CHUNK];
+    let mut g = c.benchmark_group(format!("set_contains_batch/{label}/{}", set.len()));
+    g.throughput(Throughput::Elements(CHUNK as u64));
+    g.sample_size(20);
+
+    let mut off = 0usize;
+    g.bench_function("scalar", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            let mut n = 0usize;
+            for (i, &k) in probes[o..o + CHUNK].iter().enumerate() {
+                let hit = set.contains(black_box(k));
+                out[i] = hit;
+                n += usize::from(hit);
+            }
+            black_box(n);
+        })
+    });
+    let mut off = 0usize;
+    g.bench_function("batch/8", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            let mut n = 0usize;
+            for (k, v) in probes[o..o + CHUNK]
+                .chunks_exact(call_len)
+                .zip(out[..CHUNK].chunks_exact_mut(call_len))
+            {
+                n += set.contains_batch_width::<8>(k, v);
+            }
+            black_box(n);
+        })
+    });
+    let mut off = 0usize;
+    g.bench_function("shipped", |b| {
+        b.iter(|| {
+            let o = advance(&mut off, probes.len());
+            let mut n = 0usize;
+            for (k, v) in probes[o..o + CHUNK]
+                .chunks_exact(call_len)
+                .zip(out[..CHUNK].chunks_exact_mut(call_len))
+            {
+                n += set.contains_batch(k, v);
+            }
+            black_box(n);
+        })
+    });
+    g.finish();
+}
+
+/// Probe streams for the regimes the earlier sweeps did not cover, all over
+/// the `cold_dram` population (4M random keys) unless stated:
+///
+/// * `sorted_sparse` — the `cold_dram` 50% probe stream sorted ascending:
+///   neighbouring lanes share upper nodes, yet no 64-key group falls under
+///   one level-2 subtree (the census prints this).
+/// * `all_hit` — 2M present keys drawn with replacement, shuffled by the draw.
+/// * `calls_8`, `calls_32`, `calls_64` — the `cold_dram` stream passed to the
+///   batched arms 8, 32 or 64 keys per call.
+/// * `half_clustered` — over the `dense_sorted` population: 64-key groups that
+///   alternate between an ascending run of the span (passes the group test)
+///   and 64 uniform draws over the span (fails it). Misses are the span keys
+///   the population's draws rejected, as in `dense_sorted`.
+fn regime_probes(ks: &[u64]) -> Vec<(&'static str, Vec<u64>, usize)> {
+    let cold = mixed_probes(ks, 2_097_152);
+    let mut sorted = cold.clone();
+    sorted.sort_unstable();
+    let mut rng = XorShift(0x0A11_4175_EED0_0004);
+    let all_hit: Vec<u64> = (0..2_097_152)
+        .map(|_| ks[(rng.next() as usize) % ks.len()])
+        .collect();
+    vec![
+        ("switch_sorted_sparse", sorted, CHUNK),
+        ("switch_all_hit", all_hit, CHUNK),
+        ("switch_calls_8", cold.clone(), 8),
+        ("switch_calls_32", cold.clone(), 32),
+        ("switch_calls_64", cold, 64),
+    ]
+}
+
+const DENSE_SPAN: u64 = 8_000_000;
+
+fn dense_population() -> Vec<u64> {
+    let mut rng = XorShift(0xD15E_5EED_0000_0003);
+    (0..DENSE_SPAN).filter(|_| rng.next() & 1 == 1).collect()
+}
+
+fn half_clustered_probes() -> Vec<u64> {
+    const G: usize = 64;
+    let mut rng = XorShift(0x4A1F_C1A5_7E2E_0005);
+    let mut out = Vec::with_capacity(2_097_152);
+    while out.len() < 2_097_152 {
+        if (out.len() / G).is_multiple_of(2) {
+            let start = rng.next() % (DENSE_SPAN - G as u64);
+            out.extend(start..start + G as u64);
+        } else {
+            out.extend((0..G).map(|_| rng.next() % DENSE_SPAN));
+        }
+    }
+    out
+}
+
+/// The switch study's regime cells (`docs/BENCHMARKING.md`, *Pre-registration:
+/// switching the shipped batch entries*). Each population is built once per
+/// flavour and shared by its regimes.
+fn bench_switch_regimes(c: &mut Criterion) {
+    let ks = random_keys(4_000_000);
+    let regimes = regime_probes(&ks);
+    let dense = dense_population();
+    let half = half_clustered_probes();
+    {
+        let mut map = ExpanseMap::new();
+        for &k in &ks {
+            map.insert(k, !k);
+        }
+        for (label, probes, call_len) in &regimes {
+            map_regime(c, label, &map, probes, *call_len);
+        }
+        let mut dmap = ExpanseMap::new();
+        for &k in &dense {
+            dmap.insert(k, !k);
+        }
+        map_regime(c, "switch_half_clustered", &dmap, &half, CHUNK);
+    }
+    {
+        let mut set = ExpanseSet::new();
+        for &k in &ks {
+            set.insert(k);
+        }
+        for (label, probes, call_len) in &regimes {
+            set_regime(c, label, &set, probes, *call_len);
+        }
+        let mut dset = ExpanseSet::new();
+        for &k in &dense {
+            dset.insert(k);
+        }
+        set_regime(c, "switch_half_clustered", &dset, &half, CHUNK);
+    }
+}
+
+criterion_group!(
+    benches,
+    bench_cold_dram,
+    bench_warm,
+    bench_dense_sorted,
+    bench_switch_regimes
+);
 criterion_main!(benches);
