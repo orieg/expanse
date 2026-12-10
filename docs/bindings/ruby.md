@@ -36,7 +36,7 @@ flowchart TD
 ```
 
 ### Key Capabilities
-- **Massive Memory Savings**: Consumes as low as **0.07–0.36 bytes/key** on clustered integer sets, compared to 40+ bytes/key for Ruby's standard `Set` and `Hash`.
+- **Massive Memory Savings**: Consumes as low as **0.06–0.36 bytes/key** on clustered integer sets, compared to 40+ bytes/key for Ruby's standard `Set` and `Hash`.
 - **Zero-Compilation FFI Loader**: Uses Ruby's standard library `Fiddle` to dynamically discover and bind `libexpanse.dylib`, `libexpanse.so`, or `expanse.dll` without requiring local C compilers or native extension compilation during `gem install`.
 - **Automatic Resource Management (RAII)**: Wraps native C pointers in `ObjectSpace.define_finalizer` hooks, ensuring native tree memory is freed when Ruby collection objects are garbage collected.
 - **Full Enumerable Integration**: `Expanse::Set` and `Expanse::Map` include `Enumerable` for standard Ruby iteration (`each`, `map`, `select`, `reduce`).

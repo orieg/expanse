@@ -156,6 +156,57 @@ func (m *DnsMap) PredecessorName(name []byte) ([]byte, uint64, bool) {
 	return out, val, true
 }
 
+// FirstName returns the first stored name in canonical order (as a fresh
+// lower-cased wire-name slice), its value, and whether the map holds any name.
+// With SuccessorName it walks the map holding nothing but the last name seen,
+// so the map may change between calls.
+func (m *DnsMap) FirstName() ([]byte, uint64, bool) {
+	defer runtime.KeepAlive(m)
+	var buf [WireNameMax]byte
+	var nameLen uintptr
+	var val uint64
+	if !expanse_dnsmap_first_name(m.ptr, &buf[0], &nameLen, &val) {
+		return nil, 0, false
+	}
+	out := make([]byte, int(nameLen))
+	copy(out, buf[:int(nameLen)])
+	runtime.KeepAlive(&buf)
+	return out, val, true
+}
+
+// SuccessorName returns the least stored name strictly after name in
+// canonical order (as a fresh lower-cased wire-name slice), its value, and
+// whether one exists. name need not be stored; a slice that is not a wire
+// name has no successor.
+func (m *DnsMap) SuccessorName(name []byte) ([]byte, uint64, bool) {
+	defer runtime.KeepAlive(m)
+	defer runtime.KeepAlive(name)
+	var buf [WireNameMax]byte
+	var nameLen uintptr
+	var val uint64
+	if !expanse_dnsmap_successor_name(
+		m.ptr,
+		dnsNamePtr(name),
+		uintptr(len(name)),
+		&buf[0],
+		&nameLen,
+		&val,
+	) {
+		return nil, 0, false
+	}
+	out := make([]byte, int(nameLen))
+	copy(out, buf[:int(nameLen)])
+	runtime.KeepAlive(&buf)
+	return out, val, true
+}
+
+// Clear removes every name and returns the map's memory; MemoryUsed reads 0
+// afterwards and the map takes inserts as a new one does.
+func (m *DnsMap) Clear() {
+	defer runtime.KeepAlive(m)
+	expanse_dnsmap_clear(m.ptr)
+}
+
 // Free releases the native handle. Idempotent.
 func (m *DnsMap) Free() {
 	runtime.SetFinalizer(m, nil)

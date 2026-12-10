@@ -247,3 +247,90 @@ func TestDnsMapAgreesWithSortedModel(t *testing.T) {
 		}
 	}
 }
+
+func TestDnsMapWalkAndClear(t *testing.T) {
+	zone := NewDnsMap()
+	defer zone.Free()
+	if _, _, ok := zone.FirstName(); ok {
+		t.Fatal("FirstName on an empty map returned true")
+	}
+
+	model := make(map[string]uint64)
+	for i := uint64(0); i < 300; i++ {
+		name := dnsWire(fmt.Sprintf("H%d.z%d.example.com", (i*7919)%211, i%4))
+		if err := zone.Set(name, i); err != nil {
+			t.Fatal(err)
+		}
+		model[string(bytes.ToLower(name))] = i
+	}
+	ordered := make([][]byte, 0, len(model))
+	for k := range model {
+		ordered = append(ordered, []byte(k))
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		return dnsCanonicalLess(ordered[i], ordered[j])
+	})
+
+	var seen [][]byte
+	for name, v, ok := zone.FirstName(); ok; name, v, ok = zone.SuccessorName(name) {
+		if v != model[string(name)] {
+			t.Fatalf("walk %x: value %d, want %d", name, v, model[string(name)])
+		}
+		seen = append(seen, name)
+	}
+	if len(seen) != len(ordered) {
+		t.Fatalf("walk visited %d names, want %d", len(seen), len(ordered))
+	}
+	for i := range ordered {
+		if !bytes.Equal(seen[i], ordered[i]) {
+			t.Fatalf("walk[%d] = %x, want %x", i, seen[i], ordered[i])
+		}
+	}
+
+	if name, _, ok := zone.SuccessorName(ordered[0]); !ok || !bytes.Equal(name, ordered[1]) {
+		t.Fatalf("SuccessorName(first) = (%x, %v), want %x", name, ok, ordered[1])
+	}
+	if _, _, ok := zone.SuccessorName(ordered[len(ordered)-1]); ok {
+		t.Fatal("SuccessorName(last) returned true")
+	}
+	for _, bad := range [][]byte{nil, {3, 'c', 'o', 'm'}, {0xc0, 0x0c}} {
+		if _, _, ok := zone.SuccessorName(bad); ok {
+			t.Fatalf("SuccessorName(%x) returned true", bad)
+		}
+	}
+
+	// A walk that removes the name it holds still visits every later name.
+	visited := 0
+	for name, _, ok := zone.FirstName(); ok; name, _, ok = zone.SuccessorName(name) {
+		if _, removed := zone.Remove(name); !removed {
+			t.Fatalf("Remove(%x) during walk failed", name)
+		}
+		visited++
+	}
+	if visited != len(ordered) || zone.Size() != 0 {
+		t.Fatalf("removing walk visited %d of %d, Size %d", visited, len(ordered), zone.Size())
+	}
+
+	for _, name := range ordered {
+		if err := zone.Set(name, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if zone.MemoryUsed() == 0 {
+		t.Fatal("MemoryUsed is 0 on a populated map")
+	}
+	zone.Clear()
+	if zone.Size() != 0 || zone.MemoryUsed() != 0 {
+		t.Fatalf("after Clear: Size %d, MemoryUsed %d", zone.Size(), zone.MemoryUsed())
+	}
+	if _, _, ok := zone.FirstName(); ok {
+		t.Fatal("FirstName after Clear returned true")
+	}
+	org := dnsWire("example.org")
+	if err := zone.Set(org, 5); err != nil {
+		t.Fatal(err)
+	}
+	if name, v, ok := zone.FirstName(); !ok || !bytes.Equal(name, org) || v != 5 {
+		t.Fatalf("FirstName after refill = (%x, %d, %v)", name, v, ok)
+	}
+}

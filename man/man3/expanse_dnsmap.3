@@ -10,7 +10,10 @@ expanse_dnsmap_mem_used, \
 expanse_dnsmap_shrink_to_fit, \
 expanse_dnsmap_closest_encloser, \
 expanse_dnsmap_predecessor, \
-expanse_dnsmap_predecessor_name \
+expanse_dnsmap_predecessor_name, \
+expanse_dnsmap_first_name, \
+expanse_dnsmap_successor_name, \
+expanse_dnsmap_clear \
 \- map from DNS wire names to uint64 values
 .SH SYNOPSIS
 .B #include <expanse.h>
@@ -49,6 +52,17 @@ expanse_dnsmap_predecessor_name \
 .BI "    const expanse_dnsmap_t *" map ", const void *" name ","
 .BI "    size_t " len ", uint8_t *" name_out ", size_t *" name_len_out ","
 .BI "    uint64_t *" value_out ");"
+.PP
+.BI "bool expanse_dnsmap_first_name("
+.BI "    const expanse_dnsmap_t *" map ", uint8_t *" name_out ","
+.BI "    size_t *" name_len_out ", uint64_t *" value_out ");"
+.br
+.BI "bool expanse_dnsmap_successor_name("
+.BI "    const expanse_dnsmap_t *" map ", const void *" name ","
+.BI "    size_t " len ", uint8_t *" name_out ", size_t *" name_len_out ","
+.BI "    uint64_t *" value_out ");"
+.br
+.BI "void expanse_dnsmap_clear(expanse_dnsmap_t *" map ");"
 .PP
 Link with \fI-lexpanse\fR. 64-bit builds only.
 .SH DESCRIPTION
@@ -107,6 +121,24 @@ in lower case whatever case it was inserted in.
 \fBname_out\fR must be writable for \fBEXPANSE_DNS_WIRE_NAME_MAX\fR bytes
 whatever the length of the name found, and may not overlap \fBname\fR. Only
 the first \fB*name_len_out\fR bytes are meaningful afterwards.
+.SS Ordered Walk
+\fBexpanse_dnsmap_first_name\fR writes the first stored name in canonical
+order, the root when it is stored. \fBexpanse_dnsmap_successor_name\fR
+writes the least stored name strictly after \fBname\fR, which need not be
+stored. Both write the name, its length and its value under the same
+contract as \fBexpanse_dnsmap_predecessor_name\fR, and return false with
+nothing written when there is no such name, when \fBname\fR is not a wire
+name, or when the handle or \fBname_out\fR is null.
+.PP
+A walk keeps no state in the library: it passes each name found back as the
+next \fBname\fR, from a second buffer, since \fBname_out\fR may not overlap
+\fBname\fR. Each call is a lookup from the root, so the caller may insert
+and remove between calls; the walk visits every name after the one it holds
+that is stored when it gets there.
+.PP
+\fBexpanse_dnsmap_clear\fR removes every name and returns the map's blocks
+and pages to the system allocator, so \fBexpanse_dnsmap_mem_used\fR reads 0
+afterwards. The handle stays live and takes inserts as a new map does.
 .SS Memory
 \fBexpanse_dnsmap_mem_used\fR returns the heap bytes the map's nodes and
 blocks hold. \fBexpanse_dnsmap_shrink_to_fit\fR returns to the system

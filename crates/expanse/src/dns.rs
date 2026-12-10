@@ -734,7 +734,12 @@ impl KeyBuf {
             if n > LABEL_MAX {
                 return Err(WireNameError::BadLabel);
             }
-            // A name of 255 octets has at most 127 labels, so this is in bounds.
+            // A name of 255 octets has at most 127 labels. A 128th length
+            // octet can only be the string's last octet (each label before
+            // it took two or more), so its label runs past the end.
+            if labels == LABELS_MAX {
+                return Err(WireNameError::Truncated);
+            }
             self.starts[labels].write(at as u8);
             labels += 1;
             at += 1 + n;
@@ -1624,6 +1629,35 @@ mod tests {
         assert_eq!(zone.insert(b"\x40", 1), Err(WireNameError::BadLabel));
         assert_eq!(zone.get(b"\x40"), None);
         assert_eq!(zone.len(), 1);
+    }
+
+    /// 255 octets holding 127 one-octet labels and then a 128th length
+    /// octet in place of the root: one label more than a wire name can
+    /// hold, and a label that runs past the end. It is refused as
+    /// truncated, never indexed past the label table (found by the
+    /// `dnsmap_ops` fuzz target).
+    #[test]
+    fn a_128th_label_is_truncated_not_out_of_bounds() {
+        let mut over = Vec::new();
+        for _ in 0..127 {
+            over.extend_from_slice(b"\x01a");
+        }
+        over.push(1);
+        assert_eq!(over.len(), WIRE_NAME_MAX);
+        let mut out = [0u8; DNS_KEY_MAX];
+        assert_eq!(
+            encode_wire_name(&over, &mut out),
+            Err(WireNameError::Truncated)
+        );
+        let mut zone = ExpanseDnsMap::new();
+        assert_eq!(zone.insert(&over, 1), Err(WireNameError::Truncated));
+        assert_eq!(zone.get(&over), None);
+        assert_eq!(zone.remove(&over), None);
+        assert_eq!(zone.closest_encloser(&over), None);
+        assert_eq!(zone.predecessor(&over), None);
+        let mut name = [0u8; WIRE_NAME_MAX];
+        assert_eq!(zone.successor_name(&over, &mut name), None);
+        assert!(zone.is_empty());
     }
 
     #[test]

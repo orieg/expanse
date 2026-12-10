@@ -428,6 +428,77 @@ public final class ExpanseDnsMap implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns the first stored name in canonical order (lower-cased) together with its value.
+     * With {@link #successorName(byte[])} it walks the map holding nothing but the last name
+     * seen, so the map may change between calls.
+     *
+     * @return {@link Entry} for the first name, or empty when the map holds none
+     */
+    public Optional<Entry> firstName() {
+        checkOpen();
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment outBuf = arena.allocate(ValueLayout.JAVA_BYTE, WIRE_NAME_MAX);
+            MemorySegment lenSlot = arena.allocate(ValueLayout.JAVA_LONG);
+            MemorySegment valSlot = arena.allocate(ValueLayout.JAVA_LONG);
+            boolean found = (boolean) ExpanseNative.MH_expanse_dnsmap_first_name.invokeExact(
+                    handle, outBuf, lenSlot, valSlot);
+            return found ? Optional.of(readEntry(outBuf, lenSlot, valSlot)) : Optional.empty();
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
+    }
+
+    /**
+     * Returns the least stored name strictly after {@code name} in canonical order (lower-cased)
+     * together with its value. {@code name} need not be stored; a byte string that is not a wire
+     * name has no successor.
+     *
+     * @param name queried uncompressed wire name
+     * @return {@link Entry} for the successor, or empty
+     */
+    public Optional<Entry> successorName(byte[] name) {
+        Objects.requireNonNull(name, "name must not be null");
+        checkOpen();
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment qSeg = nameSegment(arena, name);
+            MemorySegment outBuf = arena.allocate(ValueLayout.JAVA_BYTE, WIRE_NAME_MAX);
+            MemorySegment lenSlot = arena.allocate(ValueLayout.JAVA_LONG);
+            MemorySegment valSlot = arena.allocate(ValueLayout.JAVA_LONG);
+            boolean found = (boolean) ExpanseNative.MH_expanse_dnsmap_successor_name.invokeExact(
+                    handle, qSeg, (long) name.length, outBuf, lenSlot, valSlot);
+            return found ? Optional.of(readEntry(outBuf, lenSlot, valSlot)) : Optional.empty();
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
+    }
+
+    /**
+     * Removes every name and returns the map's memory; {@link #memUsed()} reads 0 afterwards and
+     * the map takes inserts as a new one does.
+     */
+    public void clear() {
+        checkOpen();
+        try {
+            ExpanseNative.MH_expanse_dnsmap_clear.invokeExact(handle);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
+    }
+
+    private static Entry readEntry(MemorySegment outBuf, MemorySegment lenSlot, MemorySegment valSlot) {
+        int n = (int) lenSlot.get(ValueLayout.JAVA_LONG, 0);
+        byte[] foundName = new byte[n];
+        MemorySegment.copy(outBuf, ValueLayout.JAVA_BYTE, 0, foundName, 0, n);
+        return new Entry(foundName, valSlot.get(ValueLayout.JAVA_LONG, 0));
+    }
+
     @Override
     public void close() {
         if (!closed && !handle.equals(MemorySegment.NULL)) {

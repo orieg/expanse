@@ -448,6 +448,72 @@ public sealed class ExpanseDnsMap : IDisposable
     }
 
     /// <summary>
+    /// Returns the first stored name in canonical order (lower-cased) and its value, or <c>null</c> on an empty map.
+    /// With <see cref="SuccessorName(ReadOnlySpan{byte})"/> it walks the map holding only the last name seen,
+    /// so the map may change between calls.
+    /// </summary>
+    public unsafe Entry? FirstName()
+    {
+        ThrowIfDisposed();
+        byte* outBuf = stackalloc byte[WireNameMax];
+        if (!NativeMethods.expanse_dnsmap_first_name(_handle, outBuf, out nuint nameLen, out ulong value))
+        {
+            return null;
+        }
+        byte[] foundName = new ReadOnlySpan<byte>(outBuf, (int)nameLen).ToArray();
+        return new Entry(foundName, value);
+    }
+
+    /// <summary>
+    /// Returns the least stored name strictly after <paramref name="name"/> in canonical order (lower-cased) and its value,
+    /// or <c>null</c> when none is after it or <paramref name="name"/> is not a wire name. The name need not be stored.
+    /// </summary>
+    public unsafe Entry? SuccessorName(ReadOnlySpan<byte> name)
+    {
+        ThrowIfDisposed();
+        byte* outBuf = stackalloc byte[WireNameMax];
+        nuint nameLen;
+        ulong value;
+        bool found;
+        if (name.IsEmpty)
+        {
+            found = NativeMethods.expanse_dnsmap_successor_name(_handle, null, 0, outBuf, out nameLen, out value);
+        }
+        else
+        {
+            fixed (byte* pName = name)
+            {
+                found = NativeMethods.expanse_dnsmap_successor_name(_handle, pName, (nuint)name.Length, outBuf, out nameLen, out value);
+            }
+        }
+        if (!found)
+        {
+            return null;
+        }
+        byte[] foundName = new ReadOnlySpan<byte>(outBuf, (int)nameLen).ToArray();
+        return new Entry(foundName, value);
+    }
+
+    /// <summary>
+    /// Returns the least stored name strictly after a byte-array wire name in canonical order (lower-cased) and its value, or <c>null</c>.
+    /// </summary>
+    public Entry? SuccessorName(byte[] name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return SuccessorName(name.AsSpan());
+    }
+
+    /// <summary>
+    /// Removes every name and returns the map's memory; <see cref="MemoryUsed"/> reads 0 afterwards and the map takes
+    /// inserts as a new one does.
+    /// </summary>
+    public void Clear()
+    {
+        ThrowIfDisposed();
+        NativeMethods.expanse_dnsmap_clear(_handle);
+    }
+
+    /// <summary>
     /// Frees the unmanaged memory allocated by this DNS wire-name map.
     /// </summary>
     public void Dispose()

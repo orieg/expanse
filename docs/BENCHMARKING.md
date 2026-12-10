@@ -515,6 +515,129 @@ The tolerance is met, but on three cells the primary arm's interval does not ove
 No mechanism is claimed for any cell. No counter run has been taken for this mode (AGENTS.md §8.9).
 
 
+### Attribution: the instruction cost of switching the shipped batch entries
+
+This section records a Callgrind attribution of the reverted switch (previous section). It is commit 1 of the switch study, and it sets that study's instruction bounds; it gates nothing itself. Two replica trees were built: `afabf5f4`, the round-robin driver, and `88581eb1`, `get_batch` / `contains_batch` on `*_batch_lockstep::<64, PF_SCALAR_NOHINT>`. They ran with CI's compiler and the bench profile with line info. Their deltas match the `instruction-counts` job of [run 48465391441](https://github.com/orieg/expanse/actions/runs/48465391441) to 0.01 percentage points.
+
+| arm (50,000 probes) | round-robin Ir | lockstep Ir | change | per probe |
+|---|---|---|---|---|
+| `map_get_batch/random` | 8,534,782 | 8,864,081 | +3.86% | +6.59 |
+| `map_get_batch/random_miss50` | 7,434,202 | 7,712,750 | +3.75% | +5.57 |
+| `map_get_batch/seq_sorted` | 9,888,069 | 6,851,502 | −30.71% | −60.73 |
+| `set_contains_batch/random` | 8,372,803 | 8,771,378 | +4.76% | +7.97 |
+| `set_contains_batch/random_miss50` | 7,413,122 | 7,766,775 | +4.77% | +7.07 |
+| `set_contains_batch/seq_sorted` | 8,498,408 | 5,606,116 | −34.03% | −57.85 |
+
+*(measured: x86_64 Linux build host, Callgrind through iai-callgrind-runner 0.16.1, rustc 1.100.1; commits `afabf5f4` and `88581eb1`; artifact [`results/batch_switch_callgrind_attribution.json`](../results/batch_switch_callgrind_attribution.json).)* Callgrind counts are exact, so no interval applies. The scalar `map_get` and `set_contains` arms are identical between the two builds.
+
+On the random arms, every 64-key group takes the lockstep sweep, because none falls under one level-2 subtree. On `map_get_batch/random`:
+
+- **Removed:** the round-robin loop, 1.82M Ir, plus 0.37M of inlined range checks.
+- **Added:** the sweep, 1.20M; its unchecked index helpers, 0.45M; per-group lane setup, 0.40M; lane write-backs in the step, 0.15M.
+- **Unattributed:** 0.42M sits on instructions with no debug line.
+- **Saved by the dropped read hint:** 0.08M of prefetches and 0.15M in `node.rs`. That offsets part of the added cost, not all of it.
+
+`set_contains_batch/random` has the same shape. On `seq_sorted`, every group passes the group test and runs the single-key walk. The whole 31–34% reduction comes from that fallback, not from the sweep.
+
+The sweep's per-step bookkeeping is therefore the cost, and removing it means changing the sweep, not the step functions. That last point is a reading of these counts only. No counter run has been taken, and nothing here says what these instructions cost in cycles.
+
+### Pre-registration: switching the shipped batch entries to the no-hint lockstep driver
+
+Fixed before any reference-host data for this build. A change to a gate, cell, estimator or sample size after the first reference-host result is read relabels the outcome `INTERMEDIATE` and needs fresh runs (AGENTS.md §8.19).
+
+**Change under test.** `ExpanseMap::get_batch`, `ExpanseSet::contains_batch`, `get::get_map_batch` and `get::test_set_batch` call `*_batch_lockstep::<64, PF_SCALAR_NOHINT>` in place of the round-robin `*_batch_w::<BATCH_WIDTH>`. The `ablation-roundrobin-batch` feature restores the round-robin driver. One build carries the switch, every arm and the gates, so cost and benefit come from the same build (AGENTS.md §8.22.2).
+
+**Not blind.** Three earlier readings are known:
+
+- The two dispatches at `0ae5ee5a` ([*Result: the no-hint lockstep arm*](#result-the-no-hint-lockstep-arm)) measured `lockstep/64/scalar_nohint` against `batch/8` in the same runs. As ratios of per-arm sample means, which are not the gate estimator, they read 0.578 on cold-DRAM `map_get_batch`, 0.579 on `set_contains_batch`, 0.737–0.739 and 0.662 on warm, and 0.981–0.996 and 0.791–0.794 on dense (`results/baseline_batch_lookup_nohint_run1.json`, `results/baseline_batch_lookup_nohint_run2.json`). Dense `map_get_batch` sits near the S3 bound below.
+- A switch build at `88581eb1` retired 3.86% more instructions on `map_get_batch/random` and 4.76% more on `set_contains_batch/random` than its parent ([run 48465391441](https://github.com/orieg/expanse/actions/runs/48465391441)).
+- Its attribution (previous section) was read before the S7 bounds below were set, and they were set from it.
+
+None of the earlier runs counts toward these gates. The test is two fresh dispatches of `/benchmark batch_lookup` at the commit that carries the switch.
+
+**Arms.** In every group, `shipped` calls `get_batch` / `contains_batch` themselves, so in this build it measures the switched entry. The comparator is `batch/8`, the round-robin driver at the width the entry shipped with, which it replaces. `scalar` is reported for context. The gate statistic is `R = t(shipped) / t(batch/8)` over the same probes, with a BCa 95% interval (`scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42) over criterion's 20 per-sample times per arm. Below 1.000, the switched entry is faster.
+
+**Cells.** These are the six groups of the earlier pre-registrations (`cold_dram/4000000`, `warm/100000` and `dense_sorted`, each for map and set), plus the `switch_*` groups of `benches/batch_lookup.rs`:
+
+- `switch_sorted_sparse`: the cold-DRAM stream, sorted.
+- `switch_all_hit`: 100% hits.
+- `switch_calls_8`, `switch_calls_32`, `switch_calls_64`: the cold-DRAM stream passed 8, 32 or 64 keys per call.
+- `switch_half_clustered`: 64-key groups alternating between a clustered and a scattered group over the dense population.
+
+**Group census.** The harness prints this census at setup. It is recorded here from `cargo test --bench batch_lookup -p expanse-trie -- --nocapture` at the commit carrying this section:
+
+| groups | 64-key groups of the probe stream passing the group test |
+|---|---|
+| `cold_dram/4000000`, `warm/100000` | 0 of 32,768 and 0 of 4,096 |
+| `dense_sorted` | 124,992 of 124,992 |
+| `switch_sorted_sparse`, `switch_all_hit` | 0 of 32,768 each |
+| `switch_half_clustered` | 16,516 of 32,768 |
+
+The census reads the stream in 64-key slices. In `switch_calls_8` and `switch_calls_32` each call is its own group, which the census does not count. `switch_half_clustered` passes 16,516 groups rather than 16,384, because the test compares only a group's first and last key: about 0.8% of its scattered groups pass by chance (2^16 / 8,000,000 × 16,384 ≈ 134). The harness prints `G = 32` as well; it is not used here.
+
+**Gates, all on `shipped` against `batch/8`:**
+
+- **S1, benefit.** `cold_dram`, both flavours: the upper bound of `R` is below 1.000.
+- **S2, no warm loss.** `warm`, both flavours: the upper bound of `R` is at most 1.020.
+- **S3, no dense loss.** `dense_sorted`, both flavours: the upper bound of `R` is at most 1.020.
+- **S4, no loss in the new regimes.** Every `switch_*` group, both flavours: the upper bound of `R` is at most 1.020.
+- **S5, replication** (rule 18). S1–S4 hold in both dispatches at the same commit, and a cell is claimed only if it moved in the same direction in both.
+- **S6, untargeted instructions** (AGENTS.md §2.7.4, §6). In the pull request's `instruction-counts` job, every arm other than `map_get_batch/*` and `set_contains_batch/*` is within 0.1% of main.
+- **S7, targeted instructions.** Each `map_get_batch/*` and `set_contains_batch/*` arm stays within the bound commit 1 set for it:
+
+| arm | measured cost (commit 1) | bound on the change against main |
+|---|---|---|
+| `map_get_batch/random` | +3.86% | at most +4.5% |
+| `map_get_batch/random_miss50` | +3.75% | at most +4.5% |
+| `set_contains_batch/random` | +4.76% | at most +5.5% |
+| `set_contains_batch/random_miss50` | +4.77% | at most +5.5% |
+| `map_get_batch/seq_sorted` | −30.71% | at most −25% |
+| `set_contains_batch/seq_sorted` | −34.03% | at most −25% |
+
+The margins over the commit-1 costs absorb codegen drift between the replica commits and this branch. They are not a target. These four losing arms exceed the automated gate's 0.5% floor, so the pull request body carries an `allow-regression:` line. That line names the four arms, cites this section, and cites the pull request's own `instruction-counts` run that measured them.
+
+`PASS` iff S1–S7. A failure on any gate leaves the shipped entries on the round-robin driver, and the switch commit is reverted before merge. S1 met with S2, S3 or S4 failed is a trade. It is reported as a trade, not as a win, and it does not switch the entries.
+
+**Not gated, reported.** One pinned counter run: `cycles`, `instructions`, `l1d_pend_miss.pending_cycles` and `br_misp_retired.all_branches` per probe on `shipped` and `batch/8`, cold and warm, on P-cores and E-cores separately. The event groups are split so `cycle_activity.stalls_l3_miss` is not co-scheduled to zero. No mechanism is claimed for any cell until that run is read (AGENTS.md §8.9). No AArch64 cell is in scope: a `PASS` holds for x86_64 on the reference host, and the pull request says so.
+
+### Result: switching the shipped batch entries
+
+**Verdict: not `PASS`; a trade, and no switch.** S4 is not met. On `switch_calls_8`, where every call passes 8 keys, the switched entry is slower than `batch/8` in both flavours and both dispatches, with upper bounds of 1.115 and 1.116 against the 1.020 bound. Every other cell's interval lies below 1.000 in both runs. S1, S2, S3 and the other ten S4 cells are met, and every cell moved in the same direction in both runs (S5). S6 and S7 are met (below). Under the pre-registration, S1 met with S4 not met is a trade, and it does not switch the entries. The switch commit `cca0db50` is reverted on this pull request, and `get_batch` / `contains_batch` stay on the round-robin driver.
+
+Ratios are `R = t(shipped) / t(batch/8)`, with the pre-registered BCa 95% interval: `scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42, over criterion's 20 per-sample times per arm. Below 1.000, the switched entry is faster (workload: `core_batch_lookup`).
+
+| gate | group | run 1 `R` [95% CI] | run 2 `R` [95% CI] | bound on the upper end | verdict |
+|---|---|---|---|---|---|
+| S1 | `map_get_batch/cold_dram/4000000` | 0.567 [0.565, 0.570] | 0.568 [0.567, 0.569] | < 1.000 | met, both runs |
+| S2 | `map_get_batch/warm/100000` | 0.730 [0.729, 0.731] | 0.732 [0.731, 0.734] | ≤ 1.020 | met, both runs |
+| S3 | `map_get_batch/dense_sorted/4000632` | 0.987 [0.985, 0.990] | 0.987 [0.986, 0.988] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_sorted_sparse/4000000` | 0.608 [0.607, 0.609] | 0.607 [0.605, 0.610] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_all_hit/4000000` | 0.915 [0.911, 0.917] | 0.911 [0.909, 0.913] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_half_clustered/4000632` | 0.944 [0.936, 0.947] | 0.946 [0.943, 0.949] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_calls_8/4000000` | 1.110 [1.107, 1.115] | 1.113 [1.110, 1.116] | ≤ 1.020 | **not met**, both runs |
+| S4 | `map_get_batch/switch_calls_32/4000000` | 0.730 [0.729, 0.732] | 0.725 [0.722, 0.727] | ≤ 1.020 | met, both runs |
+| S4 | `map_get_batch/switch_calls_64/4000000` | 0.612 [0.611, 0.614] | 0.611 [0.609, 0.613] | ≤ 1.020 | met, both runs |
+| S1 | `set_contains_batch/cold_dram/4000000` | 0.564 [0.562, 0.570] | 0.559 [0.555, 0.561] | < 1.000 | met, both runs |
+| S2 | `set_contains_batch/warm/100000` | 0.635 [0.634, 0.636] | 0.635 [0.634, 0.636] | ≤ 1.020 | met, both runs |
+| S3 | `set_contains_batch/dense_sorted/4000632` | 0.769 [0.768, 0.771] | 0.780 [0.777, 0.785] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_sorted_sparse/4000000` | 0.610 [0.609, 0.611] | 0.609 [0.605, 0.611] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_all_hit/4000000` | 0.913 [0.911, 0.916] | 0.915 [0.912, 0.917] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_half_clustered/4000632` | 0.956 [0.954, 0.958] | 0.956 [0.953, 0.958] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_calls_8/4000000` | 1.111 [1.106, 1.115] | 1.113 [1.111, 1.116] | ≤ 1.020 | **not met**, both runs |
+| S4 | `set_contains_batch/switch_calls_32/4000000` | 0.747 [0.745, 0.748] | 0.743 [0.741, 0.745] | ≤ 1.020 | met, both runs |
+| S4 | `set_contains_batch/switch_calls_64/4000000` | 0.605 [0.601, 0.608] | 0.609 [0.608, 0.611] | ≤ 1.020 | met, both runs |
+| S5 | every cell above | — | — | same direction in both runs | met |
+| S6 | `instruction-counts`, the 381 untargeted arms | — | — | within 0.1% of main | met: 0.0000% on every arm ([run 48508484137](https://github.com/orieg/expanse/actions/runs/48508484137)) |
+| S7 | `map_get_batch/*`, `set_contains_batch/*` | — | — | the bounds commit 1 set | met: map then set, `random` +3.86% and +4.76%, `random_miss50` +3.75% and +4.77%, `seq_sorted` −30.71% and −34.03% ([run 48508484137](https://github.com/orieg/expanse/actions/runs/48508484137)) |
+
+*(measured: 12th Gen Intel Core i9-12900F, 24 threads, 30 MiB L3, Linux 6.8.0, pinned to CPUs 0-15; commit `cca0db50`; run 1 [run 48523802794](https://github.com/orieg/expanse/actions/runs/48523802794), artifact [`results/baseline_batch_lookup_switch_run1.json`](../results/baseline_batch_lookup_switch_run1.json); run 2 [run 48534236587](https://github.com/orieg/expanse/actions/runs/48534236587), artifact [`results/baseline_batch_lookup_switch_run2.json`](../results/baseline_batch_lookup_switch_run2.json). Both runs were judged undisturbed by the host watcher, with a worst foreign load of 0.14 and 0.11 core-equivalents; neither overlapped another run.)*
+
+**Discarded run.** An earlier dispatch at the same commit, [run 48513360223](https://github.com/orieg/expanse/actions/runs/48513360223), was voided by the host watcher. Within its first two minutes, the host's `apt-daily` timer put up to 1.02 core-equivalents of foreign load on the pinned CPUs, across six samples. None of its numbers were read, and none are reported (AGENTS.md §8.17).
+
+**What the loss is not.** The `switch_calls_32` and `switch_calls_64` cells, with 32 and 64 keys per call, are met with room. The census does not count 8-key calls as groups, so the loss is not a group-test effect. Its cause is unmeasured: one candidate is the per-call setup of a 64-lane sweep over 8 keys, and nothing here tests it (AGENTS.md §8.9). The pre-registered counter run was not taken, because the verdict does not depend on it.
+
+A follow-up that switches only calls at or above some length would be a new design. It would need its own pre-registration and fresh runs, and these cells cannot select its threshold after the fact (AGENTS.md §8.19).
+
 ## Benchmark suite vocabulary
 
 
@@ -1445,7 +1568,7 @@ the superseded-when condition from #453 item A). This table is generated by
 
 | File | Population ($N$) | Insertion Order | Probes & Reuse | Hit Rate | Miss Gen Method | Value Dereference | Measured Region | Arm Symmetry | Statistics | Verdict & Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [`crates/expanse/benches/batch_lookup.rs`](../crates/expanse/benches/batch_lookup.rs) | 100k, 4M random; about 4M dense (`dense_sorted`: each key of `0..8,000,000` kept on one generator draw) | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks | 50% (`dense_sorted`: 50% in expectation, the generator's keep rate) | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted`: the span keys the population's own draws rejected | `black_box(&out[..CHUNK])` | Clean rolling offset | Symmetric (scalar vs batch lanes) | Criterion estimate | ✅ **RESOLVED in #470 — was DEFECT (Class 3)** `[verified: CODE READ]`: Fixed high-bit XOR alternating pattern corrupts batched descent depth (though #467 confirmed not the root of the 40% jump). |
+| [`crates/expanse/benches/batch_lookup.rs`](../crates/expanse/benches/batch_lookup.rs) | 100k, 4M random; about 4M dense (`dense_sorted` and `switch_half_clustered`: each key of `0..8,000,000` kept on one generator draw); the `switch_*` groups other than `switch_half_clustered` use the 4M random population | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks; `switch_sorted_sparse` is the 2M random stream sorted; `switch_all_hit` is 2M present keys drawn with replacement; `switch_calls_{8,32,64}` read the 2M random stream in calls of that many keys; `switch_half_clustered` is 2M probes in 64-key groups alternating between an ascending run of the span and 64 uniform draws over it | 50% (`dense_sorted` and `switch_half_clustered`: 50% in expectation, the generator's keep rate; `switch_all_hit`: 100%) | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted` and `switch_half_clustered`: the span keys the population's own draws rejected; `switch_all_hit` draws no misses | `black_box(&out[..CHUNK])` | Clean rolling offset | Symmetric (scalar vs batch lanes); every arm of a group reads the same probes and writes the same outputs | Criterion estimate | ✅ **RESOLVED in #470 — was DEFECT (Class 3)** `[verified: CODE READ]`: Fixed high-bit XOR alternating pattern corrupts batched descent depth (though #467 confirmed not the root of the 40% jump). |
 | [`crates/expanse/benches/comparative.rs`](../crates/expanse/benches/comparative.rs) | 10k, 100k | generator draw order — the population is inserted as drawn, neither sorted nor shuffled | `pop` pre-built shuffled probes per cell, wrapping counter (no `%`) | 50% (`contains`, `rank`, map lookup); N/A for `select` (probed by index) and `scan` (full iteration) | Same generator as the population, rejected on membership, bounded budget that panics on exhaustion; monotonic `sparse`/`dense` start the candidate stream at offset >= N | `black_box(contains)` / `black_box(get().copied())` | Clean: containers, key vectors and probe streams built outside `b.iter`; the insert cell uses `iter_batched(PerIteration)` and returns the container so Drop lands post-batch | Key and payload widths symmetric (`u64` keys, `u64` values across Expanse / hashbrown / `BTreeMap`); rank aligned (`count_below(k+1)` is exactly Roaring's inclusive `rank(k)`); one shared probe stream per cell. **Disclosed and NOT eliminated**: the key domain is 32-bit because `RoaringBitmap` is definitionally a `u32` set. Nothing is truncated (every cast widens), but zero-extension gives the Expanse arm four degenerate single-child levels before a discriminating byte, a cost Roaring does not pay — so **no cell here is comparable to a 64-bit cell elsewhere in the repo**. `sparse` here is a stride of 1000 in a 32-bit space, not the `i << 40` the rest of the repo means by the word | Criterion estimate | ⚠️ **PARTIAL — probe defects fixed, domain asymmetry disclosed** `[verified: CODE READ + RUN]`: was **DEFECT (Class 2, 5)**. Fixed: 100% hit rate on every lookup cell (now a pre-built, pre-shuffled 50/50 stream), the loop-carried `%` inside every timed window, `HashMap<u32, u32>` against `u64`-keyed rivals (§8.16), and `count_below` vs inclusive `rank` comparing two different quantities. **Not fixed**: "32-bit key truncation" was a mis-diagnosis — there is no truncation — and the real 32-bit *domain* asymmetry is inherent to pairing against Roaring, so it is disclosed in `arm_symmetry`, not removed. |
 | [`crates/expanse/benches/compare.rs`](../crates/expanse/benches/compare.rs) | 10k, 1M, 4M. Distributions: the four TESTING.md classes everywhere; the point-lookup groups (`set_lookup`, `map_get`) also run `rand22`, `rand22_bswap`, `ascii_upper`, `ascii_alnum` and `stride64` (`workload_common::KeyGen`). The two 22-bit classes draw with repetition, so from the shared seed their 1M populations hold 890,427 distinct keys and their 10k ones 9,986 (pinned in `tests/test_workload_common.rs`) | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build | 4096 (10k/1M) / 2M (4M), looped | Hit and miss measured as separate arms (`hit`, `miss`): 100% and 0% per arm, `set_lookup` and `map_get` both; `map_get_cold_dram` likewise | Same generator as the population, resumed at offset >= N, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`) | `black_box(get())` | Clean: `bench_insert` uses `iter_batched(PerIteration)` and returns the built container, so Drop lands post-batch | Asymmetric: `std::collections` `HashSet`/`HashMap` with the default `RandomState` (SipHash-1-3, not a fast hasher; every published `core_compare` table names it) vs `BTree` vs `Expanse`. The foldhash hashbrown baseline is `hashbrown_*` | Criterion estimate | ✅ **RESOLVED in #470 — was DEFECT (Class 1, 2, 3, 4, 5)** `[verified: CODE READ]`: 4k probes fit in L1/L2; XOR misses; Drop inside timed insert. |
 | [`crates/expanse/benches/concurrency.rs`](../crates/expanse/benches/concurrency.rs) | Half the keyspace, distinct keys drawn until present: 1M over 2M (map, set), 200k over 400k (blob arms), 100k over 200k route strings (string arms) — the occupancy the mixed workloads' write bit holds; `SyncExpanseMap32` arm: 4,096 draws over an 8k keyspace whose upper 4,096 keys the writer churns (32-bit); update arms: the map, string and blob prefills above | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; prefill and the concurrent stream both draw from the bounded-keyspace PRNG | Continuous stream, a fresh one per window; `EXPANSE_BENCH_ROUNDS` interleaved 500 ms windows per thread count (Williams order), all on one prefilled structure per engine and workload, run by one worker pool | 50% at 100% read (half the keyspace is present). Under a mix a write inserts or removes a uniform key on an independent coin, so occupancy stays at half and 0.25 of writes remove a present key; `mixed_concurrency.py` refuses a window more than 0.05 from that share (#1280). Until #1280 writes inserted even keys and removed odd ones, which left every removal a miss and every insert an overwrite after the first window. Update arms: 100% — every update's key is drawn from the prefill and nothing removes it | Bounded keyspace random stream | `black_box(sink)` | Clean (`run_rounds`): a window starts at a barrier after thread creation and per-thread setup, and its rates divide by its own elapsed time; the `sync32` arm reads each thread's CPU and core before the barrier and after the timed loop (#1292) | Symmetric within three key types, not across them: u64 → u64 (`SyncExpanseMap`, `SyncExpanseSet`, with no third-party arm), u64 → 128-byte payload and u32 (`SyncExpanseBlobMap`, `Mutex<ExpanseBlobMap>`, `RwLock<BTreeMap>`, `SkipMap`), and 37-byte string keys → u64 (`SyncExpanseStrMap`, `SyncExpanseBytesMap`, their `Mutex` twins, `DashMap`). Compare arms only within a key type. Reclamation differs by arm and is inside every rate: `BTreeMap` frees a replaced or removed `Vec` inline under its write lock, `SkipMap` defers node reclamation to crossbeam-epoch collection on the worker threads, and the two Expanse blob arms compact their arena on the shared trigger `BLOB_COMPACT_APPENDS` (count and arena bytes published per window). `DashMap` clones its key on every insert; the `Mutex` string arms draw their op choice inside the lock. The update arms pair within an engine (`<e>_update` against `<e>_update_held`): identical prefill, key stream, read function, exchange and retry loop, and one registered reader per thread in both; they differ by the per-call registration and drop `update` makes. The blob pair (`blob_update` against `blob_update_held`) is symmetric the same way, on the blob key type: the same copy-and-advance closure, the same owned-copy read, and the same compaction trigger in both arms. | Tables: mean ops/sec over a thread count's windows; `EXPANSE_BENCH_SAMPLES` carries every window for BCa 95% intervals (`docs/benchmarks/concurrency/scripts/mixed_concurrency.py`); update arms: per-round paired `T_held / T_update` with a BCa 95% interval (`mixed_concurrency.py --update-cells`) | **MEASURED** `[verified: RUN (reference host, runs 36658309874 and 36661955960, commit f9853201)]`: every cell of both runs, with its BCa interval, is in `docs/benchmarks/concurrency/README.md` §12; report-only, no gate is pre-registered on it. No run before #1280 measured this workload. Update arms: **PENDING** — pre-registered in `docs/benchmarks/concurrency/METHODOLOGY.md` §39, no reference-host run yet ([#1417](https://github.com/orieg/expanse/issues/1417)); blob update arms: **PENDING** — pre-registered in `METHODOLOGY.md` §41, no reference-host run yet ([#1575](https://github.com/orieg/expanse/issues/1575)) |
@@ -2716,9 +2839,9 @@ here; how the runner is stood up and triggered is an operations concern.
 
 | dist | set 1k | set 100k | set 1M | map 1M | |
 |---|---|---|---|---|---|
-| sequential | 0.32 | 0.07 | **0.07** | 8.56 | full-expanse + bitmap-leaf compression |
+| sequential | 0.26 | 0.07 | **0.06** | 8.56 | full-expanse + bitmap-leaf compression; was 0.32 / 0.07 / 0.07 while a full bitmap leaf split down to level 1 kept its node instead of becoming `FullExpanse` (#1918) |
 | clustered 256-run | 0.38 | 0.37 | **0.36** | 8.61 | was 1.34 before leaf-targeted narrow pointers — a 3.7× improvement |
-| clustered 4096-run | 0.32 | 0.12 | **0.12** | 8.60 | was 0.64 / 0.20 / 0.19 before **branch-targeted** narrow pointers (divergence-level branch placement + `split_skip`) |
+| clustered 4096-run | 0.26 | 0.10 | **0.10** | 8.60 | was 0.64 / 0.20 / 0.19 before **branch-targeted** narrow pointers (divergence-level branch placement + `split_skip`), and 0.32 / 0.12 / 0.12 before the split converted a full bitmap leaf to `FullExpanse` (#1918) |
 | random | 13.50 | 14.85 | 8.21 | 17.58 | not part of the dense/clustered target. **Density-dependent** — the only row that is: λ = N / 2¹⁶ = 0.02 · 1.53 · **15.26** (48% of `LEAF_CAP`); see below |
 | sparse `i << 40` | 16.83 | 16.32 | **16.31** | 16.31 | one 16-byte edge per isolated key — the structural floor, not a chain cost (immediates absorb the remainders) |
 

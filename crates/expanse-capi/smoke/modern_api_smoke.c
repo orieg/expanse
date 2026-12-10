@@ -831,12 +831,26 @@ int main(void) {
     size_t owner_len = 0;
     assert(expanse_dnsmap_predecessor_name(zone, www_upper, sizeof www_upper, owner, &owner_len, &v));
     assert(owner_len == sizeof www && memcmp(owner, www, sizeof www) == 0 && v == 3);
+    /* Ordered walk: first name, then successors from a second buffer. */
+    uint8_t next[EXPANSE_DNS_WIRE_NAME_MAX];
+    size_t next_len = 0;
+    assert(expanse_dnsmap_first_name(zone, owner, &owner_len, &v));
+    assert(owner_len == sizeof apex && memcmp(owner, apex, sizeof apex) == 0 && v == 1);
+    assert(expanse_dnsmap_successor_name(zone, owner, owner_len, next, &next_len, &v));
+    assert(next_len == sizeof www && memcmp(next, www, sizeof www) == 0 && v == 3);
+    assert(!expanse_dnsmap_successor_name(zone, next, next_len, owner, &owner_len, &v));
+    assert(expanse_dnsmap_successor_name(zone, mail, sizeof mail, next, &next_len, &v) && v == 3);
     assert(expanse_dnsmap_mem_used(zone) > 0);
     (void) expanse_dnsmap_shrink_to_fit(zone);
     assert(expanse_dnsmap_remove(zone, www, sizeof www, &v) && v == 3);
     assert(!expanse_dnsmap_remove(zone, www, sizeof www, &v));
     assert(expanse_dnsmap_len(zone) == 1);
+    expanse_dnsmap_clear(zone);
+    assert(expanse_dnsmap_len(zone) == 0 && expanse_dnsmap_mem_used(zone) == 0);
+    assert(!expanse_dnsmap_first_name(zone, owner, &owner_len, &v));
+    assert(expanse_dnsmap_insert(zone, mail, sizeof mail, 4, NULL) == EXPANSE_DNS_INSERT_INSERTED);
+    assert(expanse_dnsmap_len(zone) == 1);
     expanse_dnsmap_free(zone);
-    printf("dnsmap: insert status, case folding, closest encloser, predecessor ok\nok\n");
+    printf("dnsmap: insert status, case folding, closest encloser, predecessor, walk, clear ok\nok\n");
     return 0;
 }

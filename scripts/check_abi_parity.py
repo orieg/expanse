@@ -286,7 +286,7 @@ PYTHON_FEATURE_MAPPING: Dict[str, str] = {
     "expanse_ordered_bytesmap_prev_at_or_before": "ordered_bytesmap.rs",
     "expanse_ordered_bytesmap_prev_before": "ordered_bytesmap.rs",
 
-    # DnsMap (11 functions)
+    # DnsMap (14 functions)
     "expanse_dnsmap_new": "dnsmap.rs",
     "expanse_dnsmap_free": "dnsmap.rs",
     "expanse_dnsmap_insert": "dnsmap.rs",
@@ -298,6 +298,9 @@ PYTHON_FEATURE_MAPPING: Dict[str, str] = {
     "expanse_dnsmap_closest_encloser": "dnsmap.rs",
     "expanse_dnsmap_predecessor": "dnsmap.rs",
     "expanse_dnsmap_predecessor_name": "dnsmap.rs",
+    "expanse_dnsmap_first_name": "dnsmap.rs",
+    "expanse_dnsmap_successor_name": "dnsmap.rs",
+    "expanse_dnsmap_clear": "dnsmap.rs",
     # Shared string, bytes, ordered-bytes and blob maps (#1538)
     "expanse_sync_strmap_new": "sync_strmap.rs",
     "expanse_sync_strmap_free": "sync_strmap.rs",
@@ -558,7 +561,7 @@ NODE_FEATURE_MAPPING: Dict[str, str] = {
     "expanse_ordered_bytesmap_prev_at_or_before": "ordered_bytesmap.rs",
     "expanse_ordered_bytesmap_prev_before": "ordered_bytesmap.rs",
 
-    # DnsMap (11 functions)
+    # DnsMap (14 functions)
     "expanse_dnsmap_new": "dnsmap.rs",
     "expanse_dnsmap_free": "dnsmap.rs",
     "expanse_dnsmap_insert": "dnsmap.rs",
@@ -570,6 +573,9 @@ NODE_FEATURE_MAPPING: Dict[str, str] = {
     "expanse_dnsmap_closest_encloser": "dnsmap.rs",
     "expanse_dnsmap_predecessor": "dnsmap.rs",
     "expanse_dnsmap_predecessor_name": "dnsmap.rs",
+    "expanse_dnsmap_first_name": "dnsmap.rs",
+    "expanse_dnsmap_successor_name": "dnsmap.rs",
+    "expanse_dnsmap_clear": "dnsmap.rs",
 
     # SyncStrMap (22 functions, sync_maps.rs)
     "expanse_sync_strmap_compare_exchange": "sync_maps.rs",

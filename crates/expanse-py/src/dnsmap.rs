@@ -172,6 +172,42 @@ impl ExpanseDnsMap {
             .map(|(len, v)| (PyBytes::new(py, &out[..len]).into_any().unbind(), v)))
     }
 
+    // abi-parity: expanse_dnsmap_first_name
+    /// The first stored name in canonical order, as `(wire_name, value)`, or None on an empty map.
+    ///
+    /// With `successor_name` it walks the map holding nothing but the last name seen, so the map
+    /// may change between calls.
+    pub fn first_name(&self, py: Python<'_>) -> Option<(Py<PyAny>, u64)> {
+        let mut out = [0u8; WIRE_NAME_MAX];
+        self.inner
+            .first_name(&mut out)
+            .map(|(len, v)| (PyBytes::new(py, &out[..len]).into_any().unbind(), v))
+    }
+
+    // abi-parity: expanse_dnsmap_successor_name
+    /// The least stored name strictly after `name` in canonical order, as `(wire_name, value)`.
+    ///
+    /// `name` need not be stored. The name comes back in lower case. None when no stored name is
+    /// after `name`, or when `name` is not a wire name.
+    pub fn successor_name(
+        &self,
+        py: Python<'_>,
+        name: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<(Py<PyAny>, u64)>> {
+        let n = extract_wire_name(name)?;
+        let mut out = [0u8; WIRE_NAME_MAX];
+        Ok(self
+            .inner
+            .successor_name(&n, &mut out)
+            .map(|(len, v)| (PyBytes::new(py, &out[..len]).into_any().unbind(), v)))
+    }
+
+    // abi-parity: expanse_dnsmap_clear
+    /// Removes every name and gives the map's memory back; `mem_used()` reads 0 afterwards.
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
     // abi-parity: expanse_dnsmap_mem_used
     /// Heap bytes the map's nodes and blocks hold.
     pub fn mem_used(&self) -> usize {

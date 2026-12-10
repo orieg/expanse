@@ -117,6 +117,9 @@ var (
 	expanse_dnsmap_closest_encloser func(mapPtr uintptr, name unsafe.Pointer, len uintptr, offsetOut *uintptr, valueOut *uint64) bool
 	expanse_dnsmap_predecessor      func(mapPtr uintptr, name unsafe.Pointer, len uintptr, valueOut *uint64) bool
 	expanse_dnsmap_predecessor_name func(mapPtr uintptr, name unsafe.Pointer, len uintptr, nameOut *uint8, nameLenOut *uintptr, valueOut *uint64) bool
+	expanse_dnsmap_clear            func(mapPtr uintptr)
+	expanse_dnsmap_first_name       func(mapPtr uintptr, nameOut *uint8, nameLenOut *uintptr, valueOut *uint64) bool
+	expanse_dnsmap_successor_name   func(mapPtr uintptr, name unsafe.Pointer, len uintptr, nameOut *uint8, nameLenOut *uintptr, valueOut *uint64) bool
 )
 
 // StrMap
@@ -444,6 +447,9 @@ func bindSymbols(h *LibraryHandle) error {
 		{&expanse_dnsmap_closest_encloser, "expanse_dnsmap_closest_encloser"},
 		{&expanse_dnsmap_predecessor, "expanse_dnsmap_predecessor"},
 		{&expanse_dnsmap_predecessor_name, "expanse_dnsmap_predecessor_name"},
+		{&expanse_dnsmap_first_name, "expanse_dnsmap_first_name"},
+		{&expanse_dnsmap_successor_name, "expanse_dnsmap_successor_name"},
+		{&expanse_dnsmap_clear, "expanse_dnsmap_clear"},
 
 		// StrMap
 		{&expanse_strmap_new, "expanse_strmap_new"},

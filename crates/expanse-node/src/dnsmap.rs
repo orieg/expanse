@@ -142,6 +142,43 @@ impl ExpanseDnsMap {
                 value: BigInt::from(value),
             })
     }
+
+    // abi-parity: expanse_dnsmap_first_name
+    /// First stored name in canonical order (returned in lower case) with its value, or `null`
+    /// on an empty map. With `successorName` it walks the map holding only the last name seen.
+    #[napi]
+    pub fn first_name(&self) -> Option<DnsMapEntry> {
+        let mut out = [0u8; WIRE_NAME_MAX];
+        self.inner
+            .first_name(&mut out)
+            .map(|(len, value)| DnsMapEntry {
+                name: Buffer::from(&out[..len]),
+                value: BigInt::from(value),
+            })
+    }
+
+    // abi-parity: expanse_dnsmap_successor_name
+    /// Least stored name strictly after `name` in canonical order (returned in lower case) with
+    /// its value, or `null` when none is after it or `name` is not a wire name. `name` need not
+    /// be stored, so the map may change between calls of a walk.
+    #[napi]
+    pub fn successor_name(&self, name: WireNameInput) -> Option<DnsMapEntry> {
+        let bytes = wire_name_to_slice(&name);
+        let mut out = [0u8; WIRE_NAME_MAX];
+        self.inner
+            .successor_name(bytes, &mut out)
+            .map(|(len, value)| DnsMapEntry {
+                name: Buffer::from(&out[..len]),
+                value: BigInt::from(value),
+            })
+    }
+
+    // abi-parity: expanse_dnsmap_clear
+    /// Removes every name and gives the map's memory back; `memUsed()` reads `0n` afterwards.
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
 }
 
 impl Default for ExpanseDnsMap {
