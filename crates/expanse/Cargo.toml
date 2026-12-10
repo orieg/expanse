@@ -149,13 +149,6 @@ ablation-unlocked-plain-acct = []
 # promotion, so the default can itself be ablated. A deferred tree's sharded
 # accounting is the same in both builds.
 ablation-locked-plain-acct = []
-# Diagnostic-only inverse of the lockstep batched lookup (
-# AGENTS.md §2.7): `ExpanseMap::get_batch`, `ExpanseSet::contains_batch` and
-# `get::{get_map_batch, test_set_batch}` run the round-robin driver at
-# `get::BATCH_WIDTH` again instead of the lockstep driver at
-# `get::LOCKSTEP_GROUP` in `PF_SCALAR_NOHINT` mode, so the default can itself
-# be ablated. Results are identical in both builds.
-ablation-roundrobin-batch = []
 
 
 [dependencies]

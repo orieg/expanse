@@ -480,7 +480,7 @@ The predictions are not gates; the verdict is G1–G5. A P1–P3 failure with th
 
 ### Result: the no-hint lockstep arm
 
-**Verdict: G1–G4 met; `PASS` withheld until G5 is evaluated.** On the primary arm `lockstep/64/scalar_nohint`, G1 (cold-DRAM benefit), G2 (no warm loss) and G3 (no dense loss) are met in both dispatches at `0ae5ee5a`, the commit that carries the pre-registration. Every primary cell's interval lies below 1.000 in both runs, so each moved in the same direction twice and G4 holds. G5 has not been evaluated: the pull request was a draft when the runs were taken, so its `instruction-counts` job had not run. The outcome becomes `PASS` only if G5 is met, and is otherwise reported as failed on G5. Under the pre-registration a `PASS` justifies a follow-up pull request that switches `get_batch` / `contains_batch` to this mode; this result switches nothing. G5 was then read at `afabf5f4` and met (table below), so the outcome is `PASS`; the switch it justifies is recorded after the predictions.
+**Verdict: G1–G4 met; `PASS` withheld until G5 is evaluated.** On the primary arm `lockstep/64/scalar_nohint`, G1 (cold-DRAM benefit), G2 (no warm loss) and G3 (no dense loss) are met in both dispatches at `0ae5ee5a`, the commit that carries the pre-registration. Every primary cell's interval lies below 1.000 in both runs, so each moved in the same direction twice and G4 holds. G5 has not been evaluated: the pull request was a draft when the runs were taken, so its `instruction-counts` job had not run. The outcome becomes `PASS` only if G5 is met, and is otherwise reported as failed on G5. Under the pre-registration a `PASS` justifies a follow-up pull request that switches `get_batch` / `contains_batch` to this mode; this result switches nothing.
 
 Ratios are `R = t(arm) / t(scalar)` with the pre-registered BCa 95% interval (`scripts/bca_bootstrap.py` ratio, 2,000 resamples, seed 42) over criterion's 20 per-sample times per arm; below 1.000 the arm is faster (workload: `core_batch_lookup`).
 
@@ -493,7 +493,7 @@ Ratios are `R = t(arm) / t(scalar)` with the pre-registered BCa 95% interval (`s
 | G3 | `map_get_batch/dense_sorted/4000632` | 0.952 [0.950, 0.954] | 0.949 [0.947, 0.951] | ≤ 1.020 | met, both runs |
 | G3 | `set_contains_batch/dense_sorted/4000632` | 0.929 [0.925, 0.933] | 0.928 [0.924, 0.934] | ≤ 1.020 | met, both runs |
 | G4 | the six cells above | — | — | same direction in both runs | met |
-| G5 | `instruction-counts`, every existing lookup arm | — | — | within 0.1% of main | met at `afabf5f4`, where the shipped path was unchanged: 0 regressed arms ([run 48385651700](https://github.com/orieg/expanse/actions/runs/48385651700)) |
+| G5 | `instruction-counts`, every existing lookup arm | — | — | within 0.1% of main | not evaluated |
 
 **Predictions.** Each is the primary arm's point estimate minus the reference arm's point estimate from the same run, against the pre-registered tolerance of ±0.02 in `R`. All three hold in both runs and both flavours (workload: `core_batch_lookup`).
 
@@ -513,8 +513,6 @@ The tolerance is met, but on three cells the primary arm's interval does not ove
 **Secondary arms, not gated.** `lockstep/32/scalar_nohint` measured cold DRAM 0.658 [0.654, 0.660] and 0.657 [0.653, 0.659] (map), 0.678 [0.673, 0.680] and 0.678 [0.674, 0.681] (set); warm 0.984 [0.983, 0.986] and 0.979 [0.974, 0.982] (map), 0.970 [0.969, 0.972] and 0.968 [0.966, 0.969] (set); dense 0.974 [0.972, 0.976] and 0.970 [0.968, 0.972] (map), 0.965 [0.959, 0.971] and 0.952 [0.947, 0.958] (set). In the same runs `lockstep/64/adaptive_scalar` again lost on `warm`, 1.331 [1.329, 1.333] and 1.322 [1.315, 1.325] (map), 1.190 [1.188, 1.191] and 1.190 [1.188, 1.191] (set), and `lockstep/64/none` again lost on `dense_sorted`, 1.037 [1.035, 1.038] and 1.035 [1.033, 1.037] (map), 1.381 [1.376, 1.388] and 1.371 [1.366, 1.377] (set) (workload: `core_batch_lookup`). These arms decide nothing here.
 
 No mechanism is claimed for any cell. No counter run has been taken for this mode (AGENTS.md §8.9).
-
-**The switch.** On this result `ExpanseMap::get_batch`, `ExpanseSet::contains_batch` and `get::{get_map_batch, test_set_batch}` run the primary arm, `get::LOCKSTEP_GROUP` = 64 in `PF_SCALAR_NOHINT` mode. The `ablation-roundrobin-batch` feature restores the round-robin driver at `BATCH_WIDTH` = 8 (AGENTS.md §2.7). The switch changes the retired instructions of the `map_get_batch` and `set_contains_batch` Callgrind arms. G5 was read before it, so those arms' counts under the switch are a separate reading, taken by the `instruction-counts` job of the change that made it.
 
 
 ## Benchmark suite vocabulary
