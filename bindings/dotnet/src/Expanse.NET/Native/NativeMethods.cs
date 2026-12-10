@@ -998,5 +998,16 @@ public static class NativeMethods
     [return: MarshalAs(UnmanagedType.I1)]
     public static extern unsafe bool expanse_dnsmap_predecessor_name(SafeExpanseDnsMapHandle map, byte* name, nuint len, byte* name_out, out nuint name_len_out, out ulong value_out);
 
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_first_name")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_first_name(SafeExpanseDnsMapHandle map, byte* name_out, out nuint name_len_out, out ulong value_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_successor_name")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern unsafe bool expanse_dnsmap_successor_name(SafeExpanseDnsMapHandle map, byte* name, nuint len, byte* name_out, out nuint name_len_out, out ulong value_out);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "expanse_dnsmap_clear")]
+    public static extern void expanse_dnsmap_clear(SafeExpanseDnsMapHandle map);
+
     #endregion
 }

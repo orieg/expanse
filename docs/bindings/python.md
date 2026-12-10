@@ -240,6 +240,8 @@ assert om.prev_before(b"user:42") == (b"\x00\xff", 1)
 | `del map[name]`, `remove` | `_remove` |
 | `closest_encloser` | `_closest_encloser` |
 | `predecessor`, `predecessor_name` | `_predecessor`, `_predecessor_name` |
+| `first_name`, `successor_name` | `_first_name`, `_successor_name` |
+| `clear` | `_clear` |
 | `len`, `mem_used`, `shrink_to_fit` | `_len`, `_mem_used`, `_shrink_to_fit` |
 
 ```python
@@ -260,7 +262,9 @@ assert zone.predecessor_name(b"\x04mail\x07example\x03com\x00") == (b"\x07exampl
 - **Names are wire names, never text.** A `str` raises `TypeError`: text has no single wire form (escapes, internationalised labels), so the caller converts it, for example with `dns.name.from_text(...).to_wire()` from dnspython.
 - **Only storing validates.** `insert` and `map[name] = val` raise `ValueError` when the bytes are not a wire name (empty or missing the root label, a length octet above 63, longer than 255 octets). Every other call treats such bytes as an absent name: `get` returns `None`, `in` is false, `map[name]` raises `KeyError`.
 - **`predecessor_name` returns owned `bytes`**, in lower case whatever case the name was inserted in. The C call's fixed 255-byte buffer is internal to the binding.
-- **No iteration, `clear` or shared form.** The Rust type has none; the class is single-threaded like `ExpanseMap`.
+- **Ordered walk by `first_name` and `successor_name`.** `first_name()` returns the first `(wire_name, value)` in canonical order, `successor_name(name)` the least one strictly after `name`, which need not be stored; both return `None` at the end. A walk holds nothing but the last name, so the map may change between calls. There is no `__iter__`.
+- **`clear()`** removes every name and gives the map's memory back: `mem_used()` reads 0 afterwards.
+- **No shared form.** The class is single-threaded like `ExpanseMap`.
 
 ---
 

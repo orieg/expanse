@@ -1331,4 +1331,53 @@ test('ExpanseDnsMap roundtrip, case folding, closestEncloser, predecessor, and w
   assert.strictEqual(zone.size(), 0n);
 });
 
+test('ExpanseDnsMap ordered walk (firstName, successorName) and clear', () => {
+  const zone = new ExpanseDnsMap();
+  assert.strictEqual(zone.firstName(), null);
+  const names = ['www.example.com', 'example.com', 'org', 'A.example.com', 'z.org'];
+  names.forEach((n, i) => zone.set(wireName(n), BigInt(i)));
+  const want = [
+    ['example.com', 1n],
+    ['a.example.com', 3n],
+    ['www.example.com', 0n],
+    ['org', 2n],
+    ['z.org', 4n],
+  ];
+
+  const seen = [];
+  for (let cur = zone.firstName(); cur !== null; cur = zone.successorName(cur.name)) {
+    seen.push(cur);
+  }
+  assert.strictEqual(seen.length, want.length);
+  seen.forEach((e, i) => {
+    assert(e.name.equals(wireName(want[i][0])), `walk[${i}]`);
+    assert.strictEqual(e.value, want[i][1]);
+  });
+
+  // Strictly after, absent probes allowed, invalid probes report null.
+  const next = zone.successorName(wireName('MAIL.example.com'));
+  assert(next !== null && next.name.equals(wireName('www.example.com')) && next.value === 0n);
+  assert.strictEqual(zone.successorName(wireName('z.org')), null);
+  assert.strictEqual(zone.successorName(Buffer.from([0xc0, 0x0c])), null);
+  assert.strictEqual(zone.successorName(Buffer.alloc(0)), null);
+
+  // A walk that deletes the name it holds still visits every later name.
+  let visited = 0;
+  for (let cur = zone.firstName(); cur !== null; cur = zone.successorName(cur.name)) {
+    assert.strictEqual(zone.delete(cur.name), true);
+    visited += 1;
+  }
+  assert.strictEqual(visited, want.length);
+  assert.strictEqual(zone.size(), 0n);
+
+  names.forEach((n, i) => zone.set(wireName(n), BigInt(i)));
+  assert(zone.memUsed() > 0n);
+  zone.clear();
+  assert.strictEqual(zone.size(), 0n);
+  assert.strictEqual(zone.memUsed(), 0n);
+  assert.strictEqual(zone.firstName(), null);
+  assert.strictEqual(zone.set(wireName('example.org'), 5n), null);
+  assert.strictEqual(zone.size(), 1n);
+});
+
 console.log('\nAll 12 test suites passed successfully! 🎉');
