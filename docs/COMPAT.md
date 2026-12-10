@@ -154,8 +154,8 @@ one that does not link, and a link error names the gap at build time.
 
 | Configuration | Cargo invocation | Exported C symbols |
 |---|---|---|
-| 64-bit, `std` (default) | `cargo build -p expanse-capi` | 290 |
-| 64-bit, `no_std` | `--no-default-features` | 175 |
+| 64-bit, `std` (default) | `cargo build -p expanse-capi` | 293 |
+| 64-bit, `no_std` | `--no-default-features` | 178 (derived, unmeasured) |
 | 32-bit (any) | `--no-default-features --target riscv32imc-unknown-none-elf` | 70 |
 
 (Counts measured from `llvm-nm --defined-only` on the built artifacts — the
@@ -206,6 +206,13 @@ eleven, the parent was not built) and the 64-bit `no_std` row from 164 to 175
 (`llvm-nm --defined-only --extern-only` on the `x86_64-unknown-none` staticlib
 built with `--features embedded-panic-handler`); the 32-bit row is unchanged
 by construction, because the DNS map compiles only on 64-bit targets.
+`expanse_dnsmap_first_name`, `_successor_name` and `_clear` took the 64-bit
+`std` row from 290 to 293 (`nm -D --defined-only` on an x86-64 Linux release
+`libexpanse.so`, counting `T` symbols: 293 in all, 14 of them
+`expanse_dnsmap_*`; the parent was not built). The 64-bit `no_std` row is
+derived, not measured: `dnsmap_walk.rs` is gated on the pointer width only,
+as `dnsmap.rs` is, so it adds the same three symbols there; the 32-bit row is
+unchanged by construction.
 Reproduce with the invocations above; the 32-bit row needs
 `--features embedded-panic-handler`, as the CI job does.)
 
@@ -363,8 +370,8 @@ Modern features (optimistic concurrent reads, iterators, arena controls) are exp
 ### DNS name map C handle (`expanse_dnsmap_*`)
 
 `expanse_dnsmap_t` is the C handle of `ExpanseDnsMap`
-(`crates/expanse-capi/src/dnsmap.rs`, `expanse_dnsmap(3)`): eleven entry
-points, 64-bit builds only, with and without `std`. It is single-threaded
+(`crates/expanse-capi/src/dnsmap.rs` and `dnsmap_walk.rs`,
+`expanse_dnsmap(3)`): fourteen entry points, 64-bit builds only, with and without `std`. It is single-threaded
 and has no shared form.
 
 - **Names** are `(const void *name, size_t len)`: an absolute, uncompressed
@@ -379,21 +386,35 @@ and has no shared form.
   `_get`, `_remove`, `_closest_encloser`, `_predecessor` and
   `_predecessor_name` treat such a byte string as an absent name and return
   false, as the Rust methods return `None`.
-- **No `_contains`, `_clear`, `_mem_held`, `_slot` or `_ins_slot`.** The Rust
-  type has none of them. `expanse_dnsmap_get` with a null `value_out` is the
+- **No `_contains`, `_mem_held`, `_slot` or `_ins_slot`.** The Rust type has
+  none of them. `expanse_dnsmap_get` with a null `value_out` is the
   membership test.
 - **`expanse_dnsmap_predecessor_name` writes into a caller buffer of fixed
   size** (`AGENTS.md` §2.4: no library-owned buffer). `name_out` must
   be writable for `EXPANSE_DNS_WIRE_NAME_MAX` bytes whatever the length of
   the name found, because the engine rebuilds the name in place there; the
   length comes back through `name_len_out`. A null `name_out` returns false.
+- **Ordered traversal is stateless: `expanse_dnsmap_first_name` and
+  `expanse_dnsmap_successor_name`** (`dnsmap_walk.rs`) write the first
+  stored name, or the least stored name strictly after the argument, under
+  the `_predecessor_name` buffer contract. There is no cursor object and no
+  library-owned or thread-local name buffer (`AGENTS.md` §2.3, §2.4): the
+  caller passes each name found back as the next argument, from a second
+  buffer since `name_out` may not overlap `name`. Each call is a lookup from
+  the root, so inserts and removals between calls are allowed and the walk
+  visits every name after the one it holds that is stored when it gets
+  there. A byte string that is not a wire name has no successor.
+- **`expanse_dnsmap_clear`** removes every name and returns the map's blocks
+  and kept pages to the system allocator, so `_mem_used` reads 0; the handle
+  stays live and takes inserts as a new map does. Null is a no-op.
 - **Bindings.** Python (`ExpanseDnsMap`, `crates/expanse-py/src/dnsmap.rs`,
   `docs/bindings/python.md` §3.7), Node.js (`ExpanseDnsMap`,
   `crates/expanse-node/src/dnsmap.rs`), Go (`DnsMap`, `bindings/go/dnsmap*.go`),
   Java (`ExpanseDnsMap`, `docs/bindings/java.md` §4.2), and .NET
   (`ExpanseDnsMap`, `bindings/dotnet/src/Expanse.NET/ExpanseDnsMap.cs`) all
-  wrap the eleven symbols (#1875, #1877), giving 246/246 C ABI parity across
-  all five checked SDKs.
+  wrap the fourteen symbols (#1875, #1877; the walk and `clear` refs #1906),
+  giving 249/249 C ABI parity across all five checked SDKs
+  (`scripts/check_abi_parity.py`).
 
 ### `expanse_blob_map_get_into` refuses a short buffer (`expanse.h` behaviour change)
 
@@ -820,7 +841,7 @@ Status: **all four families exported** — Judy1, JudyL, JudySL, JudyHS — with
 | **`ExpanseBytesMap` (JudyHS)** | `expanse_bytesmap_*` (12 fns) | `ExpanseBytesMap` | `ExpanseBytesMap` | `ExpanseBytesMap` | `ExpanseBytesMap` | `ExpanseBytesMap` | `BytesMap` / `ExpanseBytesMap` | `Expanse::BytesMap` |
 | **`ExpanseStrMap` (JudySL)** | `expanse_strmap_*` (19 fns) | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `StrMap` / `ExpanseStrMap` | `Expanse::StrMap` |
 | **`ExpanseOrderedBytesMap` (#808)** | `expanse_ordered_bytesmap_*` (19 fns) | `ExpanseOrderedBytesMap` | `ExpanseOrderedBytesMap` | `ExpanseOrderedBytesMap` | `ExpanseOrderedBytesMap` | `ExpanseOrderedBytesMap` | Follow-up | Follow-up |
-| **`ExpanseDnsMap` (DNS names)** | `expanse_dnsmap_*` (11 fns) | `ExpanseDnsMap` | `ExpanseDnsMap` | `ExpanseDnsMap` | `ExpanseDnsMap` | `ExpanseDnsMap` | Follow-up | Follow-up |
+| **`ExpanseDnsMap` (DNS names)** | `expanse_dnsmap_*` (14 fns) | `ExpanseDnsMap` | `ExpanseDnsMap` | `ExpanseDnsMap` | `ExpanseDnsMap` | `ExpanseDnsMap` | Follow-up | Follow-up |
 | **StrMap truncation-aware nav** | `expanse_strmap_*_ex` (6 fns) | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `ExpanseStrMap` | `StrMap` | `Expanse::StrMap` |
 | **`SyncExpanseSet` (OCC Set)**| `expanse_sync_set_*` (11 fns; none is an ordered read: the Rust reader-handle ordered reads of #1194 have no C entry point, and the bindings none) | `SyncExpanseSet` | `SyncExpanseSet` | `SyncExpanseSet` | `SyncExpanseSet` | `SyncExpanseSet` | `SyncSet` | Via C ABI |
 | **`SyncExpanseMap` (OCC Map)**| `expanse_sync_map_*` (20 fns, 6 of them reader-handle ordered reads) | `SyncExpanseMap` | `SyncExpanseMap` | `SyncExpanseMap` | `SyncExpanseMap` | `SyncExpanseMap` | `SyncMap` | Via C ABI |

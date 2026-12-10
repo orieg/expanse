@@ -801,6 +801,23 @@ bool     expanse_dnsmap_predecessor(const expanse_dnsmap_t *map, const void *nam
 bool     expanse_dnsmap_predecessor_name(const expanse_dnsmap_t *map, const void *name, size_t len,
                                          uint8_t *name_out, size_t *name_len_out,
                                          uint64_t *value_out);
+/*
+ * Ordered traversal in canonical order. _first_name writes the first stored
+ * name; _successor_name the least stored name strictly after `name`, which
+ * need not be stored. Both write the wire name, in lower case, to `name_out`
+ * under the same contract as _predecessor_name (writable for
+ * EXPANSE_DNS_WIRE_NAME_MAX bytes, no overlap with `name`). A walk keeps no
+ * state in the library: pass each name found back as the next `name`, from a
+ * second buffer. Each call is a lookup from the root, so inserts and removals
+ * between calls are allowed.
+ */
+bool     expanse_dnsmap_first_name(const expanse_dnsmap_t *map, uint8_t *name_out,
+                                   size_t *name_len_out, uint64_t *value_out);
+bool     expanse_dnsmap_successor_name(const expanse_dnsmap_t *map, const void *name, size_t len,
+                                       uint8_t *name_out, size_t *name_len_out,
+                                       uint64_t *value_out);
+/* Removes every name and returns the map's memory; _mem_used reads 0 after. */
+void     expanse_dnsmap_clear(expanse_dnsmap_t *map);
 
 
 /* ---- Concurrent types: one writer, optimistic readers ---------------- */

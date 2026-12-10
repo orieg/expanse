@@ -40,7 +40,7 @@ pub enum ExpanseDnsInsertStatus {
 /// Reads a `(pointer, length)` wire-name argument. A null pointer is legal
 /// only with a zero length, which is not a wire name and is judged as one.
 #[inline]
-unsafe fn name<'a>(name: *const c_void, len: usize) -> Option<&'a [u8]> {
+pub(crate) unsafe fn name<'a>(name: *const c_void, len: usize) -> Option<&'a [u8]> {
     if len > (isize::MAX as usize) {
         return None;
     }
