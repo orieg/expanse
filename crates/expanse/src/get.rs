@@ -1198,6 +1198,15 @@ pub const PF_ADAPTIVE_SCALAR: u8 = 5;
 /// the lockstep sweep with no hints, as under [`PF_NONE`].
 pub const PF_SCALAR_NOHINT: u8 = 6;
 
+/// Group size of the shipping batched entries ([`get_map_batch`],
+/// [`test_set_batch`], `ExpanseMap::get_batch`, `ExpanseSet::contains_batch`),
+/// which run the lockstep driver in [`PF_SCALAR_NOHINT`] mode. The pair is the
+/// arm `lockstep/64/scalar_nohint` that met G1–G4 of its pre-registration
+/// (`docs/BENCHMARKING.md`, *Result: the no-hint lockstep arm*). The
+/// `ablation-roundrobin-batch` feature restores the round-robin driver at
+/// [`BATCH_WIDTH`].
+pub const LOCKSTEP_GROUP: usize = 64;
+
 /// Issues a read hint for `ptr` on x86-64 and AArch64. Like
 /// [`prefetch_read`], a hint is architecturally a no-op that may be dropped,
 /// so this is never load-bearing for correctness.
@@ -1611,22 +1620,33 @@ unsafe fn walk_map_batch<const W: usize>(
 }
 
 /// Tests membership for a slice of `keys` in a set-flavor subtree rooted at
-/// `edge`, interleaving [`BATCH_WIDTH`] descents so their dependent misses
-/// overlap.
+/// `edge`, advancing [`LOCKSTEP_GROUP`] descents one level per sweep in
+/// [`PF_SCALAR_NOHINT`] mode so their dependent misses overlap. Under the
+/// `ablation-roundrobin-batch` feature it interleaves [`BATCH_WIDTH`] descents
+/// round-robin instead.
 ///
 /// # Safety
 ///
 /// Same contract as [`test_set`].
 #[inline]
 pub unsafe fn test_set_batch(edge: &Edge, keys: &[Key], out: &mut [bool], level: u8) {
+    #[cfg(not(feature = "ablation-roundrobin-batch"))]
     // SAFETY: forwarded caller contract.
-    unsafe { test_set_batch_w::<BATCH_WIDTH>(edge, keys, out, level) }
+    unsafe {
+        test_set_batch_lockstep::<LOCKSTEP_GROUP, PF_SCALAR_NOHINT>(edge, keys, out, level)
+    }
+    #[cfg(feature = "ablation-roundrobin-batch")]
+    // SAFETY: forwarded caller contract.
+    unsafe {
+        test_set_batch_w::<BATCH_WIDTH>(edge, keys, out, level)
+    }
 }
 
 /// [`test_set_batch`] at an explicit interleave width.
 ///
 /// Exposed so `benches/batch_lookup.rs` can sweep `W` against one build;
-/// [`BATCH_WIDTH`] is the width the shipping entries use. `W = 1` is the
+/// [`BATCH_WIDTH`] is the width the round-robin driver ships at under the
+/// `ablation-roundrobin-batch` feature. `W = 1` is the
 /// batched driver reduced to one lane, which is the sweep's own control and
 /// not the same code as the scalar [`test_set`].
 ///
@@ -1645,16 +1665,23 @@ pub unsafe fn test_set_batch_w<const W: usize>(
 }
 
 /// Retrieves values for a slice of `keys` from a map-flavor subtree rooted at
-/// `edge`, interleaving [`BATCH_WIDTH`] descents so their dependent misses
-/// overlap.
+/// `edge` — the map flavor of [`test_set_batch`], with the same driver choice.
 ///
 /// # Safety
 ///
 /// Same contract as [`get_map`].
 #[inline]
 pub unsafe fn get_map_batch(edge: &Edge, keys: &[Key], out: &mut [Option<u64>], level: u8) {
+    #[cfg(not(feature = "ablation-roundrobin-batch"))]
     // SAFETY: forwarded caller contract.
-    unsafe { get_map_batch_w::<BATCH_WIDTH>(edge, keys, out, level) }
+    unsafe {
+        get_map_batch_lockstep::<LOCKSTEP_GROUP, PF_SCALAR_NOHINT>(edge, keys, out, level)
+    }
+    #[cfg(feature = "ablation-roundrobin-batch")]
+    // SAFETY: forwarded caller contract.
+    unsafe {
+        get_map_batch_w::<BATCH_WIDTH>(edge, keys, out, level)
+    }
 }
 
 /// [`get_map_batch`] at an explicit interleave width — see

@@ -829,6 +829,7 @@ impl<'a> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::domain::Reso
 impl<'a> !core::panic::unwind_safe::UnwindSafe for expanse_trie::domain::ResolveIter<'a>
 pub mod expanse_trie::get
 pub const expanse_trie::get::BATCH_WIDTH: usize
+pub const expanse_trie::get::LOCKSTEP_GROUP: usize
 pub const expanse_trie::get::PF_ADAPTIVE: u8
 pub const expanse_trie::get::PF_ADAPTIVE_SCALAR: u8
 pub const expanse_trie::get::PF_LINE: u8
