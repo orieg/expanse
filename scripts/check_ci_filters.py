@@ -186,6 +186,25 @@ GOLDEN_CASES = [
         {"lint"},
         {"miri", "test-asan"},
     ),
+    (
+        "the detached SQLite crate runs its own job and `lint`, never the "
+        "workspace safety lane (it is excluded from `rust-src`)",
+        ["crates/expanse-sqlite/src/table.rs"],
+        {"test-sqlite", "lint"},
+        {"test", "miri", "test-asan", "fuzz-smoke", "instruction-counts", "msrv"},
+    ),
+    (
+        "an engine edit also rebuilds the SQLite crate that links it",
+        ["crates/expanse/src/strmap.rs"],
+        {"test-sqlite", "test", "lint"},
+        set(),
+    ),
+    (
+        "a binding-only edit does not compile SQLite",
+        ["bindings/ruby/lib/expanse.rb"],
+        {"test-ruby"},
+        {"test-sqlite"},
+    ),
 ]
 
 
