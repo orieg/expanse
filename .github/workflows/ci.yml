@@ -1149,17 +1149,6 @@ jobs:
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' locked-acct.log \
             || { echo "::error::test_plain_acct_values ran zero tests under ablation-locked-plain-acct"; exit 1; }
 
-      # `ablation-roundrobin-batch` restores the round-robin
-      # batched lookup the lockstep default replaced; the batch parity tests
-      # must hold under it too.
-      - name: Test the batched lookups under the round-robin inverse
-        shell: bash
-        run: |
-          set -o pipefail
-          cargo test -p expanse-trie --lib --features ablation-roundrobin-batch -- batch 2>&1 | tee roundrobin-batch.log
-          grep -Eq 'test result: ok\. [1-9][0-9]* passed' roundrobin-batch.log \
-            || { echo "::error::batch tests ran zero tests under ablation-roundrobin-batch"; exit 1; }
-
       # `ablation-branchu-header-count` (Refs #1202) keeps a child count in
       # every BranchU header; the default build compiles its maintenance to
       # nothing. The validator and the debug cross-check after every null

@@ -496,19 +496,14 @@ impl ExpanseSet {
     /// flags into `out`. Returns the number of found keys.
     ///
     /// Results are identical to calling [`ExpanseSet::contains`] on each key.
-    /// The driver is the one [`crate::map::ExpanseMap::get_batch`] uses: the
-    /// lockstep driver at [`get::LOCKSTEP_GROUP`] in
-    /// [`get::PF_SCALAR_NOHINT`] mode, or the round-robin driver at
-    /// [`get::BATCH_WIDTH`] under `ablation-roundrobin-batch`.
+    /// When the root is a multi-level digital trie the descents are advanced
+    /// one level at a time, [`get::BATCH_WIDTH`] of them interleaved, so their
+    /// dependent misses can be outstanding together instead of serialising —
+    /// see the batched-descent notes on `get`. Nothing in that path is shared
+    /// with the single-key walk.
     #[inline]
     pub fn contains_batch(&self, keys: &[Key], out: &mut [bool]) -> usize {
-        if cfg!(feature = "ablation-roundrobin-batch") {
-            self.contains_batch_width::<{ get::BATCH_WIDTH }>(keys, out)
-        } else {
-            self.contains_batch_lockstep::<{ get::LOCKSTEP_GROUP }, { get::PF_SCALAR_NOHINT }>(
-                keys, out,
-            )
-        }
+        self.contains_batch_width::<{ get::BATCH_WIDTH }>(keys, out)
     }
 
     /// [`ExpanseSet::contains_batch`] at an explicit interleave width.
