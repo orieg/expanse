@@ -75,4 +75,24 @@ describe('@orieg/expanse Node / Bun bindings', () => {
       value: 1n,
     });
   });
+
+  test('ExpanseDnsMap ordered walk and clear', () => {
+    const dns = new ExpanseDnsMap();
+    const apex = Buffer.from('\x07example\x03com\x00', 'binary');
+    const www = Buffer.from('\x03www\x07example\x03com\x00', 'binary');
+    dns.set(Buffer.from('\x03WWW\x07example\x03com\x00', 'binary'), 2n);
+    dns.set(apex, 1n);
+    const first = dns.firstName();
+    expect(first).not.toBeNull();
+    expect(first!.name.equals(apex)).toBe(true);
+    const second = dns.successorName(first!.name);
+    expect(second).not.toBeNull();
+    expect(second!.name.equals(www)).toBe(true);
+    expect(second!.value).toBe(2n);
+    expect(dns.successorName(www)).toBeNull();
+    dns.clear();
+    expect(dns.size()).toBe(0n);
+    expect(dns.memUsed()).toBe(0n);
+    expect(dns.firstName()).toBeNull();
+  });
 });

@@ -14,7 +14,7 @@ Standard Java collections (`java.util.HashMap`, `java.util.TreeMap`, `Concurrent
 `expanse-java` solves both bottlenecks:
 - **Project Panama Foreign Function & Memory (FFM) API** (`java.lang.foreign`, Java 22+ / 21 LTS): Replaces JNI with direct native downcalls compiled to native assembly stubs that the C2 JIT compiler can inline directly into Java bytecode.
 - **Pure Off-Heap Digital Trie Storage**: Nodes, branches, bitmap leaves, and values live exclusively in native memory aligned to 64-byte cache lines. Zero objects allocated on the JVM heap during lookups, inserts, and iteration.
-- **Byte-Exact Memory Accounting**: Down to **0.07–0.36 bytes per key** on dense/clustered integer sets, with exact off-heap bytes reported at any time via `map.memoryUsed()`.
+- **Byte-Exact Memory Accounting**: Down to **0.06–0.36 bytes per key** on dense/clustered integer sets, with exact off-heap bytes reported at any time via `map.memoryUsed()`.
 
 ---
 
@@ -140,7 +140,7 @@ try (ExpanseMap counterMap = new ExpanseMap()) {
 
 ### 4.2 DNS Wire-Name Map (`ExpanseDnsMap`)
 
-`ExpanseDnsMap` binds the `expanse_dnsmap_*` C surface (`include/expanse.h`): a canonical-ordered map from uncompressed DNS wire names (RFC 1035 §3.1) to 64-bit values, covering all 11 symbols of the family.
+`ExpanseDnsMap` binds the `expanse_dnsmap_*` C surface (`include/expanse.h`): a canonical-ordered map from uncompressed DNS wire names (RFC 1035 §3.1) to 64-bit values, covering all 14 symbols of the family.
 
 | Java | C symbol |
 |---|---|
@@ -149,10 +149,13 @@ try (ExpanseMap counterMap = new ExpanseMap()) {
 | `size` / `len`, `memUsed`, `shrinkToFit` | `_len`, `_mem_used`, `_shrink_to_fit` |
 | `closestEncloser` | `_closest_encloser` |
 | `predecessor`, `predecessorName` | `_predecessor`, `_predecessor_name` |
+| `firstName`, `successorName` | `_first_name`, `_successor_name` |
+| `clear` | `_clear` |
 
 - **Wire names**: keys are `byte[]` (or `MemorySegment`) holding an absolute, uncompressed wire name ending at the zero-length root label (`WIRE_NAME_MAX = 255`, `LABEL_MAX = 63`). ASCII letters are folded so lookups ignore case, and names are ordered canonically (RFC 4034 §6.1).
 - **Validation on insert**: `insert` and `put` throw `IllegalArgumentException` without mutating the map when a byte array is not a valid uncompressed wire name. Reads and removals treat malformed byte arrays as absent names.
-- **Caller-owned buffer on `predecessorName`** (AGENTS.md §2.4): allocates a confined 255-byte segment per call and copies the lower-cased wire name into a fresh `byte[]` inside `Entry(byte[] name, long value)`.
+- **Caller-owned buffer on `predecessorName`** (AGENTS.md §2.4): allocates a confined 255-byte segment per call and copies the lower-cased wire name into a fresh `byte[]` inside `Entry(byte[] name, long value)`. `firstName` and `successorName` do the same, with their length and value slots in the same confined arena.
+- **Stateless ordered walk**: `firstName()` then `successorName(prev.name())` until empty visits every name in canonical order; each call is a lookup from the root, so the map may change between calls.
 
 ## 5. Big Data & Streaming Integration Patterns
 

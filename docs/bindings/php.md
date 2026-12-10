@@ -38,7 +38,7 @@ flowchart TD
 ```
 
 ### Key Capabilities
-- **Massive Memory Savings**: Consumes as low as **0.07–0.36 bytes/key** on clustered integer sets, compared to 32–64+ bytes/key for PHP's native associative arrays and `SplFixedArray`.
+- **Massive Memory Savings**: Consumes as low as **0.06–0.36 bytes/key** on clustered integer sets, compared to 32–64+ bytes/key for PHP's native associative arrays and `SplFixedArray`.
 - **Zero-Copy Native Zend Engine Execution**: Compiles into a native PHP extension via `ext-php-rs` for maximum throughput.
 - **Zero-Install Portable Fallback**: When compiling native extensions is not possible (e.g. shared hosting, serverless environments, CLI utilities), the package seamlessly activates its `\FFI` fallback driver with identical contracts and zero application code changes.
 - **1:1 `php-judy` Drop-in Parity**: Provides complete class and constant compatibility (`Judy::BITSET`, `Judy::INT_TO_INT`, `Judy::STRING_TO_INT`, `ArrayAccess`, `byCount`) to modernize legacy codebases without rewriting application logic.

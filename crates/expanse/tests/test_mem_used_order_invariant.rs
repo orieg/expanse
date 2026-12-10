@@ -13,6 +13,9 @@
 //! order-invariant instrument of the pair and the allocator census the
 //! order-sensitive one, and it is why a sorted/shuffled sensitivity table can
 //! report the two side by side and attribute the difference to the allocator.
+//! The claim is for builds by insertion alone: the shrink ladder converts one
+//! index later than the grow ladder (hysteresis), so a build that interleaves
+//! removals can hold a different form for the same final key set.
 //!
 //! Pinned here rather than in the benchmark crate because `expanse-hot-bench` is
 //! detached from the workspace and no CI lane compiles it (#733, AGENTS.md
@@ -210,4 +213,135 @@ fn bytesmap_mem_used_is_identical_in_both_insertion_orders() {
         a.mem_used(),
         b.mem_used()
     );
+}
+
+/// Dense key runs: every key of `[base, base + n)`, the shape the sparse
+/// generator above never produces. Each full low byte is a level-1 slot with
+/// 256 keys, which the set flavor stores as `FullExpanse` and no node; #1918
+/// found the ascending build keeping a 64-byte `LeafBitmap1(256)` there when the
+/// leaf filled while it was still a skipping (narrow) leaf and was split
+/// afterwards, so ascending and descending builds of the same run differed by
+/// one leaf.
+///
+/// The populations straddle the boundaries that matter: 256 (one full byte,
+/// still a skipping leaf), 257 (the split that un-skips it), and runs long
+/// enough to put several full bytes under linear, bitmap and uncompressed
+/// branches. The bases put a run at the bottom of the keyspace, at an
+/// unaligned offset (so the first and last bytes are partial), and high in the
+/// keyspace, where every skipped level carries a non-zero decode byte.
+const DENSE_NS: &[u64] = if cfg!(miri) {
+    &[256, 257, 300, 1_000]
+} else {
+    &[256, 257, 300, 1_000, 5_000, 65_537, 70_000]
+};
+const DENSE_BASES: &[u64] = &[0, 0x1234_5678_9A00_0080, 0xFFFF_FFFF_0000_0000];
+
+/// The three orders the census must agree on.
+fn dense_orders(base: u64, n: u64) -> [Vec<u64>; 3] {
+    let asc: Vec<u64> = (base..base + n).collect();
+    let desc: Vec<u64> = asc.iter().rev().copied().collect();
+    let shuf = shuffled(&asc);
+    [asc, desc, shuf]
+}
+
+#[test]
+fn set_mem_used_is_identical_for_dense_runs_in_every_order() {
+    for &base in DENSE_BASES {
+        for &n in DENSE_NS {
+            let [asc, desc, shuf] = dense_orders(base, n);
+            let census = |keys: &[u64]| {
+                let mut s = ExpanseSet::new();
+                for k in keys {
+                    s.insert(*k);
+                }
+                assert_eq!(s.len(), n);
+                s.mem_used()
+            };
+            let (a, d, s) = (census(&asc), census(&desc), census(&shuf));
+            assert!(
+                a == d && d == s,
+                "ExpanseSet census moved with insertion order on [{base:#x}, +{n}): \
+                 ascending {a} B, descending {d} B, shuffled {s} B"
+            );
+        }
+    }
+}
+
+/// The map flavor has no `FullExpanse` (each key carries a value), so a full
+/// byte is a bitmap leaf on every path; pinned beside the set so a future
+/// map-side compaction of full bytes inherits the same order check.
+#[test]
+fn map_mem_used_is_identical_for_dense_runs_in_every_order() {
+    for &base in DENSE_BASES {
+        for &n in DENSE_NS {
+            let [asc, desc, shuf] = dense_orders(base, n);
+            let census = |keys: &[u64]| {
+                let mut m = ExpanseMap::new();
+                for k in keys {
+                    m.insert(*k, *k);
+                }
+                assert_eq!(m.len(), n);
+                m.mem_used()
+            };
+            let (a, d, s) = (census(&asc), census(&desc), census(&shuf));
+            assert!(
+                a == d && d == s,
+                "ExpanseMap census moved with insertion order on [{base:#x}, +{n}): \
+                 ascending {a} B, descending {d} B, shuffled {s} B"
+            );
+        }
+    }
+}
+
+/// A full byte that is split while it still skips more than one level stays
+/// a skipping bitmap leaf, and becomes `FullExpanse` only at the later split
+/// that brings it to level 1. `[0, 256)`, then `0x1_0000` (diverges at level
+/// 3), then `256` (diverges at level 2), in the order that fills the leaf
+/// first, against the order that fills it last.
+#[test]
+fn set_full_byte_split_twice_matches_the_order_that_fills_it_last() {
+    let mut fill_first: Vec<u64> = (0..256).collect();
+    fill_first.extend([0x1_0000, 256]);
+    let mut fill_last: Vec<u64> = vec![0x1_0000, 256];
+    fill_last.extend((0..256).rev());
+
+    let census = |keys: &[u64]| {
+        let mut s = ExpanseSet::new();
+        for k in keys {
+            s.insert(*k);
+        }
+        assert_eq!(s.len(), 258);
+        s.mem_used()
+    };
+    assert_eq!(
+        census(&fill_first),
+        census(&fill_last),
+        "a twice-split full byte left a different census than a byte filled in place"
+    );
+}
+
+/// The shared set's writers take the `OCC` instantiation of the insert walk,
+/// which carries its own copy of the split; pinned there too. Freed nodes go
+/// to the epoch collector, and `mem_used` stops counting a node once it is
+/// retired, so the figures compare the live trees.
+#[test]
+fn sync_set_mem_used_is_identical_for_dense_runs_in_every_order() {
+    use expanse_trie::sync::SyncExpanseSet;
+    for &n in &[257u64, 300, 1_000] {
+        let [asc, desc, shuf] = dense_orders(0, n);
+        let census = |keys: &[u64]| {
+            let s = SyncExpanseSet::new();
+            for k in keys {
+                s.insert(*k);
+            }
+            assert_eq!(s.len(), n);
+            s.mem_used()
+        };
+        let (a, d, s) = (census(&asc), census(&desc), census(&shuf));
+        assert!(
+            a == d && d == s,
+            "SyncExpanseSet census moved with insertion order on [0, +{n}): \
+             ascending {a} B, descending {d} B, shuffled {s} B"
+        );
+    }
 }

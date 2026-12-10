@@ -540,6 +540,16 @@ A1, tracked in #1918); M1 24/24, M2 16/16, M4 12/12 and M6 56/56 confirmed;
 M3 confirmed on 2 and refuted on 6; M5 confirmed on 33 and refuted on 7. The
 per-cell statements in README Pillar 4 hold for all three censuses.
 
+**Correction after these censuses (#1918).** The K4b refutation traced to the
+insert path: a full `LeafBitmap1` that an ascending build filled while it
+still skipped levels kept its 64-byte node when a later insert split it down
+to level 1, where a build that filled it in place holds a `FullExpanse` edge
+and no node. The engine now converts it at the split
+(`mutate::fold_full_split_child`), so the sorted `expanse_set` builds of these
+censuses are no longer what the engine produces. Their `mem_used()` and
+requested-byte figures, and the K4b verdicts, are pending re-run (#1918);
+the artifacts are left as measured.
+
 **Timed (§7.7), by §7.8's rule** (`CONFIRMED` only when both runs put a cell
 on the predicted side):
 

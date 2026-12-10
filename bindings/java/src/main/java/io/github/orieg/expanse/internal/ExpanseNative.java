@@ -114,6 +114,9 @@ public final class ExpanseNative {
     public static final MethodHandle MH_expanse_dnsmap_closest_encloser;
     public static final MethodHandle MH_expanse_dnsmap_predecessor;
     public static final MethodHandle MH_expanse_dnsmap_predecessor_name;
+    public static final MethodHandle MH_expanse_dnsmap_first_name;
+    public static final MethodHandle MH_expanse_dnsmap_successor_name;
+    public static final MethodHandle MH_expanse_dnsmap_clear;
 
     // StrMap
     public static final MethodHandle MH_expanse_strmap_new;
@@ -383,6 +386,9 @@ public final class ExpanseNative {
         MH_expanse_dnsmap_closest_encloser = downcall("expanse_dnsmap_closest_encloser", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
         MH_expanse_dnsmap_predecessor = downcall("expanse_dnsmap_predecessor", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
         MH_expanse_dnsmap_predecessor_name = downcall("expanse_dnsmap_predecessor_name", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_first_name = downcall("expanse_dnsmap_first_name", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_successor_name = downcall("expanse_dnsmap_successor_name", FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        MH_expanse_dnsmap_clear = downcall("expanse_dnsmap_clear", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
 
         // StrMap
         MH_expanse_strmap_new = downcall("expanse_strmap_new", FunctionDescriptor.of(ValueLayout.ADDRESS));

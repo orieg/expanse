@@ -145,4 +145,59 @@ public class ExpanseDnsMapTests
         Assert.Null(zone.Predecessor(Wire("com")));
         Assert.Null(zone.PredecessorName(Wire("com")));
     }
+
+    [Fact]
+    public void OrderedWalkAndClear()
+    {
+        using var zone = new ExpanseDnsMap();
+        Assert.Null(zone.FirstName());
+        string[] names = { "www.example.com", "example.com", "org", "A.example.com", "z.org" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            zone[Wire(names[i])] = (ulong)i;
+        }
+        string[] wantNames = { "example.com", "a.example.com", "www.example.com", "org", "z.org" };
+        ulong[] wantValues = { 1UL, 3UL, 0UL, 2UL, 4UL };
+
+        int n = 0;
+        for (ExpanseDnsMap.Entry? cur = zone.FirstName(); cur != null; cur = zone.SuccessorName(cur.Name))
+        {
+            Assert.True(n < wantNames.Length, "walk visited too many names");
+            Assert.Equal(Wire(wantNames[n]), cur.Name);
+            Assert.Equal(wantValues[n], cur.Value);
+            n++;
+        }
+        Assert.Equal(wantNames.Length, n);
+
+        ExpanseDnsMap.Entry? next = zone.SuccessorName(Wire("MAIL.example.com"));
+        Assert.NotNull(next);
+        Assert.Equal(Wire("www.example.com"), next!.Name);
+        Assert.Null(zone.SuccessorName(Wire("z.org")));
+        foreach (byte[] bad in new[] { Array.Empty<byte>(), new byte[] { 3, (byte)'c', (byte)'o', (byte)'m' }, new byte[] { 0xc0, 0x0c } })
+        {
+            Assert.Null(zone.SuccessorName(bad));
+        }
+
+        // A walk that removes the name it holds still visits every later name.
+        int visited = 0;
+        for (ExpanseDnsMap.Entry? cur = zone.FirstName(); cur != null; cur = zone.SuccessorName(cur.Name))
+        {
+            Assert.True(zone.Remove(cur.Name));
+            visited++;
+        }
+        Assert.Equal(wantNames.Length, visited);
+        Assert.Equal(0UL, zone.LongCount);
+
+        foreach (string name in names)
+        {
+            zone[Wire(name)] = 1UL;
+        }
+        Assert.True(zone.MemoryUsed > 0);
+        zone.Clear();
+        Assert.Equal(0UL, zone.LongCount);
+        Assert.Equal((nuint)0, zone.MemoryUsed);
+        Assert.Null(zone.FirstName());
+        zone[Wire("example.org")] = 5UL;
+        Assert.Equal(1UL, zone.LongCount);
+    }
 }

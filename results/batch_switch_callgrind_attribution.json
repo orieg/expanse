@@ -1,0 +1,551 @@
+{
+ "schema": "expanse.callgrind_attribution.v1",
+ "suite": "instructions",
+ "study": "switch of get_batch/contains_batch to the no-hint lockstep driver",
+ "provenance": {
+  "base_commit": "afabf5f4b3731296b5a512c17766c9a91c5fbd9e",
+  "switch_commit": "88581eb193d0c6694c18bbebe50c2ea522afee73",
+  "ci_run_reproduced": "https://github.com/orieg/expanse/actions/runs/48465391441",
+  "host_description": "x86_64 Linux build host, Docker image with Ubuntu 24.04 (glibc 2.39), Callgrind through iai-callgrind-runner 0.16.1",
+  "rustc": "1.100.1, the compiler of CI's instruction-counts job",
+  "profile": "workspace [profile.bench] with CARGO_PROFILE_BENCH_DEBUG=1 for line attribution",
+  "method": "cargo bench -p expanse-trie --bench instructions, unfiltered, one container and target directory per tree; arm totals from each callgrind.out summary line; buckets from callgrind_annotate --auto=yes, get.rs lines grouped by function range in the switch commit's numbering, std lines by file:line",
+  "notes": [
+   "Everything is inlined into the bench wrapper, so attribution is per inlined source range, not per function symbol.",
+   "Instructions on get.rs line 0 carry no debug line and are not attributed further.",
+   "The random-arm deltas match CI's +3.86% and +4.76% to 0.01 percentage points; absolute counts are not compared with CI's.",
+   "The scalar map_get and set_contains arms are identical between the two builds.",
+   "Bucket lists are the largest buckets by delta and do not always sum to the arm total."
+  ]
+ },
+ "arms": {
+  "map_get_batch/random": {
+   "base_ir": 8534782,
+   "switch_ir": 8864081,
+   "delta_ir": 329299,
+   "delta_pct": 3.86,
+   "probes": 50000,
+   "delta_ir_per_probe": 6.59,
+   "largest_buckets_by_delta": [
+    {
+     "bucket": "get.rs batch_driver round-robin (1345-1425)",
+     "base_ir": 1823890,
+     "switch_ir": 0,
+     "delta_ir": -1823890
+    },
+    {
+     "bucket": "get.rs lockstep_sweep (1535-1572)",
+     "base_ir": 0,
+     "switch_ir": 1204692,
+     "delta_ir": 1204692
+    },
+    {
+     "bucket": "std core/src/slice/index.rs:232",
+     "base_ir": 0,
+     "switch_ir": 450000,
+     "delta_ir": 450000
+    },
+    {
+     "bucket": "get.rs:line 0 (no line info)",
+     "base_ir": 526224,
+     "switch_ir": 944495,
+     "delta_ir": 418271
+    },
+    {
+     "bucket": "get.rs lockstep_driver (1426-1534)",
+     "base_ir": 0,
+     "switch_ir": 397096,
+     "delta_ir": 397096
+    },
+    {
+     "bucket": "std core/src/ops/range.rs:891",
+     "base_ir": 373297,
+     "switch_ir": 0,
+     "delta_ir": -373297
+    },
+    {
+     "bucket": "crates/expanse/src/node.rs",
+     "base_ir": 453406,
+     "switch_ir": 303406,
+     "delta_ir": -150000
+    },
+    {
+     "bucket": "get.rs advance (1308-1344)",
+     "base_ir": 200000,
+     "switch_ir": 350000,
+     "delta_ir": 150000
+    },
+    {
+     "bucket": "std core/src/ptr/mod.rs:0",
+     "base_ir": 46594,
+     "switch_ir": 150000,
+     "delta_ir": 103406
+    },
+    {
+     "bucket": "std core/src/../../stdarch/crates/core_arch/src/x86/sse.rs:1946",
+     "base_ir": 76703,
+     "switch_ir": 0,
+     "delta_ir": -76703
+    },
+    {
+     "bucket": "get.rs step_map (1027-1213)",
+     "base_ir": 1970436,
+     "switch_ir": 1917030,
+     "delta_ir": -53406
+    },
+    {
+     "bucket": "std core/src/slice/iter/macros.rs:0",
+     "base_ir": 0,
+     "switch_ir": 47824,
+     "delta_ir": 47824
+    },
+    {
+     "bucket": "std core/src/ptr/mut_ptr.rs:971",
+     "base_ir": 176899,
+     "switch_ir": 203798,
+     "delta_ir": 26899
+    },
+    {
+     "bucket": "./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S",
+     "base_ir": 0,
+     "switch_ir": 9800,
+     "delta_ir": 9800
+    },
+    {
+     "bucket": "std core/src/cmp.rs:2311",
+     "base_ir": 5488,
+     "switch_ir": 588,
+     "delta_ir": -4900
+    },
+    {
+     "bucket": "std core/src/slice/index.rs:102",
+     "base_ir": 0,
+     "switch_ir": 2346,
+     "delta_ir": 2346
+    },
+    {
+     "bucket": "crates/expanse/src/map.rs",
+     "base_ir": 0,
+     "switch_ir": 1176,
+     "delta_ir": 1176
+    }
+   ]
+  },
+  "map_get_batch/seq_sorted": {
+   "base_ir": 9888069,
+   "switch_ir": 6851502,
+   "delta_ir": -3036567,
+   "delta_pct": -30.71,
+   "probes": 50000,
+   "delta_ir_per_probe": -60.73,
+   "largest_buckets_by_delta": [
+    {
+     "bucket": "get.rs other",
+     "base_ir": 500000,
+     "switch_ir": 3600000,
+     "delta_ir": 3100000
+    },
+    {
+     "bucket": "get.rs step_map (1027-1213)",
+     "base_ir": 2450000,
+     "switch_ir": 0,
+     "delta_ir": -2450000
+    },
+    {
+     "bucket": "get.rs batch_driver round-robin (1345-1425)",
+     "base_ir": 2192640,
+     "switch_ir": 0,
+     "delta_ir": -2192640
+    },
+    {
+     "bucket": "std core/src/num/uint_macros.rs:85",
+     "base_ir": 700000,
+     "switch_ir": 50000,
+     "delta_ir": -650000
+    },
+    {
+     "bucket": "std core/src/ops/range.rs:891",
+     "base_ir": 500000,
+     "switch_ir": 0,
+     "delta_ir": -500000
+    },
+    {
+     "bucket": "get.rs:line 0 (no line info)",
+     "base_ir": 572256,
+     "switch_ir": 154498,
+     "delta_ir": -417758
+    },
+    {
+     "bucket": "get.rs lockstep_driver (1426-1534)",
+     "base_ir": 0,
+     "switch_ir": 313494,
+     "delta_ir": 313494
+    },
+    {
+     "bucket": "crates/expanse/src/types.rs",
+     "base_ir": 450000,
+     "switch_ir": 750000,
+     "delta_ir": 300000
+    },
+    {
+     "bucket": "get.rs advance (1308-1344)",
+     "base_ir": 300000,
+     "switch_ir": 0,
+     "delta_ir": -300000
+    },
+    {
+     "bucket": "crates/expanse/src/node.rs",
+     "base_ir": 700000,
+     "switch_ir": 400000,
+     "delta_ir": -300000
+    },
+    {
+     "bucket": "std core/src/../../stdarch/crates/core_arch/src/x86/sse.rs:1946",
+     "base_ir": 150000,
+     "switch_ir": 0,
+     "delta_ir": -150000
+    }
+   ]
+  },
+  "map_get_batch/random_miss50": {
+   "base_ir": 7434202,
+   "switch_ir": 7712750,
+   "delta_ir": 278548,
+   "delta_pct": 3.75,
+   "probes": 50000,
+   "delta_ir_per_probe": 5.57,
+   "largest_buckets_by_delta": [
+    {
+     "bucket": "get.rs batch_driver round-robin (1345-1425)",
+     "base_ir": 1738245,
+     "switch_ir": 0,
+     "delta_ir": -1738245
+    },
+    {
+     "bucket": "get.rs lockstep_sweep (1535-1572)",
+     "base_ir": 0,
+     "switch_ir": 1110988,
+     "delta_ir": 1110988
+    },
+    {
+     "bucket": "get.rs:line 0 (no line info)",
+     "base_ir": 469313,
+     "switch_ir": 903698,
+     "delta_ir": 434385
+    },
+    {
+     "bucket": "std core/src/slice/index.rs:232",
+     "base_ir": 0,
+     "switch_ir": 414861,
+     "delta_ir": 414861
+    },
+    {
+     "bucket": "get.rs lockstep_driver (1426-1534)",
+     "base_ir": 0,
+     "switch_ir": 397096,
+     "delta_ir": 397096
+    },
+    {
+     "bucket": "std core/src/ops/range.rs:891",
+     "base_ir": 335251,
+     "switch_ir": 0,
+     "delta_ir": -335251
+    },
+    {
+     "bucket": "crates/expanse/src/node.rs",
+     "base_ir": 412368,
+     "switch_ir": 274081,
+     "delta_ir": -138287
+    },
+    {
+     "bucket": "get.rs advance (1308-1344)",
+     "base_ir": 176574,
+     "switch_ir": 303148,
+     "delta_ir": 126574
+    },
+    {
+     "bucket": "std core/src/../../stdarch/crates/core_arch/src/x86/sse.rs:1946",
+     "base_ir": 67897,
+     "switch_ir": 0,
+     "delta_ir": -67897
+    },
+    {
+     "bucket": "get.rs step_map (1027-1213)",
+     "base_ir": 1719771,
+     "switch_ir": 1667839,
+     "delta_ir": -51932
+    },
+    {
+     "bucket": "std core/src/ptr/mod.rs:0",
+     "base_ir": 23068,
+     "switch_ir": 75000,
+     "delta_ir": 51932
+    }
+   ]
+  },
+  "set_contains_batch/random": {
+   "base_ir": 8372803,
+   "switch_ir": 8771378,
+   "delta_ir": 398575,
+   "delta_pct": 4.76,
+   "probes": 50000,
+   "delta_ir_per_probe": 7.97,
+   "largest_buckets_by_delta": [
+    {
+     "bucket": "get.rs batch_driver round-robin (1345-1425)",
+     "base_ir": 1724086,
+     "switch_ir": 0,
+     "delta_ir": -1724086
+    },
+    {
+     "bucket": "get.rs lockstep_sweep (1535-1572)",
+     "base_ir": 0,
+     "switch_ir": 1057038,
+     "delta_ir": 1057038
+    },
+    {
+     "bucket": "std core/src/option.rs:634",
+     "base_ir": 0,
+     "switch_ir": 450000,
+     "delta_ir": 450000
+    },
+    {
+     "bucket": "get.rs:line 0 (no line info)",
+     "base_ir": 551442,
+     "switch_ir": 997824,
+     "delta_ir": 446382
+    },
+    {
+     "bucket": "get.rs lockstep_driver (1426-1534)",
+     "base_ir": 0,
+     "switch_ir": 396510,
+     "delta_ir": 396510
+    },
+    {
+     "bucket": "std core/src/ops/range.rs:891",
+     "base_ir": 391113,
+     "switch_ir": 0,
+     "delta_ir": -391113
+    },
+    {
+     "bucket": "crates/expanse/src/node.rs",
+     "base_ir": 638996,
+     "switch_ir": 480109,
+     "delta_ir": -158887
+    },
+    {
+     "bucket": "std core/src/slice/index.rs:232",
+     "base_ir": 0,
+     "switch_ir": 150000,
+     "delta_ir": 150000
+    },
+    {
+     "bucket": "get.rs advance (1308-1344)",
+     "base_ir": 200000,
+     "switch_ir": 350000,
+     "delta_ir": 150000
+    },
+    {
+     "bucket": "std core/src/../../stdarch/crates/core_arch/src/x86/sse.rs:1946",
+     "base_ir": 58887,
+     "switch_ir": 0,
+     "delta_ir": -58887
+    },
+    {
+     "bucket": "crates/expanse/src/set.rs",
+     "base_ir": 6076,
+     "switch_ir": 48804,
+     "delta_ir": 42728
+    },
+    {
+     "bucket": "std core/src/iter/range.rs:0",
+     "base_ir": 17816,
+     "switch_ir": 53448,
+     "delta_ir": 35632
+    },
+    {
+     "bucket": "get.rs step_set (887-1026)",
+     "base_ir": 1708803,
+     "switch_ir": 1735506,
+     "delta_ir": 26703
+    },
+    {
+     "bucket": "get.rs other",
+     "base_ir": 151436,
+     "switch_ir": 133620,
+     "delta_ir": -17816
+    },
+    {
+     "bucket": "std core/src/macros/mod.rs:434",
+     "base_ir": 26661,
+     "switch_ir": 8887,
+     "delta_ir": -17774
+    },
+    {
+     "bucket": "./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S",
+     "base_ir": 0,
+     "switch_ir": 9800,
+     "delta_ir": 9800
+    },
+    {
+     "bucket": "std core/src/slice/index.rs:102",
+     "base_ir": 0,
+     "switch_ir": 1564,
+     "delta_ir": 1564
+    }
+   ]
+  },
+  "set_contains_batch/seq_sorted": {
+   "base_ir": 8498408,
+   "switch_ir": 5606116,
+   "delta_ir": -2892292,
+   "delta_pct": -34.03,
+   "probes": 50000,
+   "delta_ir_per_probe": -57.85,
+   "largest_buckets_by_delta": [
+    {
+     "bucket": "get.rs other",
+     "base_ir": 550000,
+     "switch_ir": 3250675,
+     "delta_ir": 2700675
+    },
+    {
+     "bucket": "get.rs step_set (887-1026)",
+     "base_ir": 2201344,
+     "switch_ir": 0,
+     "delta_ir": -2201344
+    },
+    {
+     "bucket": "get.rs batch_driver round-robin (1345-1425)",
+     "base_ir": 2092836,
+     "switch_ir": 0,
+     "delta_ir": -2092836
+    },
+    {
+     "bucket": "get.rs:line 0 (no line info)",
+     "base_ir": 821724,
+     "switch_ir": 154021,
+     "delta_ir": -667703
+    },
+    {
+     "bucket": "std core/src/ops/range.rs:891",
+     "base_ir": 600000,
+     "switch_ir": 0,
+     "delta_ir": -600000
+    },
+    {
+     "bucket": "crates/expanse/src/node.rs",
+     "base_ir": 800672,
+     "switch_ir": 350336,
+     "delta_ir": -450336
+    },
+    {
+     "bucket": "get.rs advance (1308-1344)",
+     "base_ir": 300000,
+     "switch_ir": 0,
+     "delta_ir": -300000
+    },
+    {
+     "bucket": "crates/expanse/src/types.rs",
+     "base_ir": 450000,
+     "switch_ir": 750000,
+     "delta_ir": 300000
+    },
+    {
+     "bucket": "get.rs lockstep_driver (1426-1534)",
+     "base_ir": 0,
+     "switch_ir": 263690,
+     "delta_ir": 263690
+    },
+    {
+     "bucket": "crates/expanse/src/bits.rs",
+     "base_ir": 1344,
+     "switch_ir": 102025,
+     "delta_ir": 100681
+    },
+    {
+     "bucket": "std core/src/../../stdarch/crates/core_arch/src/x86/sse.rs:1946",
+     "base_ir": 100336,
+     "switch_ir": 0,
+     "delta_ir": -100336
+    }
+   ]
+  },
+  "set_contains_batch/random_miss50": {
+   "base_ir": 7413122,
+   "switch_ir": 7766775,
+   "delta_ir": 353653,
+   "delta_pct": 4.77,
+   "probes": 50000,
+   "delta_ir_per_probe": 7.07,
+   "largest_buckets_by_delta": [
+    {
+     "bucket": "get.rs batch_driver round-robin (1345-1425)",
+     "base_ir": 1638441,
+     "switch_ir": 0,
+     "delta_ir": -1638441
+    },
+    {
+     "bucket": "get.rs lockstep_sweep (1535-1572)",
+     "base_ir": 0,
+     "switch_ir": 975047,
+     "delta_ir": 975047
+    },
+    {
+     "bucket": "get.rs:line 0 (no line info)",
+     "base_ir": 500767,
+     "switch_ir": 939751,
+     "delta_ir": 438984
+    },
+    {
+     "bucket": "std core/src/option.rs:634",
+     "base_ir": 0,
+     "switch_ir": 414861,
+     "delta_ir": 414861
+    },
+    {
+     "bucket": "get.rs lockstep_driver (1426-1534)",
+     "base_ir": 0,
+     "switch_ir": 396510,
+     "delta_ir": 396510
+    },
+    {
+     "bucket": "std core/src/ops/range.rs:891",
+     "base_ir": 347590,
+     "switch_ir": 0,
+     "delta_ir": -347590
+    },
+    {
+     "bucket": "crates/expanse/src/node.rs",
+     "base_ir": 574110,
+     "switch_ir": 430265,
+     "delta_ir": -143845
+    },
+    {
+     "bucket": "std core/src/slice/index.rs:232",
+     "base_ir": 0,
+     "switch_ir": 138287,
+     "delta_ir": 138287
+    },
+    {
+     "bucket": "get.rs advance (1308-1344)",
+     "base_ir": 176574,
+     "switch_ir": 303148,
+     "delta_ir": 126574
+    },
+    {
+     "bucket": "std core/src/../../stdarch/crates/core_arch/src/x86/sse.rs:1946",
+     "base_ir": 55558,
+     "switch_ir": 0,
+     "delta_ir": -55558
+    },
+    {
+     "bucket": "crates/expanse/src/set.rs",
+     "base_ir": 6076,
+     "switch_ir": 48804,
+     "delta_ir": 42728
+    }
+   ]
+  }
+ }
+}
