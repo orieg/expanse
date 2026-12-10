@@ -26,6 +26,11 @@
 //!   miss chains to overlap here, so batching can only cost. An arm that
 //!   improves `cold_dram` while regressing `warm` is a trade to state, not a
 //!   win.
+//! * `dense_sorted` — about 4,000,000 keys at density 1/2 over `0..8,000,000`,
+//!   probed in ascending order: the sorted, dense batch. Consecutive probes
+//!   share every node above the leaf, so nothing is cold and a read hint can
+//!   only re-request a resident line. A batched path that wins `cold_dram`
+//!   and loses here is a trade to state, not a win.
 //!
 //! **The twin.** `scalar` is the same probe slice through
 //! `ExpanseMap::get` / `ExpanseSet::contains` in a loop, writing the same
@@ -44,11 +49,11 @@
 //! |---|---|
 //! | `workload_id` | `core_batch_lookup` |
 //! | `group` | 2 |
-//! | `population` | 100k, 4M |
+//! | `population` | 100k, 4M random; about 4M dense (`dense_sorted`: each key of `0..8,000,000` kept on one generator draw) |
 //! | `insertion_order` | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build |
-//! | `probes_and_reuse` | 4M (CHUNK 1024 rolling) |
-//! | `hit_rate` | 50% |
-//! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`) |
+//! | `probes_and_reuse` | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks |
+//! | `hit_rate` | 50% (`dense_sorted`: 50% in expectation, the generator's keep rate) |
+//! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted`: the span keys the population's own draws rejected |
 //! | `value_dereference` | `black_box(&out[..CHUNK])` |
 //! | `measured_region` | Clean rolling offset |
 //! | `arm_symmetry` | Symmetric (scalar vs batch lanes) |
@@ -56,6 +61,9 @@
 //! | `verdict` | ✅ **RESOLVED in #470 — was DEFECT (Class 3)** `[verified: CODE READ]`: Fixed high-bit XOR alternating pattern corrupts batched descent depth (though #467 confirmed not the root of the 40% jump). |
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
+use expanse_trie::get::{
+    PF_ADAPTIVE, PF_ADAPTIVE_SCALAR, PF_LINE, PF_LINE_DEDUP, PF_NODE, PF_NONE, PF_SCALAR_NOHINT,
+};
 use expanse_trie::map::ExpanseMap;
 use expanse_trie::set::ExpanseSet;
 use std::collections::HashSet;
@@ -156,11 +164,67 @@ macro_rules! set_width_arm {
     })*};
 }
 
+/// Level-synchronous driver arms, `lockstep/<G>/<hint mode>`: the driver of
+/// `get::get_map_batch_lockstep` at group size `G` under one read-hint mode
+/// (`none`, `node` — the round-robin driver's shipped hint, `line`,
+/// `dedup`, `adaptive`, `adaptive_scalar`, `scalar_nohint`). Compared with `scalar` and with the `batch/<W>` arms above on
+/// identical probes.
+macro_rules! map_lockstep_arm {
+    ($g:expr, $map:expr, $probes:expr, $out:expr, $(($w:literal, $pf:ident, $name:literal)),*) => {$({
+        let mut off = 0usize;
+        $g.bench_function(concat!("lockstep/", $w, "/", $name), |b| {
+            b.iter(|| {
+                let o = advance(&mut off, $probes.len());
+                $map.get_batch_lockstep::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
+                black_box(&$out[..CHUNK]);
+            })
+        });
+    })*};
+}
+
+/// Set-flavor twin of `map_lockstep_arm`.
+macro_rules! set_lockstep_arm {
+    ($g:expr, $set:expr, $probes:expr, $out:expr, $(($w:literal, $pf:ident, $name:literal)),*) => {$({
+        let mut off = 0usize;
+        $g.bench_function(concat!("lockstep/", $w, "/", $name), |b| {
+            b.iter(|| {
+                let o = advance(&mut off, $probes.len());
+                let n = $set.contains_batch_lockstep::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
+                black_box(n);
+            })
+        });
+    })*};
+}
+
+/// Census of the group test the `adaptive_scalar` and `scalar_nohint` arms
+/// branch on: of the `G`-key groups the timed loop visits (every whole
+/// `CHUNK` of `probes`, cut into `G`-aligned groups as the driver cuts it),
+/// how many have first and last keys that agree above the two low bytes.
+/// Deterministic: it reads the probe stream, not a clock.
+fn clustered_group_census(label: &str, probes: &[u64]) {
+    let visited = &probes[..probes.len() - probes.len() % CHUNK];
+    for g in [32usize, 64] {
+        let total = visited.len() / g;
+        let clustered = visited
+            .chunks_exact(g)
+            .filter(|grp| (grp[0] ^ grp[g - 1]) >> 16 == 0)
+            .count();
+        eprintln!("group census {label} G={g}: {clustered}/{total} groups clustered");
+    }
+}
+
 fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     let ks = random_keys(pop);
     let probes = mixed_probes(&ks, probe_count);
+    map_sweep_with(c, label, &ks, &probes);
+}
+
+fn map_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
+    let pop = ks.len();
+    // The set sweep reuses these probes, so one census covers both flavours.
+    clustered_group_census(label, probes);
     let mut map = ExpanseMap::new();
-    for &k in &ks {
+    for &k in ks {
         map.insert(k, !k);
     }
     let mut out = vec![None; CHUNK];
@@ -182,14 +246,44 @@ fn map_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     });
 
     map_width_arm!(g, map, probes, out, 1, 2, 3, 4, 6, 8, 10, 12, 16, 32);
+    map_lockstep_arm!(
+        g,
+        map,
+        probes,
+        out,
+        (8, PF_NONE, "none"),
+        (16, PF_NONE, "none"),
+        (32, PF_NONE, "none"),
+        (64, PF_NONE, "none"),
+        (16, PF_NODE, "node"),
+        (32, PF_NODE, "node"),
+        (8, PF_LINE, "line"),
+        (16, PF_LINE, "line"),
+        (32, PF_LINE, "line"),
+        (64, PF_LINE, "line"),
+        (16, PF_LINE_DEDUP, "dedup"),
+        (32, PF_LINE_DEDUP, "dedup"),
+        (64, PF_LINE_DEDUP, "dedup"),
+        (32, PF_ADAPTIVE, "adaptive"),
+        (64, PF_ADAPTIVE, "adaptive"),
+        (32, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
+        (64, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
+        (32, PF_SCALAR_NOHINT, "scalar_nohint"),
+        (64, PF_SCALAR_NOHINT, "scalar_nohint")
+    );
     g.finish();
 }
 
 fn set_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     let ks = random_keys(pop);
     let probes = mixed_probes(&ks, probe_count);
+    set_sweep_with(c, label, &ks, &probes);
+}
+
+fn set_sweep_with(c: &mut Criterion, label: &str, ks: &[u64], probes: &[u64]) {
+    let pop = ks.len();
     let mut set = ExpanseSet::new();
-    for &k in &ks {
+    for &k in ks {
         set.insert(k);
     }
     let mut out = vec![false; CHUNK];
@@ -213,6 +307,31 @@ fn set_sweep(c: &mut Criterion, label: &str, pop: usize, probe_count: usize) {
     });
 
     set_width_arm!(g, set, probes, out, 1, 2, 3, 4, 6, 8, 10, 12, 16, 32);
+    set_lockstep_arm!(
+        g,
+        set,
+        probes,
+        out,
+        (8, PF_NONE, "none"),
+        (16, PF_NONE, "none"),
+        (32, PF_NONE, "none"),
+        (64, PF_NONE, "none"),
+        (16, PF_NODE, "node"),
+        (32, PF_NODE, "node"),
+        (8, PF_LINE, "line"),
+        (16, PF_LINE, "line"),
+        (32, PF_LINE, "line"),
+        (64, PF_LINE, "line"),
+        (16, PF_LINE_DEDUP, "dedup"),
+        (32, PF_LINE_DEDUP, "dedup"),
+        (64, PF_LINE_DEDUP, "dedup"),
+        (32, PF_ADAPTIVE, "adaptive"),
+        (64, PF_ADAPTIVE, "adaptive"),
+        (32, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
+        (64, PF_ADAPTIVE_SCALAR, "adaptive_scalar"),
+        (32, PF_SCALAR_NOHINT, "scalar_nohint"),
+        (64, PF_SCALAR_NOHINT, "scalar_nohint")
+    );
     g.finish();
 }
 
@@ -231,5 +350,23 @@ fn bench_warm(c: &mut Criterion) {
     set_sweep(c, "warm", 100_000, 262_144);
 }
 
-criterion_group!(benches, bench_cold_dram, bench_warm);
+/// The dense, sorted batch: each key of `0..DENSE_SPAN` is present with
+/// probability 1/2 (one generator draw per key), and the probe stream is the
+/// whole span in ascending order, so a chunk of 1,024 consecutive probes hits
+/// about half the time and its misses are the keys the same generator left
+/// out — they sit in the same leaves as the hits and descend as deep. Every
+/// probe after the first in a run shares all nodes above the leaf with its
+/// predecessor, so the descent is cache-resident whatever the population:
+/// this arm prices the batched path, and any read hint it issues, where
+/// nothing is cold.
+fn bench_dense_sorted(c: &mut Criterion) {
+    const DENSE_SPAN: u64 = 8_000_000;
+    let mut rng = XorShift(0xD15E_5EED_0000_0003);
+    let ks: Vec<u64> = (0..DENSE_SPAN).filter(|_| rng.next() & 1 == 1).collect();
+    let probes: Vec<u64> = (0..DENSE_SPAN).collect();
+    map_sweep_with(c, "dense_sorted", &ks, &probes);
+    set_sweep_with(c, "dense_sorted", &ks, &probes);
+}
+
+criterion_group!(benches, bench_cold_dram, bench_warm, bench_dense_sorted);
 criterion_main!(benches);
