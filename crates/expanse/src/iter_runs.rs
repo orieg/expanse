@@ -949,6 +949,195 @@ impl<const MAP: bool> RunIter<MAP> {
         }
     }
 
+    /// Yields up to `cap` elements in ascending key order, passing each to
+    /// `put(i, key, value)` with `i` counting from 0, and returns how many
+    /// it yielded. Fewer than `cap` means the walk has ended.
+    ///
+    /// The cursors that dominate a full walk (a root or linear leaf, a map
+    /// bitmap leaf, a run of single-key immediates under a `BranchU` or
+    /// `BranchB`, and a `BranchB` run's inline linear leaf) are drained in a
+    /// local loop, so a key costs no dispatch on the cursor's kind. Every
+    /// other step, including each move between nodes, is one call to
+    /// [`next`](Self::next), so the transitions are `next`'s own.
+    #[inline(always)]
+    pub(crate) fn fill(&mut self, cap: usize, mut put: impl FnMut(usize, Key, u64)) -> usize {
+        let mut n = 0;
+        while n < cap {
+            match &mut self.leaf {
+                LeafCursor::RootLeaf {
+                    keys,
+                    values,
+                    pop,
+                    idx,
+                } => {
+                    let take = ((*pop - *idx) as usize).min(cap - n);
+                    let start = *idx as usize;
+                    for j in 0..take {
+                        // SAFETY: `start + j < pop`, and both arrays hold `pop` entries.
+                        let k = unsafe { *keys.add(start + j) };
+                        let v = if MAP {
+                            // SAFETY: as above.
+                            unsafe { *values.add(start + j) }
+                        } else {
+                            0
+                        };
+                        put(n + j, k, v);
+                    }
+                    *idx += take as u32;
+                    n += take;
+                }
+                LeafCursor::Linear {
+                    keys_ptr,
+                    values_ptr,
+                    kb,
+                    pop,
+                    idx,
+                    prefix,
+                } => {
+                    let take = usize::from(*pop - *idx).min(cap - n);
+                    let start = usize::from(*idx);
+                    for j in 0..take {
+                        // SAFETY: `start + j < pop`; `keys_ptr` holds `pop` packed keys.
+                        let low = unsafe {
+                            crate::mutate::read_packed(*keys_ptr, start + j, *kb as usize)
+                        };
+                        let v = if MAP {
+                            // SAFETY: `values_ptr` holds `pop` values.
+                            unsafe { *values_ptr.add(start + j) }
+                        } else {
+                            0
+                        };
+                        put(n + j, *prefix | low, v);
+                    }
+                    *idx += take as u16;
+                    n += take;
+                }
+                LeafCursor::BitmapMapAsc {
+                    value, base, bits, ..
+                } => {
+                    let (mut b, mut val, bs) = (*bits, *value, *base);
+                    while b != 0 && n < cap {
+                        let d = b.trailing_zeros();
+                        b &= b - 1;
+                        // SAFETY: digit `d` is set, so `val` addresses its slot.
+                        let v = unsafe { *val };
+                        // SAFETY: at most one past the subexpanse's value array.
+                        val = unsafe { val.add(1) };
+                        put(n, bs | u64::from(d), v);
+                        n += 1;
+                    }
+                    *bits = b;
+                    *value = val;
+                }
+                LeafCursor::ImmedRunU {
+                    edge,
+                    end,
+                    key,
+                    step,
+                    mask,
+                    tag,
+                } => {
+                    let (mut e_ptr, mut k) = (*edge, *key);
+                    while e_ptr != *end && n < cap {
+                        // SAFETY: `e_ptr` is below `end`, a slot of the live
+                        // `BranchU` on top of the stack.
+                        let e = unsafe { &*e_ptr };
+                        let t = e.tag_byte();
+                        if t == *tag {
+                            if MAP {
+                                put(n, k | (e.aux_word() & *mask), e.word0());
+                            } else {
+                                put(n, k | (e.word0() & *mask), 0);
+                            }
+                            n += 1;
+                        } else if t != EdgeType::Null as u8 {
+                            break;
+                        }
+                        // SAFETY: at most `end`, one past the last slot.
+                        e_ptr = unsafe { e_ptr.add(1) };
+                        k = k.wrapping_add(*step);
+                    }
+                    *edge = e_ptr;
+                    *key = k;
+                }
+                LeafCursor::ImmedRunB {
+                    edge,
+                    base,
+                    mask,
+                    inner_keys,
+                    inner_values,
+                    inner_base,
+                    bits,
+                    inner_left,
+                    shift,
+                    tag,
+                    ..
+                } => {
+                    if *inner_left != 0 {
+                        let take = usize::from(*inner_left).min(cap - n);
+                        let kb = usize::from(*shift / 8);
+                        for j in 0..take {
+                            // SAFETY: `inner_left` keys of `kb` bytes remain at
+                            // `inner_keys`, and as many values at `inner_values`.
+                            let low = unsafe { crate::mutate::read_packed(*inner_keys, j, kb) };
+                            let v = if MAP {
+                                // SAFETY: as above.
+                                unsafe { *inner_values.add(j) }
+                            } else {
+                                0
+                            };
+                            put(n + j, *inner_base | low, v);
+                        }
+                        // SAFETY: at most one past the leaf's last key and value.
+                        *inner_keys = unsafe { inner_keys.add(take * kb) };
+                        if MAP {
+                            // SAFETY: as above.
+                            *inner_values = unsafe { inner_values.add(take) };
+                        }
+                        *inner_left -= take as u16;
+                        n += take;
+                    } else {
+                        let (mut b, mut e_ptr) = (*bits, *edge);
+                        while b != 0 && n < cap {
+                            // SAFETY: `b` is non-zero, so `e_ptr` addresses the
+                            // subarray slot of its lowest digit.
+                            let e = unsafe { &*e_ptr };
+                            if e.tag_byte() != *tag {
+                                // Another form: `next` takes this slot.
+                                break;
+                            }
+                            let bit = b.trailing_zeros();
+                            b &= b - 1;
+                            // SAFETY: at most one past the subarray's last slot.
+                            e_ptr = unsafe { e_ptr.add(1) };
+                            let k = *base | (u64::from(bit) << *shift);
+                            if MAP {
+                                put(n, k | (e.aux_word() & *mask), e.word0());
+                            } else {
+                                put(n, k | (e.word0() & *mask), 0);
+                            }
+                            n += 1;
+                        }
+                        *bits = b;
+                        *edge = e_ptr;
+                    }
+                }
+                _ => {}
+            }
+            if n == cap {
+                break;
+            }
+            match self.next() {
+                Some((k, v)) => {
+                    put(n, k, v);
+                    n += 1;
+                }
+                None => break,
+            }
+        }
+        n
+    }
+
     /// Reads the little-endian `u32` subexpanse word `sub` (0..8) of a 256-bit
     /// bitmap — the 32-digit value/child group for bitmap map-leaves.
     #[inline(always)]

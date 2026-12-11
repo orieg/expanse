@@ -3,7 +3,9 @@
 //! [`SetIterBatched`] and [`MapIterBatched`] hold an inline buffer of up to
 //! `N` entries. `next()` reads `buf[cur]` while `cur < len`; when the buffer
 //! is drained, an out-of-line `refill` walks the trie with the forward-only
-//! run walker (`iter_runs::RunIter`, from #1697) and fills the next batch.
+//! run walker (`iter_runs::RunIter`, from #1697) and fills the next batch
+//! through `RunIter::fill`, which drains the common leaf cursors in a local
+//! loop.
 //! That walker reads runs of single-key immediate siblings and map bitmap
 //! leaves in place, which [`RawIter`](crate::iter::RawIter)'s leaf cursor
 //! does not. The per-key path is therefore a compare, a load and an
@@ -67,16 +69,9 @@ impl<'a, const N: usize> SetIterBatched<'a, N> {
     /// at every call site, including inside `Peekable`.
     #[inline(never)]
     fn refill_next(&mut self) -> Option<Key> {
-        let mut n = 0;
-        while n < N {
-            match self.raw.next() {
-                Some((k, _)) => {
-                    self.keys[n] = k;
-                    n += 1;
-                }
-                None => break,
-            }
-        }
+        let keys = &mut self.keys;
+        // `fill` passes indices below `N` only.
+        let n = self.raw.fill(N, |i, k, _| keys[i] = k);
         self.len = n;
         if n == 0 {
             self.cur = 0;
@@ -95,8 +90,8 @@ impl<const N: usize> Iterator for SetIterBatched<'_, N> {
         if self.cur < self.len {
             debug_assert!(self.len <= N);
             // SAFETY: `cur < len` and `refill_next` only ever sets
-            // `len <= N` (its loop stops at `n == N`), so `cur < N` is in
-            // bounds of `keys: [Key; N]`.
+            // `len <= N` (`RunIter::fill` returns at most its `cap`, `N`),
+            // so `cur < N` is in bounds of `keys: [Key; N]`.
             let k = unsafe { *self.keys.get_unchecked(self.cur) };
             self.cur += 1;
             Some(k)
@@ -141,16 +136,9 @@ impl<'a, const N: usize> MapIterBatched<'a, N> {
     /// Fills the buffer from the trie walk and yields its first entry.
     #[inline(never)]
     fn refill_next(&mut self) -> Option<(Key, u64)> {
-        let mut n = 0;
-        while n < N {
-            match self.raw.next() {
-                Some(e) => {
-                    self.entries[n] = e;
-                    n += 1;
-                }
-                None => break,
-            }
-        }
+        let entries = &mut self.entries;
+        // `fill` passes indices below `N` only.
+        let n = self.raw.fill(N, |i, k, v| entries[i] = (k, v));
         self.len = n;
         if n == 0 {
             self.cur = 0;
@@ -169,7 +157,8 @@ impl<const N: usize> Iterator for MapIterBatched<'_, N> {
         if self.cur < self.len {
             debug_assert!(self.len <= N);
             // SAFETY: `cur < len` and `refill_next` only ever sets
-            // `len <= N`, so `cur < N` is in bounds of `entries`.
+            // `len <= N` (`RunIter::fill` returns at most its `cap`, `N`),
+            // so `cur < N` is in bounds of `entries`.
             let e = unsafe { *self.entries.get_unchecked(self.cur) };
             self.cur += 1;
             Some(e)
