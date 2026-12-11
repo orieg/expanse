@@ -2,10 +2,13 @@
 //!
 //! [`SetIterBatched`] and [`MapIterBatched`] hold an inline buffer of up to
 //! `N` entries. `next()` reads `buf[cur]` while `cur < len`; when the buffer
-//! is drained, an out-of-line `refill` walks the trie with the existing
-//! [`RawIter`](crate::iter::RawIter) and fills the next batch. The per-key
-//! path is therefore a compare, a load and an increment, and the walker's
-//! run states live in `refill` rather than in `next()`.
+//! is drained, an out-of-line `refill` walks the trie with the forward-only
+//! run walker (`iter_runs::RunIter`, from #1697) and fills the next batch.
+//! That walker reads runs of single-key immediate siblings and map bitmap
+//! leaves in place, which [`RawIter`](crate::iter::RawIter)'s leaf cursor
+//! does not. The per-key path is therefore a compare, a load and an
+//! increment, and the walker's run states live in `refill` rather than in
+//! `next()`.
 //!
 //! These types sit **beside** [`SetIter`](crate::set::SetIter) and
 //! [`MapIter`](crate::map::MapIter); neither existing `next()` path changes.
@@ -22,7 +25,7 @@
 //! [`ExpanseSet::iter_batched`]: crate::set::ExpanseSet::iter_batched
 //! [`ExpanseMap::iter_batched`]: crate::map::ExpanseMap::iter_batched
 
-use crate::iter::RawIter;
+use crate::iter_runs::RunIter;
 use crate::types::Key;
 
 /// The batch size [`iter_batched`](crate::set::ExpanseSet::iter_batched)
@@ -40,14 +43,14 @@ pub struct SetIterBatched<'a, const N: usize = DEFAULT_BATCH> {
     cur: usize,
     /// Number of keys buffered by the last refill.
     len: usize,
-    raw: RawIter<false>,
+    raw: RunIter<false>,
     keys: [Key; N],
 }
 
 impl<'a, const N: usize> SetIterBatched<'a, N> {
-    /// Wraps a forward raw cursor. The buffer starts empty, so the first
+    /// Wraps a forward run walker. The buffer starts empty, so the first
     /// `next()` performs the first refill.
-    pub(crate) fn new(raw: RawIter<false>) -> Self {
+    pub(crate) fn new(raw: RunIter<false>) -> Self {
         const { assert!(N > 0, "batch size must be at least 1") };
         Self {
             _set: core::marker::PhantomData,
@@ -117,14 +120,14 @@ pub struct MapIterBatched<'a, const N: usize = DEFAULT_BATCH> {
     cur: usize,
     /// Number of entries buffered by the last refill.
     len: usize,
-    raw: RawIter<true>,
+    raw: RunIter<true>,
     entries: [(Key, u64); N],
 }
 
 impl<'a, const N: usize> MapIterBatched<'a, N> {
-    /// Wraps a forward raw cursor. The buffer starts empty, so the first
+    /// Wraps a forward run walker. The buffer starts empty, so the first
     /// `next()` performs the first refill.
-    pub(crate) fn new(raw: RawIter<true>) -> Self {
+    pub(crate) fn new(raw: RunIter<true>) -> Self {
         const { assert!(N > 0, "batch size must be at least 1") };
         Self {
             _map: core::marker::PhantomData,
