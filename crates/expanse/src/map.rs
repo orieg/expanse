@@ -4095,6 +4095,24 @@ impl MapCore {
         }
     }
 
+    /// Builds the forward-only run walker that
+    /// [`MapIterBatched`](crate::iter_batch::MapIterBatched) refills from: the
+    /// stack walk of [`iter_fwd_raw`](Self::iter_fwd_raw) plus in-place runs
+    /// of single-key immediates and map bitmap leaves (#1697, #1871).
+    fn iter_runs_raw(&self) -> crate::iter_runs::RunIter<true> {
+        match &self.root {
+            Root::Empty => crate::iter_runs::RunIter::new(),
+            Root::Leaf { ptr, pop } => {
+                let keys_ptr = ptr.as_ptr().cast::<u64>();
+                // SAFETY: root leaf holds pop values starting at leaf_values_offset(pop).
+                let vals_ptr = unsafe { keys_ptr.add(leaf_values_offset(*pop) / 8) };
+                crate::iter_runs::RunIter::from_root_leaf(keys_ptr, vals_ptr, *pop)
+            }
+            // SAFETY: tree maintained by map engine per invariants.
+            Root::Tree { top, .. } => unsafe { crate::iter_runs::RunIter::from_tree(top) },
+        }
+    }
+
     /// Builds a forward (ascending) raw cursor over entries with key `>= start`.
     fn range_fwd_raw(&self, start: Key) -> crate::iter::RawIter<true> {
         match &self.root {
@@ -5452,6 +5470,21 @@ impl ExpanseMap {
     #[must_use]
     pub fn iter(&self) -> MapIter<'_> {
         self.core.iter()
+    }
+
+    /// Ascending iterator over `(key, value)` entries that yields from an
+    /// inline buffer of [`DEFAULT_BATCH`](crate::iter_batch::DEFAULT_BATCH)
+    /// entries, refilled out of line (#1871, a candidate). Yields the same
+    /// sequence as [`iter`](Self::iter).
+    #[must_use]
+    pub fn iter_batched(&self) -> crate::iter_batch::MapIterBatched<'_> {
+        crate::iter_batch::MapIterBatched::new(self.core.iter_runs_raw())
+    }
+
+    /// [`iter_batched`](Self::iter_batched) with a batch of `N` entries.
+    #[must_use]
+    pub fn iter_batched_n<const N: usize>(&self) -> crate::iter_batch::MapIterBatched<'_, N> {
+        crate::iter_batch::MapIterBatched::new(self.core.iter_runs_raw())
     }
 
     /// Returns an iterator over entries in the inclusive range `[start, end]`.
