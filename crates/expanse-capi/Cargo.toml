@@ -35,6 +35,15 @@ embedded-panic-handler = []
 # Enables the differential-oracle tests against a dlopen'd stock
 # libjudy (Linux; CI installs libjudy-dev). See docs/COMPAT.md gate G1.
 oracle = []
+# R3 X1 small-array fast path (program patch, off by default): the `JudyL*`
+# drop-in entry points gain a flat sorted key/value mini-array root below a
+# materialization threshold (`EXPANSE_X1_FLAT_CAP`, default 24, inline cap
+# 31), so small arrays make zero node allocations and the many-small
+# resident floor drops from ~20 KB/array to one boxed root. Above the
+# threshold everything delegates to the mainline `ExpanseMap` paths. With
+# the feature off, no module compiles and the symbols are the mainline
+# bodies unchanged.
+small-array-fast-path = []
 
 [dependencies]
 expanse-trie = { version = "0.20.0", path = "../expanse", default-features = false }

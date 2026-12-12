@@ -37,8 +37,12 @@ use core::ffi::c_void;
 pub mod blobmap;
 #[cfg(target_pointer_width = "64")]
 mod compat;
+// R3 X1 small-array fast path: with the feature off the module compiles out
+// entirely and every `JudyL*` symbol is the mainline compat body.
 #[cfg(target_pointer_width = "64")]
 pub mod dnsmap;
+#[cfg(all(target_pointer_width = "64", feature = "small-array-fast-path"))]
+mod x1_fast_path;
 // Ordered traversal and `clear` over `expanse_dnsmap_t` (#1906): a module of
 // its own so the walk surface can be reverted as one unit.
 #[cfg(target_pointer_width = "64")]
