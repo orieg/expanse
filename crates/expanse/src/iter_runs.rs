@@ -953,12 +953,13 @@ impl<const MAP: bool> RunIter<MAP> {
     /// `put(i, key, value)` with `i` counting from 0, and returns how many
     /// it yielded. Fewer than `cap` means the walk has ended.
     ///
-    /// The cursors that dominate a full walk (a root or linear leaf, a map
-    /// bitmap leaf, a run of single-key immediates under a `BranchU` or
-    /// `BranchB`, and a `BranchB` run's inline linear leaf) are drained in a
-    /// local loop, so a key costs no dispatch on the cursor's kind. Every
-    /// other step, including each move between nodes, is one call to
-    /// [`next`](Self::next), so the transitions are `next`'s own.
+    /// The cursors that dominate a full walk (a root or linear leaf, a map or
+    /// set bitmap leaf, a full expanse, a run of single-key immediates under
+    /// a `BranchU` or `BranchB`, and a `BranchB` run's inline linear leaf)
+    /// are drained in a local loop, so a key costs no dispatch on the
+    /// cursor's kind. Every other step, including each move between nodes,
+    /// is one call to [`next`](Self::next), so the transitions are `next`'s
+    /// own.
     #[inline(always)]
     pub(crate) fn fill(&mut self, cap: usize, mut put: impl FnMut(usize, Key, u64)) -> usize {
         let mut n = 0;
@@ -1120,6 +1121,37 @@ impl<const MAP: bool> RunIter<MAP> {
                         }
                         *bits = b;
                         *edge = e_ptr;
+                    }
+                }
+                LeafCursor::FullExpanse { lo, hi } => {
+                    let mut k = *lo;
+                    while k != *hi && n < cap {
+                        put(n, k, 0);
+                        n += 1;
+                        k = k.wrapping_add(1);
+                    }
+                    *lo = k;
+                }
+                LeafCursor::BitmapSet {
+                    words,
+                    word_idx,
+                    prefix,
+                } => {
+                    while *word_idx < 4 && n < cap {
+                        let wi = *word_idx as usize;
+                        let mut w = words[wi];
+                        let hi = (*word_idx as u64) << 6;
+                        while w != 0 && n < cap {
+                            let bit = w.trailing_zeros();
+                            w &= w - 1;
+                            put(n, *prefix | hi | u64::from(bit), 0);
+                            n += 1;
+                        }
+                        words[wi] = w;
+                        if w != 0 {
+                            break;
+                        }
+                        *word_idx += 1;
                     }
                 }
                 _ => {}
