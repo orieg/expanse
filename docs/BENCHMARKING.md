@@ -3242,6 +3242,42 @@ At 1M keys Expanse iterates faster than `BTreeMap` on sequential, clustered and 
 
 **Runs not committed.** Five other `compare` runs at `82eb56af` were dispatched to the same host. [42586241801](https://github.com/orieg/expanse/actions/runs/42586241801) and [42604330098](https://github.com/orieg/expanse/actions/runs/42604330098) were discarded by the host guard for foreign load (the second during a Tailscale auto-update) (AGENTS.md §8.17). [42583846403](https://github.com/orieg/expanse/actions/runs/42583846403) and [42653560246](https://github.com/orieg/expanse/actions/runs/42653560246) passed the guard, but their baselines carried no per-case load window (the manifest entry named no `windows` mode then), so `scripts/check_bench_provenance.py` rejects them and they are not used here. [42686737861](https://github.com/orieg/expanse/actions/runs/42686737861) was cancelled while queued and measured nothing.
 
+#### Pre-registration: the buffered-batch iterator ([#1871](https://github.com/orieg/expanse/issues/1871))
+
+A frozen record (§8.8 commit 2), never reconciled in place with what the runs measure. The change under test is `ExpanseMap::iter_batched()` (`crates/expanse/src/iter_batch.rs`): a 16-entry inline buffer read by an `#[inline(always)]` `next()`, filled by an `#[inline(never)]` refill that drives the forward run walker in `crates/expanse/src/iter_runs.rs`. `iter()` is unchanged. The wall-clock instrument is the `expanse_batched` arm of `compare`'s `map_iter` groups, which walks the same map as the `expanse` and `btree` arms with the same sink.
+
+**Observed before this commit, and therefore not evidence for it.** Callgrind `instruction-counts` at four heads of the pull request, the last at `412202de1` (run [48907618020](https://github.com/orieg/expanse/actions/runs/48907618020)): 0 regressions over 327 compared arms; `map_iterate_batched` retires 31.9 instructions per key on 50k sequential keys against `map_iterate`'s 28.8, 32.3 against 29.1 on 50k clustered keys, 35.3 against 106.3 on 10k sparse keys, 70.5 against 121.6 on 10k random keys and 35.1 against 106.4 on 50k sparse keys. No wall-clock run of `iter_batched` exists. Only runs that start after this commit count: one full CI run at the pull request's head, and two `compare` runs at that head on the reference host. A run the host guard discards for foreign load (§8.17) is re-run and the discard disclosed; it is not counted.
+
+**Definitions.**
+- *Ratio interval*: `expanse_batched` ÷ `btree` in one `map_iter` group, the union of the two runs' two-sample BCa 95% intervals of the ratio of means (the construction of the `map_iter` table above, workload: `core_compare`).
+- *Instruction change*: an arm's PR-versus-main change in the x86-64 deterministic Callgrind job.
+
+**Targets, all of which must hold.**
+
+| cell | bound on the ratio interval's upper end | why |
+|---|---|---|
+| `map_iter/sequential/10000` | < 1 | #1697's walker reached [0.951, 0.961] here (PR [#1697](https://github.com/orieg/expanse/pull/1697), runs 43112682751 and 43115373633, `95860a165`) |
+| `map_iter/clustered/10000` | < 1 | #1697: [0.940, 0.951] |
+| `map_iter/sparse/10000` | < 1 | #1697: [0.859, 0.864] |
+| `map_iter/sparse/1000000` | < 1 | #1697: [0.307, 0.308] |
+| `map_iter/random/10000` | ≤ 3.20 | half the published `iter()` cell's lower end (6.407 / 2), set from the published cell and not from a floor |
+
+**Guards, all of which must hold.**
+- `map_iter/{sequential,clustered,random}/1000000`: ratio interval upper end < 1, where `iter()` already wins (published [0.737, 0.742], [0.751, 0.758], [0.558, 0.562]).
+- Instruction change at most +0.1% on `boolean_or/expanse_composed_or/*`, `boolean/expanse_composed_and/*`, `boolean_andnot/expanse_composed_andnot/*`, `map_iterate/*`, `set_iterate/*`, `set_range/sequential` and `set_range/clustered`; every other arm inside the automated gate with no `allow-regression:` line.
+
+**Predictions (derived, unmeasured; they decide nothing).** Two scalings, each a published or measured ratio interval multiplied by a ratio of instructions per key. Both assume time per instruction is the same in the two walks, which is not measured.
+- *From the published `iter()` cells* (× `map_iterate_batched` ÷ `map_iterate` above; the sequential and clustered counts are 50k fixtures applied to 10k cells): sequential 10k [1.21, 1.35], clustered 10k [1.32, 1.33], sparse 10k [1.00, 1.08], random 10k [3.72, 3.74], sparse 1M [0.354, 0.359]; guards sequential 1M [0.82, 0.82], clustered 1M [0.83, 0.84], random 1M [0.41, 0.41].
+- *From #1697's measured cells* (× `map_iterate_batched` ÷ #1697's 10k replica counts, 21.3, 21.5, 25.0 and 48.1 per key; two instruments mixed): sequential 10k [1.43, 1.44], clustered 10k [1.41, 1.43], sparse 10k [1.21, 1.22], random 10k [2.11, 2.15].
+
+Both scalings put the sequential, clustered and sparse 10k targets above 1, so the expected verdict is FAIL. The extra instructions per key against #1697's direct walker are the buffer's store in the refill and the consumer's compare, load and increment (attribution in the pull request body, a replica, not CI).
+
+**Structural floor for 10k random keys (reported, not gated).** Estimated from node counts, not assumed: the Expanse side counts the nodes one full walk visits on the `compare` population, from `ExpanseMap::stats().node_counts`; the `BTreeMap` side is bounded by std's node capacity of 11 keys and minimum of 5 in a non-root node, so between `10000 / 11` and `10000 / 5` leaves. The result is a ratio of nodes visited per key, published as a derived figure beside the measured cell. It is not converted to time.
+
+**Reported, not gated.** `expanse_batched` ÷ `expanse` in every `map_iter` group, the paired effect of the iterator within one run; every other `compare` cell.
+
+**Verdict.** PASS only if every target and every guard holds. Otherwise FAIL, recorded on #1871 with each cell that broke its bound; no bound is moved (§8.19). Adopting `iter_batched` in `iter()` or in the composed operations is a separate change.
+
 #### Pre-registration: lookup-only branchless leaf band ([#1685](https://github.com/orieg/expanse/issues/1685))
 
 A frozen record (§8.8 commit 2), never reconciled in place with what the fresh runs measure. The change under test is the lookup-only branchless lower bound for linear leaves of 5 to 24 keys (`lower_bound_lookup` in `crates/expanse/src/leaf.rs`). It trades instructions and some cache-resident latency for 1M random lookup latency.
