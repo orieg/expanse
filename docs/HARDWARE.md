@@ -226,8 +226,8 @@ correctness issue; a one-line note in ALGORITHMS.
 *Source:* Arm ARM (DDI 0487M.c) §D24.2.41 "CTR_EL0, Cache Type Register" (pp.D24-8621…
 8624): `DminLine` / `IminLine` are *"IMPLEMENTATION DEFINED"* — **the cache-line size
 is not architecturally fixed and must be read from `CTR_EL0`.** Real values: 64 B on
-most Cortex-A / Neoverse (including GitHub Actions `ubuntu-24.04-arm` Neoverse N2 runners,
-`CTR_EL0.DminLine = 4` = 64 B; Cortex-A9 was 32 B); **Apple Silicon M1–M4 = 128 B** (macOS
+most Cortex-A / Neoverse (including GitHub Actions `ubuntu-24.04-arm` Neoverse N2 and V3
+runners, 64 B by sysfs, `CTR_EL0.DminLine = 4`; Cortex-A9 was 32 B); **Apple Silicon M1–M4 = 128 B** (macOS
 `sysctl hw.cachelinesize` — *secondary source, see §8*).
 
 *Verdict:* **Correctness is preserved** — `align(64)` merely over-aligns on a 128 B
@@ -250,17 +250,17 @@ caveat as x86 §1.5: on OoO Cortex-X / Neoverse / Apple cores with strong hardwa
 prefetchers, a `PRFM` for a pointer-chase can be a no-op or counterproductive; any
 adoption must be measured per-microarch and guarded.
 
-### 2.6 GitHub-hosted AArch64 runner capability census (Neoverse N2 / Cobalt 100) — **VALIDATED**
+### 2.6 GitHub-hosted AArch64 runner capability census (Neoverse N2 and V3) — **VALIDATED**
 
 *Context:* Issue #397 established the `test-aarch64` native execution and Callgrind regression-gating lane on GitHub-hosted ARM64 Linux runners (`ubuntu-24.04-arm`).
 
-*Runner hardware census* — everything in this list is read from the runner by the `test-aarch64` job, which **asserts** the first three so a fleet rotation fails the job rather than silently invalidating this section *(measured: GitHub `ubuntu-24.04-arm` runner, [run 33124978928](https://github.com/orieg/expanse/actions/runs/33124978928), ref `ci/aarch64-execution-lane-397`)*:
+*Runner hardware census* — everything in this list is read from the runner by the `test-aarch64` job, which **asserts** the first three so a pool change fails the job rather than silently invalidating this section. The label serves **two parts**, and a run draws either: Neoverse-N2 *(measured: GitHub `ubuntu-24.04-arm` runner, [run 33124978928](https://github.com/orieg/expanse/actions/runs/33124978928), ref `ci/aarch64-execution-lane-397`)* and Neoverse-V3 *(measured: GitHub `ubuntu-24.04-arm` runner, [run 48907618020](https://github.com/orieg/expanse/actions/runs/48907618020), job `test-aarch64`, commit `412202de`)*. The job writes the part each run drew to its summary.
 
-- **CPU implementer / Part:** `0x41` (Arm) / `0xd49` (Neoverse-N2). Note `/proc/cpuinfo` reports `CPU architecture: 8` — the legacy AArch64 field the kernel always sets to 8; that Neoverse-N2 is Armv9.0-A comes from Arm's product spec, not from this census.
-- **Cache-line size:** 64 bytes, read as `coherency_line_size` from sysfs and confirmed by `getconf LEVEL1_DCACHE_LINESIZE`. **The census does not read `CTR_EL0`** — the equivalent `DminLine = 4` is inferred from the kernel-reported value, not observed, which is worth stating precisely because §2.4's point is that `CTR_EL0` is the authority. A concrete cloud-server data point that 64-byte alignment matches Neoverse lines, in contrast to Apple Silicon's 128 B (§2.4).
+- **CPU implementer / Part:** `0x41` (Arm) / `0xd49` (Neoverse-N2) or `0xd84` (Neoverse-V3, `lscpu` stepping `r0p1`). Both have 4 vCPUs with one thread per core. The V3 runner reports 64 KiB L1d and 3 MiB L2 per core and a 96 MiB L3 (`lscpu`); the census does not name the cloud SKU behind either part. Note `/proc/cpuinfo` reports `CPU architecture: 8` — the legacy AArch64 field the kernel always sets to 8; each core's Armv9 revision comes from Arm's product spec, not from this census.
+- **Cache-line size:** 64 bytes on both parts, read as `coherency_line_size` from sysfs and confirmed by `getconf LEVEL1_DCACHE_LINESIZE`. **The census does not read `CTR_EL0`** — the equivalent `DminLine = 4` is inferred from the kernel-reported value, not observed, which is worth stating precisely because §2.4's point is that `CTR_EL0` is the authority. A concrete cloud-server data point that 64-byte alignment matches Neoverse lines, in contrast to Apple Silicon's 128 B (§2.4).
 - **NEON / AdvSIMD:** `asimd`, `asimdhp`, `asimddp`, `asimdfhm` present. The Advanced SIMD kernels (`find_byte_16_neon`, `find_byte_8`, `CNT`+`ADDV` popcount) and their parity tests execute here — as they already do on the `test` job's `macos-latest` (arm64) runner. What this lane adds over that is glibc rather than macOS, and Callgrind, which does not run on macOS.
-- **SVE / SVE2 status:** `sve`, `sve2`, `sveaes`, `svesha3`, `svesm4`, `svei8mm`, `svebf16` are **exposed in `/proc/cpuinfo`**. Vector length is not measured by the census; 128-bit is the Neoverse-N2 spec figure. SVE leaf scanning was implemented and **reverted** (#434 / this PR) after it measured as a regression on this very lane; the capability stays **testable** here (§6) — the hardware is available — but **no SVE code path exists yet**: `is_aarch64_feature_detected!` appears nowhere in `crates/`, and nothing in the lane exercises SVE. §6's standing caveat, that SVE is absent on Apple M-series, is unchanged by this.
-- **FEAT_CSSC status:** no `cssc` flag in the runner's `Features` line, as expected (CSSC is Armv8.9/v9.4+; scalar popcount/CTZ continue lowering to NEON / `RBIT`+`CLZ`).
+- **SVE / SVE2 status:** `sve`, `sve2`, `sveaes`, `svesha3`, `svesm4`, `svei8mm`, `svebf16` are **exposed in `/proc/cpuinfo`** on both parts. Vector length is not measured by the census; 128-bit is the Neoverse-N2 spec figure. SVE leaf scanning was implemented and **reverted** (#434 / this PR) after it measured as a regression on this very lane; the capability stays **testable** here (§6) — the hardware is available — but **no SVE code path exists yet**: `is_aarch64_feature_detected!` appears nowhere in `crates/`, and nothing in the lane exercises SVE. §6's standing caveat, that SVE is absent on Apple M-series, is unchanged by this.
+- **FEAT_CSSC status:** no `cssc` flag in either part's `Features` line, as expected (CSSC is Armv8.9/v9.4+; scalar popcount/CTZ continue lowering to NEON / `RBIT`+`CLZ`).
 
 ### 2.7 TLB hierarchy & page granule variance (Neoverse vs Apple Silicon) — **VALIDATED**
 

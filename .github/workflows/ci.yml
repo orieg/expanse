@@ -1234,7 +1234,7 @@ jobs:
           /tmp/test_cpp
 
   test-aarch64:
-    name: Core / AArch64 Linux Tests & Callgrind (Neoverse N2)
+    name: Core / AArch64 Linux Tests & Callgrind
     needs: [detect-changes, fast-lane]
     # `perf-tooling` is back in this condition as of the Callgrind gate below:
     # the job now runs perf_report.py, so a change to that script must be
@@ -1285,19 +1285,29 @@ jobs:
           grep -q '\bsve2\b' /proc/cpuinfo && echo "SVE2: present" || echo "SVE2: absent"
 
           # Assert, do not merely print. docs/HARDWARE.md §2.6 publishes this
-          # census as fact and this job is named for the core; if GitHub rotates
-          # the ubuntu-24.04-arm fleet to a different part (Cobalt 200, an
-          # Ampere Altra with no SVE), a print-only step stays green while the
-          # docs and the Callgrind counts silently describe other hardware.
-          # AGENTS.md §8.1: the degradation must surface, not pass.
+          # census as fact; if GitHub adds a part to the ubuntu-24.04-arm pool
+          # (an Ampere Altra with no SVE, say), a print-only step stays green
+          # while the docs silently describe other hardware. AGENTS.md §8.1:
+          # the degradation must surface, not pass. The pool is mixed —
+          # Neoverse-N2 (0xd49) and Neoverse-V3 (0xd84) both serve this label —
+          # so the part is checked against a set and the part a run drew is
+          # written to the job summary. The Callgrind gate compares head and
+          # merge base inside one job, on one runner, so the part a run drew
+          # does not enter that comparison.
           echo "=== Census assertions ==="
           fail=0
           part=$(awk -F': ' '/^CPU part/{print $2; exit}' /proc/cpuinfo)
           line=$(cat /sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size)
-          if [ "$part" != "0xd49" ]; then
-            echo "::error::CPU part is $part, expected 0xd49 (Neoverse-N2). The runner fleet changed: re-take the census, update docs/HARDWARE.md §2.6 and this job's name before trusting its numbers."
-            fail=1
-          fi
+          case "$part" in
+            0xd49) core="Neoverse-N2" ;;
+            0xd84) core="Neoverse-V3" ;;
+            *)
+              core="unlisted"
+              echo "::error::CPU part is $part, expected 0xd49 (Neoverse-N2) or 0xd84 (Neoverse-V3). The runner pool changed: re-take the census and update docs/HARDWARE.md §2.6 before trusting this job."
+              fail=1
+              ;;
+          esac
+          echo "AArch64 runner: CPU part \`$part\` ($core)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$line" != "64" ]; then
             echo "::error::L1d coherency_line_size is $line, expected 64 — docs/HARDWARE.md §2.4/§2.6 assert 64 B on Neoverse."
             fail=1
@@ -1306,7 +1316,7 @@ jobs:
             echo "::error::SVE2 absent — docs/HARDWARE.md §2.6 records it as exposed on this runner."
             fail=1
           fi
-          [ "$fail" -eq 0 ] && echo "census matches docs/HARDWARE.md §2.6 (part=$part, line=${line}B, sve2 present)"
+          [ "$fail" -eq 0 ] && echo "census matches docs/HARDWARE.md §2.6 (part=$part $core, line=${line}B, sve2 present)"
           exit "$fail"
 
       - name: Build
@@ -1406,7 +1416,7 @@ jobs:
           # The report body is platform-neutral, so name the platform above it:
           # this summary sits alongside the x86 one and the two are otherwise
           # indistinguishable.
-          echo '## 🧮 AArch64 (Neoverse N2) — Callgrind Fast Smoke' >> "$GITHUB_STEP_SUMMARY"
+          echo '## 🧮 AArch64 — Callgrind Fast Smoke' >> "$GITHUB_STEP_SUMMARY"
           # `set +e` around the guard on purpose: the runner shell carries -e,
           # so a failing perf_report.py would abort the step before the report
           # was appended and the reader would get ::error:: annotations with no

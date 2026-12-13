@@ -1280,12 +1280,20 @@ GUARD_TRIP_CONCLUSION = "failure"
 MEASUREMENT_JOBS: dict[str, str] = {
     "Perf / Callgrind Deterministic Instructions": "Generate Report and Enforce Regression Guard",
     "Perf / Callgrind Fast Smoke (Ubuntu)": "Generate Report and Enforce Regression Guard",
-    "Core / AArch64 Linux Tests & Callgrind (Neoverse N2)": (
-        "Generate AArch64 Report and Enforce Regression Guard"
-    ),
+    "Core / AArch64 Linux Tests & Callgrind": "Generate AArch64 Report and Enforce Regression Guard",
     "Perf / WebAssembly Fuel (wasm32 + wasm64, deterministic)": (
         "Fuel regression guard vs committed baseline"
     ),
+}
+
+# Display names a measurement job carried before a rename, mapped to its
+# current name. A cited run keeps the name its job had when it ran, so without
+# this a run from before the rename would have that job ignored and could be
+# admitted although the job crashed before its guard. Never pinned against
+# ci.yml: these names are the ones it no longer has.
+RENAMED_MEASUREMENT_JOBS: dict[str, str] = {
+    # The ubuntu-24.04-arm pool now serves Neoverse-V3 as well as N2.
+    "Core / AArch64 Linux Tests & Callgrind (Neoverse N2)": "Core / AArch64 Linux Tests & Callgrind",
 }
 
 # Step conclusions under which a pre-guard step left its output behind. A step
@@ -1404,7 +1412,7 @@ def measurement_problem(jobs: list[dict[str, Any]]) -> str | None:
     started = 0
     for job in jobs:
         name = str(job.get("name") or "")
-        guard = MEASUREMENT_JOBS.get(name)
+        guard = MEASUREMENT_JOBS.get(RENAMED_MEASUREMENT_JOBS.get(name, name))
         if guard is None:
             continue
         conclusion = str(job.get("conclusion") or "").lower()
@@ -3553,6 +3561,26 @@ def self_test() -> int:
         jobs={"34579106296": [other(X86, "skipped"), other(WASM, "skipped"), rollup_failed]},
     )
     assert len(problems) == 1 and "no measurement job ran" in problems[0], problems
+
+    # A cited run keeps the job names it ran under. A run from before the
+    # AArch64 job's rename, whose AArch64 job failed in its census step, holds
+    # no AArch64 numbers: the old name must still be read as a measurement
+    # job, or that crash is ignored and the run admitted on its x86 trip.
+    old_aarch64 = {
+        "name": "Core / AArch64 Linux Tests & Callgrind (Neoverse N2)",
+        "conclusion": "failure",
+        "steps": [
+            {"number": 1, "name": "Set up job", "conclusion": "success"},
+            {"number": 5, "name": "Hardware Capability Census (lscpu, /proc/cpuinfo, CTR_EL0 cache-line)", "conclusion": "failure"},
+            {"number": 20, "name": "Generate AArch64 Report and Enforce Regression Guard", "conclusion": "failure"},
+        ],
+    }
+    problems, _ = fresh(
+        pr841, runs=run_841, ancestries={"2804a495": "ahead"},
+        jobs={"34579106296": [tripped_x86, old_aarch64]},
+    )
+    assert len(problems) == 1 and "Hardware Capability Census" in problems[0], problems
+    assert set(RENAMED_MEASUREMENT_JOBS.values()) <= set(MEASUREMENT_JOBS), RENAMED_MEASUREMENT_JOBS
 
     # A guard step the job does not have cannot have run. This is #827's
     # wasm-fuel shape: the job measured and gated in one step, so a failure of
