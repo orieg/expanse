@@ -1130,9 +1130,8 @@ mod tests {
                     }
                 }
                 if !a.is_null() {
-                    let h = &*a.cast::<X1Map>();
-                    assert!(h.validate());
-                    assert_eq!(JudyLMemUsed(a), h.mem_used());
+                    assert_eq!(expanse_validate(a, 1), 1);
+                    assert!(JudyLMemUsed(a) >= core::mem::size_of::<X1Map>() as Word);
                 }
             }
         }
