@@ -142,12 +142,23 @@ fn bytes_held_by_a_small_judyl_array() {
     // (keys, bytes held, blocks held). The 712-byte boxed handle is one
     // block; each 4 KiB slab page a leaf size class has touched is another,
     // and the 384-byte leaf of 17 to 31 keys is served outside the slabs.
+    //
+    // Under `small-array-fast-path` the flat root changes the accounting by
+    // design: with the default threshold (31, the whole inline band) an
+    // array holds exactly one block at every
+    // pinned size — the 512-byte boxed `X1Map`, whose inline arrays are the
+    // storage. The materialized state's accounting is pinned separately in
+    // `test_judyl_x1_materialize_bytes.rs`, which forces a low threshold.
+    #[cfg(not(feature = "small-array-fast-path"))]
     const EXPECTED: [(usize, usize, usize); 4] = [
         (1, 4_808, 2),
         (10, 21_192, 6),
         (20, 21_576, 7),
         (31, 21_704, 7),
     ];
+    #[cfg(feature = "small-array-fast-path")]
+    const EXPECTED: [(usize, usize, usize); 4] =
+        [(1, 512, 1), (10, 512, 1), (20, 512, 1), (31, 512, 1)];
     let got: Vec<(usize, usize, usize)> = EXPECTED
         .iter()
         .map(|&(keys, _, _)| {
