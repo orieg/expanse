@@ -74,8 +74,11 @@ impl<'a, const N: usize> SetIterBatched<'a, N> {
     #[inline(never)]
     fn refill_next(&mut self) -> Option<Key> {
         let keys = &mut self.keys;
-        // `fill` passes indices below `N` only.
-        let n = self.raw.fill(N, |i, k, _| keys[i] = k);
+        let n = self.raw.fill(N, |i, k, _| {
+            debug_assert!(i < N);
+            // SAFETY: `fill` passes indices below its `cap`, `N`.
+            unsafe { *keys.get_unchecked_mut(i) = k };
+        });
         self.len = n;
         if n == 0 {
             self.cur = 0;
@@ -145,10 +148,13 @@ impl<'a, const N: usize> MapIterBatched<'a, N> {
     #[inline(never)]
     fn refill_next(&mut self) -> Option<(Key, u64)> {
         let (keys, vals) = (&mut self.keys, &mut self.vals);
-        // `fill` passes indices below `N` only.
         let n = self.raw.fill(N, |i, k, v| {
-            keys[i] = k;
-            vals[i] = v;
+            debug_assert!(i < N);
+            // SAFETY: `fill` passes indices below its `cap`, `N`.
+            unsafe {
+                *keys.get_unchecked_mut(i) = k;
+                *vals.get_unchecked_mut(i) = v;
+            }
         });
         self.len = n;
         if n == 0 {

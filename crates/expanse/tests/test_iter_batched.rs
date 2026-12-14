@@ -106,6 +106,10 @@ macro_rules! check_map_all_n {
         check_map_n::<3>($map, $want, $name);
         check_map_n::<16>($map, $want, $name);
         check_map_n::<64>($map, $want, $name);
+        // A full bitmap subexpanse is copied 32 keys at a time when the
+        // buffer has room: 40 and 97 leave less than 32 behind it.
+        check_map_n::<40>($map, $want, $name);
+        check_map_n::<97>($map, $want, $name);
         let got: Vec<(u64, u64)> = $map.iter_batched().collect();
         assert_eq!(&got, $want, "{}: iter_batched default", $name);
     }};

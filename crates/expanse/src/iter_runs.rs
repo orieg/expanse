@@ -1014,21 +1014,13 @@ impl<const MAP: bool> RunIter<MAP> {
                     n += take;
                 }
                 LeafCursor::BitmapMapAsc {
-                    value, base, bits, ..
+                    node,
+                    value,
+                    base,
+                    bits,
+                    sub,
                 } => {
-                    let (mut b, mut val, bs) = (*bits, *value, *base);
-                    while b != 0 && n < cap {
-                        let d = b.trailing_zeros();
-                        b &= b - 1;
-                        // SAFETY: digit `d` is set, so `val` addresses its slot.
-                        let v = unsafe { *val };
-                        // SAFETY: at most one past the subexpanse's value array.
-                        val = unsafe { val.add(1) };
-                        put(n, bs | u64::from(d), v);
-                        n += 1;
-                    }
-                    *bits = b;
-                    *value = val;
+                    n = Self::drain_bitmap_map(node, value, base, bits, sub, n, cap, &mut put);
                 }
                 LeafCursor::ImmedRunU {
                     edge,
@@ -1039,7 +1031,18 @@ impl<const MAP: bool> RunIter<MAP> {
                     tag,
                 } => {
                     let (mut e_ptr, mut k) = (*edge, *key);
-                    while e_ptr != *end && n < cap {
+                    // A slot yields at most one entry, so stopping `cap - n`
+                    // slots on keeps `n <= cap` with one bound per slot.
+                    // SAFETY: `e_ptr` and `end` address the same `BranchU`
+                    // slot array, `e_ptr <= end`.
+                    let left = unsafe { end.offset_from(e_ptr) } as usize;
+                    let lim = if left > cap - n {
+                        // SAFETY: `cap - n < left` slots on is inside the array.
+                        unsafe { e_ptr.add(cap - n) }
+                    } else {
+                        *end
+                    };
+                    while e_ptr != lim {
                         // SAFETY: `e_ptr` is below `end`, a slot of the live
                         // `BranchU` on top of the stack.
                         let e = unsafe { &*e_ptr };
@@ -1167,6 +1170,68 @@ impl<const MAP: bool> RunIter<MAP> {
                 None => break,
             }
         }
+        n
+    }
+
+    /// Drains a forward map bitmap leaf into `put` from position `n` until
+    /// `cap` or the leaf's end, and returns the new position. The whole leaf
+    /// is drained here, one subexpanse after another, so a subexpanse
+    /// boundary costs no call to [`next`](Self::next). A full subexpanse is
+    /// copied by a loop of fixed length: a dense leaf's 32-key runs would
+    /// otherwise end on a data-dependent exit, mispredicted once per run.
+    ///
+    /// Out of line so the other arms of [`fill`](Self::fill) keep the code
+    /// they compile to without it.
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn drain_bitmap_map(
+        node: &*const LeafBitmapL,
+        value: &mut *const u64,
+        base: &mut u64,
+        bits: &mut u32,
+        sub: &mut u8,
+        mut n: usize,
+        cap: usize,
+        put: &mut impl FnMut(usize, Key, u64),
+    ) -> usize {
+        let (mut b, mut val, mut bs) = (*bits, *value, *base);
+        loop {
+            if b == u32::MAX && cap - n >= 32 {
+                for i in 0..32 {
+                    // SAFETY: all 32 digits are set, so the subexpanse's
+                    // value array holds 32 slots.
+                    let v = unsafe { *val.add(i) };
+                    put(n + i, bs | i as u64, v);
+                }
+                // SAFETY: one past the subexpanse's value array.
+                val = unsafe { val.add(32) };
+                n += 32;
+                b = 0;
+            } else {
+                while b != 0 && n < cap {
+                    let d = b.trailing_zeros();
+                    b &= b - 1;
+                    // SAFETY: digit `d` is set, so `val` addresses its slot.
+                    let v = unsafe { *val };
+                    // SAFETY: at most one past the subexpanse's value array.
+                    val = unsafe { val.add(1) };
+                    put(n, bs | u64::from(d), v);
+                    n += 1;
+                }
+            }
+            if b != 0 || n == cap || *sub == 7 {
+                break;
+            }
+            *sub += 1;
+            // SAFETY: `node` is the live leaf this cursor walks.
+            let nb = unsafe { &**node };
+            b = Self::subexpanse_word(&nb.bitmap, *sub);
+            val = nb.values[*sub as usize];
+            bs = (bs & !0xE0) | (u64::from(*sub) << 5);
+        }
+        *bits = b;
+        *value = val;
+        *base = bs;
         n
     }
 
