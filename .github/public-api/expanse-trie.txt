@@ -866,11 +866,11 @@ impl<const N: usize> core::iter::traits::iterator::Iterator for expanse_trie::it
 pub type expanse_trie::iter_batch::MapIterBatched<'_, N>::Item = (u64, u64)
 pub fn expanse_trie::iter_batch::MapIterBatched<'_, N>::next(&mut self) -> core::option::Option<(expanse_trie::types::Key, u64)>
 impl<const N: usize> core::iter::traits::marker::FusedIterator for expanse_trie::iter_batch::MapIterBatched<'_, N>
-impl<'a, const N: usize> core::marker::Freeze for expanse_trie::iter_batch::MapIterBatched<'a, N> where [(u64, u64); N]: core::marker::Freeze
+impl<'a, const N: usize> core::marker::Freeze for expanse_trie::iter_batch::MapIterBatched<'a, N> where [u64; N]: core::marker::Freeze + core::marker::Freeze
 impl<'a, const N: usize> !core::marker::Send for expanse_trie::iter_batch::MapIterBatched<'a, N>
 impl<'a, const N: usize> !core::marker::Sync for expanse_trie::iter_batch::MapIterBatched<'a, N>
-impl<'a, const N: usize> core::marker::Unpin for expanse_trie::iter_batch::MapIterBatched<'a, N> where [(u64, u64); N]: core::marker::Unpin
-impl<'a, const N: usize> core::marker::UnsafeUnpin for expanse_trie::iter_batch::MapIterBatched<'a, N> where [(u64, u64); N]: core::marker::UnsafeUnpin
+impl<'a, const N: usize> core::marker::Unpin for expanse_trie::iter_batch::MapIterBatched<'a, N> where [u64; N]: core::marker::Unpin + core::marker::Unpin
+impl<'a, const N: usize> core::marker::UnsafeUnpin for expanse_trie::iter_batch::MapIterBatched<'a, N> where [u64; N]: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin
 impl<'a, const N: usize> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::iter_batch::MapIterBatched<'a, N>
 impl<'a, const N: usize> !core::panic::unwind_safe::UnwindSafe for expanse_trie::iter_batch::MapIterBatched<'a, N>
 pub struct expanse_trie::iter_batch::SetIterBatched<'a, const N: usize>
