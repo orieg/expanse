@@ -20,9 +20,11 @@
 //! ablation axis for the buffer size.
 //!
 //! Whether the buffer and the refill call cost less than they save is
-//! **unmeasured**: the Callgrind arms in `benches/instructions.rs`
-//! (`*_iterate_batched`, `set_or_count_batched`) are the instrument, and the
-//! pre-registration on #1871 decides the verdict.
+//! decided by the Callgrind arms in `benches/instructions.rs`
+//! (`*_iterate_batched`, `set_or_count_batched`) and the wall-clock
+//! pre-registration on #1871. The first version (a batch of 16 `(key, value)`
+//! pairs) failed that gate on the 10k sequential, clustered and sparse cells;
+//! the record is on #1871.
 //!
 //! [`ExpanseSet::iter_batched`]: crate::set::ExpanseSet::iter_batched
 //! [`ExpanseMap::iter_batched`]: crate::map::ExpanseMap::iter_batched
@@ -31,8 +33,10 @@ use crate::iter_runs::RunIter;
 use crate::types::Key;
 
 /// The batch size [`iter_batched`](crate::set::ExpanseSet::iter_batched)
-/// uses: up to 16 entries per refill, as named on #1871.
-pub const DEFAULT_BATCH: usize = 16;
+/// uses: up to 64 entries per refill. #1871 named 16; 64 retires fewer
+/// instructions per key on the 10k `map_iter` fixtures (the refill's fixed
+/// cost is spread over more keys), and 128 adds little beyond it.
+pub const DEFAULT_BATCH: usize = 64;
 
 /// Ascending key iterator over an [`ExpanseSet`](crate::set::ExpanseSet)
 /// that yields from an inline buffer of up to `N` keys, refilled out of line.
@@ -116,7 +120,10 @@ pub struct MapIterBatched<'a, const N: usize = DEFAULT_BATCH> {
     /// Number of entries buffered by the last refill.
     len: usize,
     raw: RunIter<true>,
-    entries: [(Key, u64); N],
+    /// Buffered keys; `vals[i]` is the value of `keys[i]`. Two arrays rather
+    /// than one of pairs, so an element is addressed with an 8-byte scale.
+    keys: [Key; N],
+    vals: [u64; N],
 }
 
 impl<'a, const N: usize> MapIterBatched<'a, N> {
@@ -129,23 +136,27 @@ impl<'a, const N: usize> MapIterBatched<'a, N> {
             cur: 0,
             len: 0,
             raw,
-            entries: [(0, 0); N],
+            keys: [0; N],
+            vals: [0; N],
         }
     }
 
     /// Fills the buffer from the trie walk and yields its first entry.
     #[inline(never)]
     fn refill_next(&mut self) -> Option<(Key, u64)> {
-        let entries = &mut self.entries;
+        let (keys, vals) = (&mut self.keys, &mut self.vals);
         // `fill` passes indices below `N` only.
-        let n = self.raw.fill(N, |i, k, v| entries[i] = (k, v));
+        let n = self.raw.fill(N, |i, k, v| {
+            keys[i] = k;
+            vals[i] = v;
+        });
         self.len = n;
         if n == 0 {
             self.cur = 0;
             return None;
         }
         self.cur = 1;
-        Some(self.entries[0])
+        Some((self.keys[0], self.vals[0]))
     }
 }
 
@@ -158,8 +169,13 @@ impl<const N: usize> Iterator for MapIterBatched<'_, N> {
             debug_assert!(self.len <= N);
             // SAFETY: `cur < len` and `refill_next` only ever sets
             // `len <= N` (`RunIter::fill` returns at most its `cap`, `N`),
-            // so `cur < N` is in bounds of `entries`.
-            let e = unsafe { *self.entries.get_unchecked(self.cur) };
+            // so `cur < N` is in bounds of `keys` and `vals`.
+            let e = unsafe {
+                (
+                    *self.keys.get_unchecked(self.cur),
+                    *self.vals.get_unchecked(self.cur),
+                )
+            };
             self.cur += 1;
             Some(e)
         } else {
