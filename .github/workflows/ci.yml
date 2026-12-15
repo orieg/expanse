@@ -290,6 +290,7 @@ jobs:
               - 'scripts/fit_usl.py'
               - 'scripts/reader_scaling_bounds.py'
               - 'scripts/trim_remedy_bounds.py'
+              - 'scripts/slab_pooling_bounds.py'
               - 'scripts/root_skip_bounds.py'
             perf-tooling:
               - 'scripts/perf_report.py'
@@ -637,6 +638,10 @@ jobs:
           # trimming-off runs to the Step 0 ceilings of a page cache across tree
           # drops (#1680); its self-test pins them against the artifacts.
           python3 scripts/trim_remedy_bounds.py --self-test
+          # slab_pooling_bounds.py holds the per-array bytes of many small JudyL
+          # arrays with and without process-wide slab pooling (#1742, R6); its
+          # self-test pins main's small-array table and the slab constants.
+          python3 scripts/slab_pooling_bounds.py --self-test
           # root_skip_bounds.py reduces the committed top-node measurement and the
           # latest two-host stress-ng record to the Step 0 bounds of entering a
           # tree below its one-child top node (#1682).
