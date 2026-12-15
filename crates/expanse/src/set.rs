@@ -1940,6 +1940,22 @@ impl ExpanseSet {
         }
     }
 
+    /// Builds the forward-only run walker that
+    /// [`SetIterBatched`](crate::iter_batch::SetIterBatched) refills from: the
+    /// stack walk of [`iter_fwd_raw`](Self::iter_fwd_raw) plus in-place runs
+    /// of single-key immediates (#1697, #1871).
+    fn iter_runs_raw(&self) -> crate::iter_runs::RunIter<false> {
+        match &self.root {
+            Root::Empty => crate::iter_runs::RunIter::new(),
+            Root::Leaf { pop, .. } => {
+                let keys_ptr = self.root_leaf_keys().as_ptr();
+                crate::iter_runs::RunIter::from_root_leaf(keys_ptr, core::ptr::null(), *pop)
+            }
+            // SAFETY: tree maintained by set engine per invariants.
+            Root::Tree { top, .. } => unsafe { crate::iter_runs::RunIter::from_tree(top) },
+        }
+    }
+
     /// Builds a forward (ascending) raw cursor over keys `>= start`.
     fn range_fwd_raw(&self, start: Key) -> crate::iter::RawIter<false> {
         match &self.root {
@@ -2005,6 +2021,21 @@ impl ExpanseSet {
             _set: core::marker::PhantomData,
             raw: self.iter_fwd_raw(),
         }
+    }
+
+    /// Ascending iterator over the keys that yields from an inline buffer of
+    /// [`DEFAULT_BATCH`](crate::iter_batch::DEFAULT_BATCH) keys, refilled out
+    /// of line (#1871, a candidate). Yields the same sequence as
+    /// [`iter`](Self::iter).
+    #[must_use]
+    pub fn iter_batched(&self) -> crate::iter_batch::SetIterBatched<'_> {
+        crate::iter_batch::SetIterBatched::new(self.iter_runs_raw())
+    }
+
+    /// [`iter_batched`](Self::iter_batched) with a batch of `N` keys.
+    #[must_use]
+    pub fn iter_batched_n<const N: usize>(&self) -> crate::iter_batch::SetIterBatched<'_, N> {
+        crate::iter_batch::SetIterBatched::new(self.iter_runs_raw())
     }
 
     /// Returns an iterator over keys in the inclusive range `[start, end]`.

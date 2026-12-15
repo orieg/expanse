@@ -274,6 +274,17 @@ fn bench_iter(c: &mut Criterion) {
                     black_box(sum)
                 })
             });
+            // The buffered-batch iterator (#1871), on the same map and with the
+            // same sink, so it pairs with `expanse` and `btree` in one group.
+            g.bench_function("expanse_batched", |b| {
+                b.iter(|| {
+                    let mut sum = 0u64;
+                    for (k, v) in expanse.iter_batched() {
+                        sum = sum.wrapping_add(k ^ v);
+                    }
+                    black_box(sum)
+                })
+            });
             g.bench_function("btree", |b| {
                 b.iter(|| {
                     let mut sum = 0u64;

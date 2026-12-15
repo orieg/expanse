@@ -74,6 +74,18 @@ BENCH_N_MAP: Dict[str, int] = {
     "map_iterate/sparse_10k": 10_000,
     "set_iterate/random_10k": 10_000,
     "set_iterate/sparse_10k": 10_000,
+    # The buffered-batch candidate (#1871): the same walks as their
+    # `*_iterate` twins, so the per-key columns compare directly.
+    "map_iterate_batched": 50_000,
+    "set_iterate_batched": 50_000,
+    "map_iterate_batched/random_10k": 10_000,
+    "map_iterate_batched/sparse_10k": 10_000,
+    "set_iterate_batched/random_10k": 10_000,
+    "set_iterate_batched/sparse_10k": 10_000,
+    # Composed union by a `Peekable` merge (#1871): one op per union key,
+    # the 33,333 draw indices divisible by 2 or 3 (`built_set_pair`).
+    "set_or_count": 33_333,
+    "set_or_count_batched": 33_333,
     # Snapshot by deep copy (#1103): keys copied.
     "map_clone": 50_000,
     "set_clone": 50_000,
@@ -554,6 +566,10 @@ CATEGORIES: List[Tuple[str, str, set[str]]] = [
             "set_range",
             "map_iterate",
             "set_iterate",
+            "map_iterate_batched",
+            "set_iterate_batched",
+            "set_or_count",
+            "set_or_count_batched",
             "map_clone",
             "set_clone",
             "map_nav",
