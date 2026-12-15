@@ -1,0 +1,11 @@
+arms: A=346 B=346 common=346 only_A=0 only_B=0
+identical=337 differing=9
+  +0.014%      29671533 ->     29675735  instructions::cost::dnsmap_get names:built_dnsmap(true)
+  +0.010%      46157756 ->     46162269  instructions::cost::dnsmap_predecessor names:built_dnsmap(false)
+  -0.000%       3406025 ->      3406018  instructions::cost::set_oscillate random:keys("random")
+  +0.000%       3906020 ->      3906027  instructions::cost::map_oscillate random:keys("random")
+  +0.000%      34503181 ->     34503201  instructions::cost::ordered_bytesmap_get escaped:built_ordered_bytesmap("escaped")
+  -0.000%      14355999 ->     14355992  instructions::cost::set_compact_drained random60:drained_partial_set("random60")
+  +0.000%      25214186 ->     25214193  instructions::cost::map_ins_slot random:keys("random")
+  +0.000%      77915815 ->     77915822  instructions::cost::sync_strmap_insert routes:str_keys("routes")
+  +0.000%    2650647840 ->   2650647847  instructions::cost::map_ins_slot gen_4m:keys("gen_4m")

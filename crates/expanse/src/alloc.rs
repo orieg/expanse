@@ -177,44 +177,55 @@ macro_rules! alloc_raw_body {
                 if $bytes <= 256 {
                     #[cfg(debug_assertions)]
                     let _bookkeeping = $s.enter_bookkeeping();
-                    // Pre-populate freelist from an intrusive 4KB slab page
-                    let page_align = $align.max(CACHE_LINE);
-                    let page_layout = Layout::from_size_align(SLAB_PAGE_SIZE, page_align)
-                        .expect("valid slab page layout");
-                    // SAFETY: page_layout has non-zero size.
-                    let page_raw = unsafe { alloc_zeroed(page_layout) };
-                    let Some(page_ptr) = NonNull::new(page_raw) else {
-                        handle_alloc_error(page_layout)
-                    };
-
-                    // Embed intrusive SlabPage header at the start of the page
-                    let slab_page = page_ptr.as_ptr().cast::<SlabPage>();
-                    // SAFETY: page_raw is a fresh 4KB zeroed allocation.
-                    unsafe {
-                        (*slab_page).next = $s.slab_pages.load(Ordering::Relaxed);
-                        (*slab_page).class = class;
+                    // `slab-pooling`: one block from the class's process-wide
+                    // arena, through an out-of-line call (AGENTS.md §2.1.5).
+                    #[cfg(feature = "slab-pooling")]
+                    {
+                        let raw = $s.pool_take(class);
+                        $fill!(raw, $bytes);
+                        return NonNull::new(raw).expect("non-null pool block");
                     }
-                    $s.slab_pages.store(slab_page, Ordering::Relaxed);
+                    #[cfg(not(feature = "slab-pooling"))]
+                    {
+                        // Pre-populate freelist from an intrusive 4KB slab page
+                        let page_align = $align.max(CACHE_LINE);
+                        let page_layout = Layout::from_size_align(SLAB_PAGE_SIZE, page_align)
+                            .expect("valid slab page layout");
+                        // SAFETY: page_layout has non-zero size.
+                        let page_raw = unsafe { alloc_zeroed(page_layout) };
+                        let Some(page_ptr) = NonNull::new(page_raw) else {
+                            handle_alloc_error(page_layout)
+                        };
 
-                    let header_offset = SLAB_HEADER;
-                    let step = accounted_size;
-                    let available_bytes = SLAB_PAGE_SIZE - header_offset;
-                    let num_blocks = available_bytes / step;
+                        // Embed intrusive SlabPage header at the start of the page
+                        let slab_page = page_ptr.as_ptr().cast::<SlabPage>();
+                        // SAFETY: page_raw is a fresh 4KB zeroed allocation.
+                        unsafe {
+                            (*slab_page).next = $s.slab_pages.load(Ordering::Relaxed);
+                            (*slab_page).class = class;
+                        }
+                        $s.slab_pages.store(slab_page, Ordering::Relaxed);
 
-                    for i in (1..num_blocks).rev() {
-                        let blk_ptr =
-                            // SAFETY: ptr is inside the allocated SLAB_PAGE_SIZE buffer.
-                            unsafe { page_raw.add(header_offset + i * step) }.cast::<FreeBlock>();
-                        let cur_head = $s.freelists[class].load(Ordering::Relaxed);
-                        // SAFETY: blk_ptr is valid memory.
-                        unsafe { (*blk_ptr).next = cur_head };
-                        $s.freelists[class].store(blk_ptr, Ordering::Relaxed);
+                        let header_offset = SLAB_HEADER;
+                        let step = accounted_size;
+                        let available_bytes = SLAB_PAGE_SIZE - header_offset;
+                        let num_blocks = available_bytes / step;
+
+                        for i in (1..num_blocks).rev() {
+                            let blk_ptr =
+                                // SAFETY: ptr is inside the allocated SLAB_PAGE_SIZE buffer.
+                                unsafe { page_raw.add(header_offset + i * step) }.cast::<FreeBlock>();
+                            let cur_head = $s.freelists[class].load(Ordering::Relaxed);
+                            // SAFETY: blk_ptr is valid memory.
+                            unsafe { (*blk_ptr).next = cur_head };
+                            $s.freelists[class].store(blk_ptr, Ordering::Relaxed);
+                        }
+
+                        // SAFETY: header_offset is aligned to CACHE_LINE.
+                        let raw = unsafe { page_raw.add(header_offset) };
+                        $fill!(raw, $bytes);
+                        return NonNull::new(raw).expect("non-null free block");
                     }
-
-                    // SAFETY: header_offset is aligned to CACHE_LINE.
-                    let raw = unsafe { page_raw.add(header_offset) };
-                    $fill!(raw, $bytes);
-                    return NonNull::new(raw).expect("non-null free block");
                 }
             }
 
@@ -365,6 +376,17 @@ impl AllocCensus {
 const SLAB_HEADER: usize = CACHE_LINE;
 /// Bytes of one slab page.
 const SLAB_PAGE_SIZE: usize = 4096;
+
+/// `slab-pooling`: what [`NodeAlloc::slab_pages`] holds once the handle has
+/// taken a block from the process-wide arena (`crate::slab_pool`). The handle
+/// then carves no page of its own, so the list is never walked; the mark only
+/// keeps the slab list non-null, which is what `defer_to` refuses. Never
+/// dereferenced.
+#[cfg(feature = "slab-pooling")]
+const POOL_MARK: *mut SlabPage = core::ptr::dangling_mut();
+
+/// Whether slab-class blocks come from the process-wide arena.
+const POOLED: bool = cfg!(feature = "slab-pooling");
 
 /// The layout a slab page of `class` is allocated and freed with.
 fn slab_page_layout(class: usize) -> Layout {
@@ -966,7 +988,17 @@ impl NodeAlloc {
 
 impl Drop for NodeAlloc {
     fn drop(&mut self) {
+        // `slab-pooling`: the free slab-class blocks go back to the arena.
+        // Live ones cannot be found from here; every container frees its
+        // nodes before its allocator drops.
+        #[cfg(feature = "slab-pooling")]
+        if !self.occ_enabled() {
+            self.pool_return_all();
+        }
+        #[cfg(not(feature = "slab-pooling"))]
         let mut cur_page = *self.slab_pages.get_mut();
+        #[cfg(feature = "slab-pooling")]
+        let mut cur_page: *mut SlabPage = core::ptr::null_mut();
         while !cur_page.is_null() {
             // SAFETY: cur_page is the raw base pointer of an allocated 4096-byte slab page.
             unsafe {
@@ -1059,7 +1091,7 @@ impl NodeAlloc {
     #[must_use]
     pub fn bytes_held(&self) -> usize {
         let mut pages = [0usize; NUM_CLASSES];
-        let mut page = self.slab_pages.load(Ordering::Relaxed);
+        let mut page = self.slab_list();
         while !page.is_null() {
             // SAFETY: every entry of the slab list is a live page this handle
             // carved, and its header was written before it was linked. Nothing
@@ -1086,7 +1118,9 @@ impl NodeAlloc {
                 // by this handle; `next` was written when each was pushed.
                 cur = unsafe { (*cur).next };
             }
-            if is_slab_class(class) {
+            // Pooled, a slab-class block on the freelist is held like a
+            // system-served one: the arena's pages are not this tree's.
+            if is_slab_class(class) && !POOLED {
                 slab_total += pages[class] * SLAB_PAGE_SIZE;
                 slab_carved_live += (pages[class] * slab_blocks(class)).saturating_sub(free) * step;
             } else {
@@ -1149,6 +1183,11 @@ impl NodeAlloc {
             }
         }
 
+        // `slab-pooling`: the tree has no page of its own; every free
+        // slab-class block goes back to the arena.
+        if POOLED {
+            return released + self.pool_return_all();
+        }
         // Slab pages, sorted by base address so a block finds its page by
         // binary search: (base, page, free blocks counted, blocks carved).
         let mut pages: core_alloc::vec::Vec<(usize, *mut SlabPage, usize, usize)> =
@@ -1252,7 +1291,16 @@ impl NodeAlloc {
     fn release_all_unused(&mut self) -> usize {
         debug_assert_eq!(*self.bytes_in_use.get_mut(), 0);
         let mut released = 0;
+        // `slab-pooling`: the slab-class blocks go back to the arena before
+        // the loop below detaches the freelists, which would drop them.
+        #[cfg(feature = "slab-pooling")]
+        {
+            released += self.pool_return_all();
+        }
+        #[cfg(not(feature = "slab-pooling"))]
         let mut page = core::mem::replace(self.slab_pages.get_mut(), core::ptr::null_mut());
+        #[cfg(feature = "slab-pooling")]
+        let mut page: *mut SlabPage = core::ptr::null_mut();
         while !page.is_null() {
             // SAFETY: a detached slab-list entry is a live page this handle
             // carved; no byte is in use, so no block on it is live, and its
@@ -1301,7 +1349,7 @@ impl NodeAlloc {
         // (base, class, free blocks on the page), sorted by base address so a
         // free block finds its page by binary search, as in `release_free`.
         let mut pages: core_alloc::vec::Vec<(usize, usize, usize)> = core_alloc::vec::Vec::new();
-        let mut page = self.slab_pages.load(Ordering::Relaxed);
+        let mut page = self.slab_list();
         while !page.is_null() {
             // SAFETY: every entry of the slab list is a live page this handle
             // carved, with its header written before it was linked. The list
@@ -1320,7 +1368,7 @@ impl NodeAlloc {
             let mut cur = self.freelists[class].load(Ordering::Relaxed);
             while !cur.is_null() {
                 free += 1;
-                if is_slab_class(class) {
+                if is_slab_class(class) && !POOLED {
                     let i = pages.partition_point(|p| p.0 <= cur as usize) - 1;
                     debug_assert!(
                         (cur as usize) < pages[i].0 + SLAB_PAGE_SIZE && pages[i].1 == class,
@@ -1332,7 +1380,9 @@ impl NodeAlloc {
                 // by this handle; `next` was written when each was pushed.
                 cur = unsafe { (*cur).next };
             }
-            if !is_slab_class(class) {
+            // Pooled, free slab-class blocks are listed with the
+            // system-served ones: the arena's pages are not this tree's.
+            if !is_slab_class(class) || POOLED {
                 if free > 0 {
                     out.system_free.push((bytes, free, free * step));
                 }
@@ -1373,6 +1423,63 @@ impl NodeAlloc {
         out.live_allocs = self.live_allocs();
         out.total_allocs = self.total_allocs();
         out
+    }
+
+    /// The head of this handle's own slab-page list. Under `slab-pooling`
+    /// the handle owns no page, so the list is empty whatever the mark in
+    /// [`Self::slab_pages`] says.
+    #[inline(always)]
+    fn slab_list(&self) -> *mut SlabPage {
+        #[cfg(feature = "slab-pooling")]
+        return core::ptr::null_mut();
+        #[cfg(not(feature = "slab-pooling"))]
+        self.slab_pages.load(Ordering::Relaxed)
+    }
+
+    /// `slab-pooling`: one block of slab class `class` from the process-wide
+    /// arena, for `alloc_raw` on a freelist miss. Out of line, so the
+    /// allocation paths inline only the call. Called inside the bookkeeping
+    /// region the miss claimed: it marks the slab list, so `defer_to`
+    /// refuses this handle from now on.
+    #[cfg(feature = "slab-pooling")]
+    #[inline(never)]
+    fn pool_take(&self, class: usize) -> *mut u8 {
+        self.slab_pages.store(POOL_MARK, Ordering::Relaxed);
+        crate::slab_pool::take(class)
+    }
+
+    /// `slab-pooling`: gives every free slab-class block on this handle's
+    /// freelists back to the arena and returns their bytes, by the rule
+    /// [`Self::bytes_held`] counts them. With nothing live the handle is
+    /// left as a new one, so it may be deferred again.
+    #[cfg(feature = "slab-pooling")]
+    #[inline(never)]
+    fn pool_return_all(&mut self) -> usize {
+        let mut released = 0;
+        for (class, &(bytes, align)) in CLASS_SPECS.iter().enumerate() {
+            if !is_slab_class(class) {
+                continue;
+            }
+            let chain = core::mem::replace(self.freelists[class].get_mut(), core::ptr::null_mut());
+            // SAFETY: a plain handle's slab-class freelist holds only blocks
+            // `pool_take` took from this class's arena (the handle carves no
+            // page under the feature, and a deferred handle never reaches
+            // here), each free and listed once; the chain is detached, so
+            // nothing reads it after the call.
+            let n = unsafe { crate::slab_pool::give(class, chain) };
+            released += n * accounted_size(bytes, align);
+        }
+        if *self.bytes_in_use.get_mut() == 0 {
+            *self.slab_pages.get_mut() = core::ptr::null_mut();
+        }
+        released
+    }
+
+    /// Without `slab-pooling` there is no arena: never called (`POOLED` is
+    /// false at its one call site).
+    #[cfg(not(feature = "slab-pooling"))]
+    fn pool_return_all(&mut self) -> usize {
+        0
     }
 
     /// Number of live allocations (diagnostics / leak assertions in tests).
@@ -2620,10 +2727,84 @@ mod tests {
         }
     }
 
+    /// `slab-pooling`: a tree holds blocks, not pages. `bytes_held` is its
+    /// live bytes plus its free blocks; `release_free` gives every free block
+    /// back (slab classes to the arena, larger ones to the system) and
+    /// returns exactly the bytes `bytes_held` falls by; the census lists no
+    /// page and still sums to both counters. Per-tree only, so it holds
+    /// whatever other trees in the process do with the arena.
+    #[cfg(feature = "slab-pooling")]
+    #[test]
+    fn pooled_release_free_returns_free_blocks() {
+        let mut a = pooled_alloc();
+        let n = 2 * slab_blocks(class_for_raw(64).expect("64 is a raw class")) + 1;
+        let blocks: core_alloc::vec::Vec<_> = (0..n).map(|_| a.alloc_bytes(64)).collect();
+        let big = a.alloc_bytes(300);
+        // SAFETY: `big` came from `alloc_bytes(300)` and is not used again.
+        unsafe { a.free_bytes(big, 300) };
+        for &b in &blocks[..n - 1] {
+            // SAFETY: each block came from `alloc_bytes(64)` and is freed once.
+            unsafe { a.free_bytes(b, 64) };
+        }
+        let free = (n - 1) * 64 + accounted_size(300, RAW_ALIGN);
+        assert_eq!(a.bytes_in_use(), 64);
+        assert_eq!(a.bytes_held(), 64 + free);
+        let c = a.census();
+        assert!(c.slab.is_empty(), "a pooled tree owns no page");
+        assert_eq!((c.held(), c.used()), (a.bytes_held(), a.bytes_in_use()));
+
+        assert_eq!(a.release_free(), free);
+        assert_eq!(a.bytes_held(), 64);
+        assert_eq!(a.release_free(), 0, "a second release finds nothing");
+        // SAFETY: the last block came from `alloc_bytes(64)` and is freed once.
+        unsafe { a.free_bytes(blocks[n - 1], 64) };
+        assert_eq!(a.release_free(), 64);
+        assert_eq!(a.bytes_held(), 0);
+        assert!(
+            a.slab_pages.load(Ordering::Relaxed).is_null(),
+            "with nothing live the handle is a new one again"
+        );
+    }
+
+    /// `slab-pooling`: blocks freed and taken again reuse the tree's own
+    /// freelist before the arena, and each block the arena hands out is
+    /// distinct, writable over its whole size, and zeroed on reuse.
+    #[cfg(feature = "slab-pooling")]
+    #[test]
+    fn pooled_blocks_are_distinct_and_reused_first() {
+        let a = pooled_alloc();
+        let blocks: core_alloc::vec::Vec<_> = (0..300).map(|_| a.alloc_bytes(32)).collect();
+        let mut seen: core_alloc::vec::Vec<usize> =
+            blocks.iter().map(|b| b.as_ptr() as usize).collect();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), 300, "the arena handed out a block twice");
+        for b in &blocks {
+            // SAFETY: each block came from `alloc_bytes(32)`; writing all
+            // 32 bytes stays inside it.
+            unsafe { core::ptr::write_bytes(b.as_ptr(), 0xA5, 32) };
+        }
+        let last = blocks[299];
+        // SAFETY: `last` came from `alloc_bytes(32)` and is freed once.
+        unsafe { a.free_bytes(last, 32) };
+        let again = a.alloc_bytes(32);
+        assert_eq!(again, last, "a freelist hit comes before the arena");
+        // SAFETY: `again` is a live 32-byte block of this handle.
+        let bytes = unsafe { core::slice::from_raw_parts(again.as_ptr(), 32) };
+        assert!(bytes.iter().all(|&b| b == 0), "zeroed on reuse");
+        for &b in &blocks {
+            // SAFETY: each block came from `alloc_bytes(32)` and is freed once.
+            unsafe { a.free_bytes(b, 32) };
+        }
+    }
+
     /// `release_free` frees exactly the slab pages with no live block and
     /// every free system-class block, keeps a page that still holds a live
     /// block (and its free blocks on the freelist), and `bytes_held` falls
     /// by exactly the bytes it reports.
+    // Pages of the tree's own: `slab-pooling` has none (its twin is
+    // `pooled_release_free_returns_free_blocks`).
+    #[cfg(not(feature = "slab-pooling"))]
     #[test]
     fn release_free_returns_free_pages_and_system_blocks() {
         let class = class_for_raw(64).expect("64 is a raw class");
@@ -2686,6 +2867,9 @@ mod tests {
 
     /// The census classifies each page by its live blocks and its parts sum
     /// to `bytes_held` and `bytes_in_use` exactly.
+    // Pages of the tree's own: `slab-pooling` has none (its twin is
+    // `pooled_release_free_returns_free_blocks`).
+    #[cfg(not(feature = "slab-pooling"))]
     #[test]
     fn census_classifies_pages_and_sums_to_held() {
         let class = class_for_raw(64).expect("64 is a raw class");
@@ -2872,8 +3056,10 @@ mod tests {
     /// allocator: the byte one past a slab-carved node belongs to the next
     /// block of the same zeroed page, so Miri accepts the read. The canary
     /// below is the same read on a default handle, and Miri must reject it.
+    /// Not under `slab-pooling`: arena pages are allocated uninitialised and
+    /// carved lazily, so the byte past the block is not readable there.
     #[test]
-    #[cfg(miri)]
+    #[cfg(all(miri, not(feature = "slab-pooling")))]
     fn miri_pooled_block_hides_a_read_one_byte_past_it() {
         let a = NodeAlloc::with_pooling();
         let node = a.alloc_node_zeroed::<BranchL3>();
@@ -3053,11 +3239,14 @@ mod tests {
             "expected the freelist pop, the slab-page carve and the freelist push to claim \
              the guard; found {claims} claims in alloc.rs above its test module"
         );
+        // The fifth is `pool_take`'s mark (`slab-pooling`), which is called
+        // only from inside the carve's claimed region.
         assert_eq!(
-            stores, 4,
-            "expected 4 stores to the single-writer freelists and slab-page list (the pop, \
-             the slab-page push, the carve's per-block push, and the free push); found \
-             {stores}. A new one must sit inside a region that claims the bookkeeping guard"
+            stores, 5,
+            "expected 5 stores to the single-writer freelists and slab-page list (the pop, \
+             the slab-page push, the carve's per-block push, the free push, and the pool \
+             mark); found {stores}. A new one must sit inside a region that claims the \
+             bookkeeping guard"
         );
     }
 }

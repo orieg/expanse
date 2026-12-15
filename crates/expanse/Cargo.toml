@@ -23,6 +23,16 @@ std = []
 # writer-lock fallbacks, epoch advances). Off by default and compiled
 # out entirely — never enable it for a published benchmark.
 occ-stats = []
+# Process-wide slab pooling (off by default; Refs #1742): the 4 KiB slab pages
+# of the classes of 256 B or less belong to one arena per class shared by every
+# plain tree in the process, instead of each tree carving its own, so a program
+# that keeps many small trees holds one page per class rather than one per
+# class per tree. A tree's freelists stay its hot path; the arena (one
+# `std::sync::Mutex` per class) is entered only on a freelist miss and when a
+# tree gives its free blocks back. Needs `std` for the lock. 64-bit engine
+# only. Shared (`Sync*`) trees are unaffected. See `src/slab_pool.rs` and
+# docs/benchmarks/stressng_comparison/METHODOLOGY.md §15.
+slab-pooling = ["std"]
 # Diagnostic-only: two entry points on `SyncExpanseMap` and `SyncExpanseSet`
 # for calibrating the write path's two service classes from outside the crate
 # — `insert_serialized` / `remove_serialized`, which force a mutation down the

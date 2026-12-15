@@ -1201,6 +1201,7 @@ mod tests {
     /// Builds a trie backed by slab pooling under Miri too (`NodeAlloc::new()`
     /// defaults to `exact_size` there and carves no slab pages; see `alloc`
     /// module docs).
+    #[cfg(not(feature = "slab-pooling"))]
     fn build_pooled(keys: &[Vec<u8>]) -> DnsTrie {
         let mut t = DnsTrie {
             root: MapCore::new(),
@@ -1220,6 +1221,8 @@ mod tests {
     /// else: the bytes held fall by what it reports, every key still reads
     /// back, the map's own count is unchanged, a second call finds nothing,
     /// and the map still takes inserts and removals afterwards.
+    // Counts pages of the trie's own, which `slab-pooling` does not carve.
+    #[cfg(not(feature = "slab-pooling"))]
     #[test]
     fn shrink_to_fit_returns_empty_pages_and_moves_nothing() {
         let keys = suite_keys(1_000);

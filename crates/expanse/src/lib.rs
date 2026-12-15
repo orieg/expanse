@@ -200,6 +200,11 @@ pub use slot32::ValueSlot32 as ValueSlot;
 
 pub use blobmap32::{BlobMap32Error, BlobView32, ExpanseBlobMap32};
 pub use cursor32::{MapCursor32, MapRangeCursor32, SetCursor32};
+
+// Below the aliases on purpose: docs/ARCHITECTURE.md §10 cites their lines.
+#[cfg(all(target_pointer_width = "64", feature = "slab-pooling"))]
+#[doc(hidden)]
+pub mod slab_pool;
 pub use map32::ExpanseMap32;
 pub use occ32::SeqVersion32;
 pub use set32::ExpanseSet32;

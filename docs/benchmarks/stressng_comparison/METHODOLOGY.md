@@ -262,3 +262,16 @@ X1 is `expanse-capi`'s `small-array-fast-path`: at 31 keys or fewer an array is 
 **Wall clock, pending.** Not run for this record and not part of its verdict. When run, on the reference host only, as the §12 record: `run.sh <run> ref increment`, two runs of 12 rounds, G the head built by `scripts/build_layout_lib.sh` with the trie feature `slab-pooling`, M the head built without it, S stock; analysed by `scripts/diag_increment_analyze.py --l1-separated` with the four `sng_sm_hashjudy_*` cells as targets. Its targets: `hashjudy-puts-per-sec` G/M lower end above 1.0 and `max-rss` G/M upper end below 1.0 in both runs at all four hashjudy cells. Its bound: every other primary cell-metric G/M upper end not below 0.98 in both runs (L2 of §12). No speedup is predicted numerically.
 
 **Verdict.** Deterministic PASS only if B1–B6 and the CI-equivalent gates all hold; the change then goes to a draft pull request with the wall-clock run stated as pending. Otherwise FAIL: nothing is pushed, and the record names the bar that broke. No bar is moved after a measurement (AGENTS.md §8.19).
+
+### 15.1 Outcome: FAIL
+
+The §15 record above stands unedited; this states what the runs gave against it. Artifact: `results/slab_pooling_1742/summary.json` and the four Callgrind tables beside it (measured: build host 2x Xeon E5-2697 v4, the commit that adds them; no timing is published).
+
+- **B1 PASS.** Bytes per array, main / pooled: 21,192 / 1,153.02 at 100,000 × 10 (18.38), 21,576 / 1,537.02 at 100,000 × 20 (14.04). Every pooled cell equals the derived figure at 1 to 31 keys; at 50 and 100 keys it sits 4.95% and 2.6% above it.
+- **B2 PASS.** 512 B per array in both builds at 1, 10, 20 and 31 keys; above the band X1 / X1 + pooled is 9.03 at 20,000 × 50 and 5.42 at 10,000 × 100.
+- **B3 PASS.** Each of the three return sites removed in turn fails a test: from `release_all_unused` the clear, shrink and threaded scenarios; from `release_free`'s pooled branch the `release_free` scenario and its unit test; from `Drop` both `JudyLFreeArray` census tests and every scenario that drops a tree.
+- **B4 FAIL as worded.** 9 `instructions` arms and 4 `vs_stock` arms differ between the merge base and the head's default build, by at most +0.014%. The disassembly of both default binaries is identical once addresses and LLVM's anonymous-symbol hashes are normalised, so the differences come from addresses, not code; the bar asked for exact equality and is not moved.
+- **B5 FAIL.** Eleven arms rise above +5.0% with the feature on: `judyl_free` +17.0%, `judy1_free` +16.4%, `judysl_free` +7.0% (each in both linkages), `map_compact_drained` +7.5%, `set_compact_drained` +6.2%, `set_rebuild_drained` +6.1%, `map_regrow_after_shrink` +5.6%, `strmap_raw_insert clean` +5.2%. Class R arms stay within 0.1%; `map_small_tree/hashjudy` falls 73.6%.
+- **B6 PASS.** RSS per array after the build, unpooled / pooled: 6.45 at 100,000 × 1, 13.67 at 100,000 × 20, 17.63 at 100,000 × 10 on `[0, 100,000)`.
+
+The wall-clock run was not dispatched. The losing arms free or move whole trees, where the change hands each block back to its arena page under the class lock one at a time; that is the cost's location by construction, not a measured attribution.

@@ -17,6 +17,11 @@
 //! Excluded from Miri: it installs a global allocator and builds maps of
 //! thousands of keys, and what it checks is byte accounting.
 #![cfg(not(miri))]
+// Counts what the tree holds at the global allocator, which assumes the
+// tree's slab pages are its own. Under `slab-pooling` they are shared by every
+// tree in the process; that build's release contract is
+// `tests/test_slab_pooling.rs`.
+#![cfg(not(feature = "slab-pooling"))]
 
 use expanse_trie::strmap::{ExpanseStrMap, NulFreeStr};
 use std::alloc::{GlobalAlloc, Layout, System};

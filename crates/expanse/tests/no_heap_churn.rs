@@ -47,6 +47,15 @@ struct Counting;
 // counter is a thread-local cell and affects no allocation behaviour.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // `slab-pooling`: a page of the process-wide arena (4 KiB at 4 KiB
+        // alignment, a layout nothing else here asks for) is shared by every
+        // tree in the process, so which thread allocates it depends on what
+        // the other tests' trees took first. It is not counted; the arena's
+        // own accounting is `tests/test_slab_pooling.rs`.
+        if cfg!(feature = "slab-pooling") && layout.size() == 4096 && layout.align() == 4096 {
+            // SAFETY: forwarded contract.
+            return unsafe { System.alloc(layout) };
+        }
         bump();
         // SAFETY: forwarded contract.
         unsafe { System.alloc(layout) }
@@ -515,7 +524,14 @@ fn strmap_suffix_leaf_costs_one_allocation() {
         // allocator serves every block from the system allocator at its exact
         // size (`alloc.rs` module docs), so there each leaf is one global
         // allocation, the unpacked shape (Refs #1608).
-        if cfg!(miri) {
+        if cfg!(feature = "slab-pooling") && !cfg!(feature = "ablation-unpacked-suffix") {
+            // The leaves' pages are the arena's, which the count leaves out.
+            assert_eq!(
+                per_leaf, 0,
+                "at n={n} with slab pooling, {n} packed suffix leaves cost {per_leaf} \
+                 global allocations besides arena pages"
+            );
+        } else if cfg!(miri) {
             assert_eq!(
                 per_leaf, n as usize,
                 "at n={n} under Miri, {n} suffix leaves cost {per_leaf} global \

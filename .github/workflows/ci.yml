@@ -467,6 +467,11 @@ jobs:
       - name: Clippy (small-array-fast-path)
         run: cargo clippy -p expanse-capi --all-targets --features small-array-fast-path -- -D warnings
 
+      # `slab-pooling` replaces the per-tree slab carve with the process-wide
+      # arena and gates the tests that count a tree's own pages.
+      - name: Clippy (slab-pooling)
+        run: cargo clippy -p expanse-trie -p expanse-capi --all-targets --features expanse-trie/slab-pooling,expanse-capi/slab-pooling -- -D warnings
+
       - name: Format
         run: cargo fmt --all --check
 
@@ -1123,6 +1128,16 @@ jobs:
       # compiled out without it.
       - name: Test (small-array-fast-path)
         run: cargo test -p expanse-capi --features small-array-fast-path
+
+      # `slab-pooling` (off by default) moves the small slab pages into a
+      # process-wide arena; the default run above never takes that path.
+      # `tests/test_slab_pooling.rs` and the pooled census rows of
+      # `test_judyl_many_small_arrays_bytes.rs` compile only with it, the
+      # latter also with the fast path on.
+      - name: Test (slab-pooling)
+        run: |
+          cargo test -p expanse-trie -p expanse-capi --features expanse-trie/slab-pooling,expanse-capi/slab-pooling
+          cargo test -p expanse-capi --features slab-pooling,small-array-fast-path --test test_judyl_many_small_arrays_bytes
 
       # The `occ_stats` counters are compiled out without the feature
       # (AGENTS.md §2.1 invariant 5), so every test that reads them is absent

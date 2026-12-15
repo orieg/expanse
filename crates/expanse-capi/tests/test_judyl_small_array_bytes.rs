@@ -130,6 +130,15 @@ fn held(keys: usize) -> (usize, usize) {
             }
         }
         assert!(arr.is_null(), "{keys} keys: the array word is not null");
+        // `slab-pooling`: the array's blocks are back in the process-wide
+        // arena, which keeps one empty page per class cached; free those so
+        // the count below sees every byte returned.
+        #[cfg(feature = "slab-pooling")]
+        {
+            let s = expanse_trie::slab_pool::stats();
+            assert_eq!(s.blocks_out, 0, "{keys} keys: blocks left out: {s:?}");
+            expanse_trie::slab_pool::trim();
+        }
         assert_eq!(live(), (0, 0), "{keys} keys: bytes left after the array");
     }
     TRACK.with(|t| t.set(false));

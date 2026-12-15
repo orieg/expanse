@@ -43,6 +43,11 @@ oracle = []
 # With the feature off the module does not compile and the symbols are the
 # mainline bodies unchanged. CI builds and tests it in the `test` job.
 small-array-fast-path = []
+# Forwards to `expanse-trie`'s `slab-pooling` (off by default): small slab
+# pages are shared process-wide across arrays instead of carved per array, so
+# a program holding many small `JudyL` arrays keeps one page per size class
+# rather than one per class per array. No symbol or result changes.
+slab-pooling = ["std", "expanse-trie/slab-pooling"]
 
 [dependencies]
 expanse-trie = { version = "0.20.0", path = "../expanse", default-features = false }
