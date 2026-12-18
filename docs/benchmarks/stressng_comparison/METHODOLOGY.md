@@ -221,3 +221,72 @@ A frozen record (AGENTS.md §8.8 commit 2), never reconciled in place with what 
 - The second host is not part of this gate. If it is run, its result is reported, not gated.
 
 **Verdict.** PASS only if P1, P3, T1 and T2 all hold. If any fails, the change is not landed and #1679's remaining delete gap is recorded as a characterised limitation, with the numbers. No bound or threshold is moved after a run (AGENTS.md §8.19).
+
+## 15. Pre-registration: process-wide slab pooling behind `slab-pooling` (R6, [#1742](https://github.com/orieg/expanse/issues/1742))
+
+A frozen record (AGENTS.md §8.8 commit 2), never reconciled in place with what the runs measure. Committed after the bounds (`scripts/slab_pooling_bounds.py`, commit 1) and before any code of the change.
+
+**The change under test.** A cargo feature `slab-pooling` on `expanse-trie`, off by default, requiring `std`, forwarded by `expanse-capi`. With it on, the 4 KiB slab pages of the classes of 256 B or less belong to one process-wide arena per class, each behind its own `std::sync::Mutex`, shared by every plain tree in the process; a tree no longer carves pages of its own.
+- A tree's per-class freelists stay its hot path: the pop and the push are unchanged. On a freelist miss the tree takes **one** block from its class's arena through an out-of-line call that takes the class lock. Nothing on a read path or on the freelist hit path takes a lock.
+- Blocks go back to the arena on `Drop`, `release_free`, `clear` and `shrink_to_fit` (the last two reach it through `release_free`). An arena page whose every block has come back is freed, except that each class keeps at most one empty page cached, so a tree that is created and dropped in a loop does not allocate and free a page per lifetime. A diagnostic call frees the cached pages.
+- Arena pages are 4 KiB-aligned, so a returned block finds its page by masking its address. Pages are allocated uninitialised; a block is zeroed when it is handed out, as every block is today.
+- A tree that has taken an arena block is refused by `defer_to`, as a tree that carved a page is today, so shared (`Sync*`) trees are untouched. A tree dropped while it still holds live blocks (a panic mid-operation) leaves those blocks, and so their pages, in the arena; every container frees its nodes before its allocator drops.
+- With the feature off no line of the compiled code changes.
+
+**Observed before this record, and therefore not evidence for it.** The per-class census of one array on main `26554c53e` (the inputs of `CENSUS_MAIN`); the small-array table pinned in `crates/expanse-capi/tests/test_judyl_small_array_bytes.rs`; the §12 increment's FAIL, which removed most of the per-array floor with a 512 B first page and lost 2–7% on the plain `judy` delete cells.
+
+**Derived, not measured** (`python3 scripts/slab_pooling_bounds.py`, bytes per array held from the allocator; identical arrays of the keys `(i + 1) · 0x9E3779B97F4A7C15`, built and kept, then counted):
+
+| arrays × keys | main | pooled | main / pooled | X1 | X1 + pooled |
+|---|---:|---:|---:|---:|---:|
+| 100,000 × 1 | 4,808 | 728.26 | 6.602 | 512 | 512 |
+| 100,000 × 10 | 21,192 | 1,153.02 | 18.380 | 512 | 512 |
+| 100,000 × 20 | 21,576 | 1,537.02 | 14.038 | 512 | 512 |
+| 100,000 × 31 | 21,704 | 1,665.02 | 13.035 | 512 | 512 |
+| 20,000 × 50 | 29,384 | 2,666.00 | 11.022 | 29,384 | 2,666.00 |
+| 10,000 × 100 | 30,408 | 5,055.81 | 6.014 | 30,408 | 5,055.81 |
+
+X1 is `expanse-capi`'s `small-array-fast-path`: at 31 keys or fewer an array is one 512 B box with no tree, so pooling is predicted to change nothing there, and above that band X1 delegates to the mainline map.
+
+**Bars, every one of which must hold for a deterministic PASS.**
+- **B1, census.** A counting global allocator, one process, the arrays built through `JudyLIns` and kept: pooled bytes per array at most one tenth of main's at 100,000 × 10 and 100,000 × 20. Falsifier: either ratio below 10.
+- **B2, X1 band.** With `small-array-fast-path` on, pooled and unpooled bytes per array are equal at 1, 10, 20 and 31 keys; above the band, X1 + pooled at most one quarter of X1 at 20,000 × 50 and 10,000 × 100. Falsifier: any difference inside the band, either ratio above the band below 4. <!-- docs-lint: allow (a ratio, not a duration) -->
+- **B3, no leak.** On the feature build, after `JudyLFreeArray` on every array, after `clear`, after `shrink_to_fit` on an emptied map, after `release_free` on a partly emptied map, and after removing every key and dropping: the arena holds no block that no tree owns, and after the diagnostic release of cached pages the process's live bytes are back to their value before the build. Each of these is a test, and each test is shown to fail with the block return removed from the path it covers (§2.3 fail-then-pass, recorded in the pull request).
+- **B4, default build.** Callgrind, x86-64, the workspace `bench` profile: every arm of `crates/expanse/benches/instructions.rs` and `crates/expanse-capi/benches/vs_stock.rs` retires exactly as many instructions at the change's head as at its merge base. Falsifier: any arm differs.
+- **B5, feature build.** The same harnesses, head with `slab-pooling` against head without: no arm rises by more than 5.0%; every read-only arm (class R of §12) within 0.1%; `map_small_tree/hashjudy` falls. Expected losses: arms that grow trees pay one call and one uncontended lock per freelist miss, so the insert, refill, regrow and bulk-construction arms are expected to rise. Their magnitudes are not predicted.
+- **B6, resident memory.** `scripts/memprobe.c` against libexpanse built from the head with and without the feature, one fresh process per shape and arm, Linux: RSS per array after the build phase, pooled at most one fifth of unpooled at 100,000 × 1 on `[0, 500)`, and at most one eighth at 100,000 × 20 on `[0, 500)` and 100,000 × 10 on `[0, 100,000)`. Falsifier: any ratio short of its bar. This is a count of resident pages, not a timing, so it carries no interval and may run on a shared build host.
+- **CI-equivalent gates** on the build host: fmt, clippy `-D warnings` with and without the feature, the workspace tests (`PROPTEST_CASES=500`, `expanse-php` and `expanse-py` excluded as AGENTS.md §5 states), the feature build's tests, and the Tier-1 Miri filter with the feature on.
+
+**Reported, not gated here.** Every pooled census cell against its prediction above (the model holds within 5% or the deviation is stated); `bytes_held` and `census` of a pooled tree; the feature build's arm-by-arm Callgrind table.
+
+**Wall clock, pending.** Not run for this record and not part of its verdict. When run, on the reference host only, as the §12 record: `run.sh <run> ref increment`, two runs of 12 rounds, G the head built by `scripts/build_layout_lib.sh` with the trie feature `slab-pooling`, M the head built without it, S stock; analysed by `scripts/diag_increment_analyze.py --l1-separated` with the four `sng_sm_hashjudy_*` cells as targets. Its targets: `hashjudy-puts-per-sec` G/M lower end above 1.0 and `max-rss` G/M upper end below 1.0 in both runs at all four hashjudy cells. Its bound: every other primary cell-metric G/M upper end not below 0.98 in both runs (L2 of §12). No speedup is predicted numerically.
+
+**Verdict.** Deterministic PASS only if B1–B6 and the CI-equivalent gates all hold; the change then goes to a draft pull request with the wall-clock run stated as pending. Otherwise FAIL: nothing is pushed, and the record names the bar that broke. No bar is moved after a measurement (AGENTS.md §8.19).
+
+### 15.1 Outcome: FAIL
+
+The §15 record above stands unedited; this states what the runs gave against it. Artifact: `results/slab_pooling_1742/summary.json` and the four Callgrind tables beside it (measured: build host 2x Xeon E5-2697 v4, the commit that adds them; no timing is published).
+
+- **B1 PASS.** Bytes per array, main / pooled: 21,192 / 1,153.02 at 100,000 × 10 (18.38), 21,576 / 1,537.02 at 100,000 × 20 (14.04). Every pooled cell equals the derived figure at 1 to 31 keys; at 50 and 100 keys it sits 4.95% and 2.6% above it.
+- **B2 PASS.** 512 B per array in both builds at 1, 10, 20 and 31 keys; above the band X1 / X1 + pooled is 9.03 at 20,000 × 50 and 5.42 at 10,000 × 100.
+- **B3 PASS.** Each of the three return sites removed in turn fails a test: from `release_all_unused` the clear, shrink and threaded scenarios; from `release_free`'s pooled branch the `release_free` scenario and its unit test; from `Drop` both `JudyLFreeArray` census tests and every scenario that drops a tree.
+- **B4 FAIL as worded.** 9 `instructions` arms and 4 `vs_stock` arms differ between the merge base and the head's default build, by at most +0.014%. The disassembly of both default binaries is identical once addresses and LLVM's anonymous-symbol hashes are normalised, so the differences come from addresses, not code; the bar asked for exact equality and is not moved.
+- **B5 FAIL.** Eleven arms rise above +5.0% with the feature on: `judyl_free` +17.0%, `judy1_free` +16.4%, `judysl_free` +7.0% (each in both linkages), `map_compact_drained` +7.5%, `set_compact_drained` +6.2%, `set_rebuild_drained` +6.1%, `map_regrow_after_shrink` +5.6%, `strmap_raw_insert clean` +5.2%. Class R arms stay within 0.1%; `map_small_tree/hashjudy` falls 73.6%.
+- **B6 PASS.** RSS per array after the build, unpooled / pooled: 6.45 at 100,000 × 1, 13.67 at 100,000 × 20, 17.63 at 100,000 × 10 on `[0, 100,000)`.
+
+The wall-clock run was not dispatched. The losing arms free or move whole trees").
+Artifact to commit beside it: results/slab_pooling_1742/profile.json (scratchpad r6_profile.json).
+
+The wall-clock run was not dispatched.
+
+**Attribution.** A per-function Callgrind profile of the head's default and pooled builds, same commit, splits every losing arm's delta by mechanism to within 0.2% (`results/slab_pooling_1742/profile.json`, same build host). The class lock is not the cost: its lock, unlock and poison check come to about 15 instructions per acquisition, and on `judyl_free`, which locks once per class, the mutex totals 238 instructions. Two per-block costs carry the losses.
+
+- **Return.** `give` takes the lock once per class chain and then walks the chain, updating each block's page header, at 16.3 to 16.5 instructions per block. The unpooled build frees whole pages instead. 9,145 blocks give `judyl_free` its +150,780; 90,675 give `map_compact_drained` +1,492,085, against 403,067 of page zeroing it no longer does.
+- **Take.** On a freelist miss `take` hands out one block per call at 71 to 77 instructions, where the unpooled build carves a whole page into the tree's freelist and zeroes it. `strmap_raw_insert clean` takes 51,998 blocks (+3,960,275) and saves 1,782,085 of zeroing; `map_insert linear_leaf` takes 5,217 and falls 3.5%, so the take side loses only where a small class misses many times per page.
+- **Unattributed.** In `map_regrow_after_shrink` the caller `map_insert_with_path_flat` rises by 1,190,612 instructions with no source change; its disassembly was not read.
+
+Handing out several blocks per lock would reach the take side only (unmeasured). Derived from the figures above: `judyl_free` and `judy1_free` stay within +5.0% only if the return walk falls below about 4.9 instructions per block, under a third of what was measured, so a take-side retry measured against the §15 bars fails B5 on the free arms.
+
+The change is not landed: the bounds script and these artifacts are, the engine code is not.
+
+The B2 line of §15 carries a `docs-lint: allow` comment (its "one quarter" is a ratio); it is the only byte added to the record above.
