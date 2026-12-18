@@ -1,0 +1,216 @@
+{
+ "record": "slab-pooling (R6) deterministic bars of METHODOLOGY.md section 15; verdict FAIL (B4 by its wording, B5 on eleven arms)",
+ "issue": 1742,
+ "provenance": {
+  "host": "build host, 2x Intel Xeon E5-2697 v4 (72 threads), Linux 5.15, ubuntu noble container, rustc 1.99.1, valgrind with iai-callgrind-runner 0.16.1",
+  "source": "branch perf/slab-pooling-1742: merge base 26554c53e; head is the commit adding this file",
+  "stock": "Ubuntu noble libjudydebian1 1.0.5-5.1build1, for vs_stock",
+  "estimators": "none: allocator byte counts, page-granular RSS and Callgrind instruction counts; no rounds and no interval (AGENTS.md section 8.4)",
+  "load_snapshot": "not recorded; no timing is published here",
+  "rounds": 1
+ },
+ "verdict": {
+  "B1": "PASS",
+  "B2": "PASS",
+  "B3": "PASS",
+  "B4": "FAIL as worded: 9 instructions arms and 4 vs_stock arms differ, by at most +0.014%. The default-build code of the bench binary and of libexpanse.so is identical once addresses and LLVM anonymous-symbol hashes are normalised, so the differences are address-dependent, not a code change; the bar asked for exact equality",
+  "B5": "FAIL: 5 instructions arms and 6 vs_stock arms rise above +5.0% (worst judyl_free +17.0%); class R arms within 0.1%; map_small_tree/hashjudy -73.6%",
+  "B6": "PASS",
+  "overall": "FAIL"
+ },
+ "B1_census_bytes_per_array": {
+  "100000x10": {
+   "main": 21192.0,
+   "pooled": 1153.02,
+   "ratio": 18.38,
+   "bar": ">= 10"
+  },
+  "100000x20": {
+   "main": 21576.0,
+   "pooled": 1537.02,
+   "ratio": 14.038,
+   "bar": ">= 10"
+  }
+ },
+ "B2_x1_bytes_per_array": {
+  "band": {
+   "1": [
+    512.0,
+    512.0
+   ],
+   "10": [
+    512.0,
+    512.0
+   ],
+   "20": [
+    512.0,
+    512.0
+   ],
+   "31": [
+    512.0,
+    512.0
+   ]
+  },
+  "above": {
+   "20000x50": {
+    "x1": 29896.0,
+    "x1_pooled": 3310.09,
+    "ratio": 9.032,
+    "bar": ">= 4"
+   },
+   "10000x100": {
+    "x1": 30920.0,
+    "x1_pooled": 5700.11,
+    "ratio": 5.424,
+    "bar": ">= 4"
+   }
+  }
+ },
+ "census_raw": {
+  "default": [
+   "census arrays=10000 keys=1 bytes=48080000 per_array=4808.00",
+   "census arrays=10000 keys=10 bytes=211920000 per_array=21192.00",
+   "census arrays=10000 keys=20 bytes=215760000 per_array=21576.00",
+   "census arrays=10000 keys=31 bytes=217040000 per_array=21704.00",
+   "census arrays=2000 keys=50 bytes=58768000 per_array=29384.00",
+   "census arrays=1000 keys=100 bytes=30408000 per_array=30408.00",
+   "census arrays=100000 keys=1 bytes=480800000 per_array=4808.00",
+   "census arrays=100000 keys=10 bytes=2119200000 per_array=21192.00",
+   "census arrays=100000 keys=20 bytes=2157600000 per_array=21576.00",
+   "census arrays=100000 keys=31 bytes=2170400000 per_array=21704.00",
+   "census arrays=20000 keys=50 bytes=587680000 per_array=29384.00",
+   "census arrays=10000 keys=100 bytes=304080000 per_array=30408.00"
+  ],
+  "slab-pooling": [
+   "census arrays=10000 keys=1 bytes=7283840 per_array=728.38",
+   "census arrays=10000 keys=10 bytes=11539584 per_array=1153.96",
+   "census arrays=10000 keys=20 bytes=15379584 per_array=1537.96",
+   "census arrays=10000 keys=31 bytes=16659584 per_array=1665.96",
+   "census arrays=2000 keys=50 bytes=5610112 per_array=2805.06",
+   "census arrays=1000 keys=100 bytes=5197120 per_array=5197.12",
+   "census arrays=100000 keys=1 bytes=72826112 per_array=728.26",
+   "census arrays=100000 keys=10 bytes=115301632 per_array=1153.02",
+   "census arrays=100000 keys=20 bytes=153701632 per_array=1537.02",
+   "census arrays=100000 keys=31 bytes=166501632 per_array=1665.02",
+   "census arrays=20000 keys=50 bytes=55961856 per_array=2798.09",
+   "census arrays=10000 keys=100 bytes=51881088 per_array=5188.11"
+  ],
+  "small-array-fast-path": [
+   "census arrays=10000 keys=1 bytes=5120000 per_array=512.00",
+   "census arrays=10000 keys=10 bytes=5120000 per_array=512.00",
+   "census arrays=10000 keys=20 bytes=5120000 per_array=512.00",
+   "census arrays=10000 keys=31 bytes=5120000 per_array=512.00",
+   "census arrays=2000 keys=50 bytes=59792000 per_array=29896.00",
+   "census arrays=1000 keys=100 bytes=30920000 per_array=30920.00",
+   "census arrays=100000 keys=1 bytes=51200000 per_array=512.00",
+   "census arrays=100000 keys=10 bytes=51200000 per_array=512.00",
+   "census arrays=100000 keys=20 bytes=51200000 per_array=512.00",
+   "census arrays=100000 keys=31 bytes=51200000 per_array=512.00",
+   "census arrays=20000 keys=50 bytes=597920000 per_array=29896.00",
+   "census arrays=10000 keys=100 bytes=309200000 per_array=30920.00"
+  ],
+  "slab-pooling,small-array-fast-path": [
+   "census arrays=10000 keys=1 bytes=5120000 per_array=512.00",
+   "census arrays=10000 keys=10 bytes=5120000 per_array=512.00",
+   "census arrays=10000 keys=20 bytes=5120000 per_array=512.00",
+   "census arrays=10000 keys=31 bytes=5120000 per_array=512.00",
+   "census arrays=2000 keys=50 bytes=6634112 per_array=3317.06",
+   "census arrays=1000 keys=100 bytes=5709120 per_array=5709.12",
+   "census arrays=100000 keys=1 bytes=51200000 per_array=512.00",
+   "census arrays=100000 keys=10 bytes=51200000 per_array=512.00",
+   "census arrays=100000 keys=20 bytes=51200000 per_array=512.00",
+   "census arrays=100000 keys=31 bytes=51200000 per_array=512.00",
+   "census arrays=20000 keys=50 bytes=66201856 per_array=3310.09",
+   "census arrays=10000 keys=100 bytes=57001088 per_array=5700.11"
+  ]
+ },
+ "model_check": "pooled cells equal scripts/slab_pooling_bounds.py at 1 to 31 keys to the cent; +4.95% at 20000x50 and +2.6% at 10000x100",
+ "B3_mutations": {
+  "mut_m1": "pool_return_all removed from release_all_unused (clear; shrink_to_fit of an emptied tree)",
+  "mut_m2": "release_free's pooled branch returns without pool_return_all",
+  "mut_m3": "pool_return_all removed from Drop (JudyLFreeArray; drop)"
+ },
+ "B3_fail_then_pass_raw": [
+  "#### src",
+  "many_small_maps_then_drop: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s",
+  "clear_returns_blocks_while_alive: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "shrink_emptied_map: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "release_free_partly_emptied: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "threads_share_the_arena: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+  "defer_to_refuses_a_pooled_tree: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "lib pooled_: test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 926 filtered out; finished in 0.00s",
+  "capi many-small (JLFA): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s",
+  "capi small-array (JLFA): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "#### mut_m1",
+  "many_small_maps_then_drop: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s",
+  "clear_returns_blocks_while_alive: assertion `left == right` failed: clear kept blocks the arena cannot see   left: 302  right: 0 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "shrink_emptied_map: assertion `left == right` failed: shrink_to_fit returns what was held   left: 0  right: 3440 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "release_free_partly_emptied: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "threads_share_the_arena: assertion `left == right` failed: threads: blocks left handed out with no tree to own them: PoolStats { pages: 134, cached: 1, blocks_out: 3890, bytes_out: 328768 }   left: (3890, 328768)  right: (0, 0) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 mea",
+  "defer_to_refuses_a_pooled_tree: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "lib pooled_: thread 'alloc::tests::pooled_release_free_returns_free_blocks' (230) panicked at crates/expanse/src/alloc.rs:2761:9: test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 926 filtered out; finished in 0.00s",
+  "capi many-small (JLFA): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s",
+  "capi small-array (JLFA): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "#### mut_m2",
+  "many_small_maps_then_drop: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s",
+  "clear_returns_blocks_while_alive: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "shrink_emptied_map: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "release_free_partly_emptied: assertion `left == right` failed   left: 0  right: 304 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "threads_share_the_arena: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+  "defer_to_refuses_a_pooled_tree: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "lib pooled_: thread 'alloc::tests::pooled_release_free_returns_free_blocks' (238) panicked at crates/expanse/src/alloc.rs:2756:9: test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 926 filtered out; finished in 0.00s",
+  "capi many-small (JLFA): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s",
+  "capi small-array (JLFA): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "#### mut_m3",
+  "many_small_maps_then_drop: assertion `left == right` failed: drop: blocks left handed out with no tree to own them: PoolStats { pages: 1079, cached: 0, blocks_out: 50000, bytes_out: 4320000 }   left: (50000, 4320000)  right: (0, 0) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 m",
+  "clear_returns_blocks_while_alive: assertion `left == right` failed: clear: blocks left handed out with no tree to own them: PoolStats { pages: 11, cached: 6, blocks_out: 5, bytes_out: 432 }   left: (5, 432)  right: (0, 0) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filter",
+  "shrink_emptied_map: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+  "release_free_partly_emptied: assertion `left == right` failed: release_free: blocks left handed out with no tree to own them: PoolStats { pages: 5, cached: 4, blocks_out: 1, bytes_out: 128 }   left: (1, 128)  right: (0, 0) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0",
+  "threads_share_the_arena: assertion `left == right` failed: threads: blocks left handed out with no tree to own them: PoolStats { pages: 167, cached: 0, blocks_out: 7750, bytes_out: 655552 }   left: (7750, 655552)  right: (0, 0) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 mea",
+  "defer_to_refuses_a_pooled_tree: assertion `left == right` failed: defer_to: blocks left handed out with no tree to own them: PoolStats { pages: 1, cached: 0, blocks_out: 1, bytes_out: 16 }   left: (1, 16)  right: (0, 0) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filter",
+  "lib pooled_: test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 926 filtered out; finished in 0.00s",
+  "capi many-small (JLFA): assertion `left == right` failed: 10000 x 1: blocks left out: PoolStats { pages: 40, cached: 0, blocks_out: 10000, bytes_out: 160000 }   left: 10000  right: 0 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+  "capi small-array (JLFA): assertion `left == right` failed: 1 keys: blocks left out: PoolStats { pages: 1, cached: 0, blocks_out: 1, bytes_out: 16 }   left: 1  right: 0 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+ ],
+ "B4_B5_tables": [
+  "b4_instructions_base_vs_head.txt",
+  "b4_vs_stock_base_vs_head.txt",
+  "b5_instructions_default_vs_pooled.txt",
+  "b5_vs_stock_default_vs_pooled.txt"
+ ],
+ "B6_rss_raw": [
+  "df6fd352facf92198e1e4aea9e8e2d45c7f4ab9c1d2adb7a1bd7db82f5d8d537  /t/rsslib/D/libexpanse.so",
+  "082c0294b82131957bac4d59e017d42cfa44c276b84052c5b31e77a01ea52805  /t/rsslib/P/libexpanse.so",
+  "bb3ac4a868293494231fd55cb4339d13d607e5c2487414c8d8eb1d92b29db092  /t/rsslib/X/libexpanse.so",
+  "6047c55c1b37a08828ea56c3994b20316f16b917a17a5dd4954019afe13b298e  /t/rsslib/XP/libexpanse.so",
+  "D 100000 1 500 | arrays=100000 keys=1 range=500 rss_full_B_per_array=4881.1 memused_B_per_array=728.0 rss_after_empty_B_per_array=23.3 rss_after_jlfa_B_per_array=23.3",
+  "P 100000 1 500 | arrays=100000 keys=1 range=500 rss_full_B_per_array=756.8 memused_B_per_array=728.0 rss_after_empty_B_per_array=22.9 rss_after_jlfa_B_per_array=22.9",
+  "X 100000 1 500 | arrays=100000 keys=1 range=500 rss_full_B_per_array=546.4 memused_B_per_array=512.0 rss_after_empty_B_per_array=21.3 rss_after_jlfa_B_per_array=21.3",
+  "XP 100000 1 500 | arrays=100000 keys=1 range=500 rss_full_B_per_array=546.6 memused_B_per_array=512.0 rss_after_empty_B_per_array=22.3 rss_after_jlfa_B_per_array=22.3",
+  "D 100000 20 500 | arrays=100000 keys=20 range=500 rss_full_B_per_array=21969.4 memused_B_per_array=1096.0 rss_after_empty_B_per_array=24.8 rss_after_jlfa_B_per_array=24.8",
+  "P 100000 20 500 | arrays=100000 keys=20 range=500 rss_full_B_per_array=1606.6 memused_B_per_array=1096.0 rss_after_empty_B_per_array=1609.2 rss_after_jlfa_B_per_array=1609.2",
+  "X 100000 20 500 | arrays=100000 keys=20 range=500 rss_full_B_per_array=545.8 memused_B_per_array=512.0 rss_after_empty_B_per_array=21.3 rss_after_jlfa_B_per_array=21.3",
+  "XP 100000 20 500 | arrays=100000 keys=20 range=500 rss_full_B_per_array=545.8 memused_B_per_array=512.0 rss_after_empty_B_per_array=20.8 rss_after_jlfa_B_per_array=20.8",
+  "D 100000 10 100000 | arrays=100000 keys=10 range=100000 rss_full_B_per_array=21521.9 memused_B_per_array=904.0 rss_after_empty_B_per_array=25.2 rss_after_jlfa_B_per_array=25.2",
+  "P 100000 10 100000 | arrays=100000 keys=10 range=100000 rss_full_B_per_array=1220.9 memused_B_per_array=904.0 rss_after_empty_B_per_array=24.8 rss_after_jlfa_B_per_array=24.8",
+  "X 100000 10 100000 | arrays=100000 keys=10 range=100000 rss_full_B_per_array=545.8 memused_B_per_array=512.0 rss_after_empty_B_per_array=21.3 rss_after_jlfa_B_per_array=21.3",
+  "XP 100000 10 100000 | arrays=100000 keys=10 range=100000 rss_full_B_per_array=546.6 memused_B_per_array=512.0 rss_after_empty_B_per_array=22.3 rss_after_jlfa_B_per_array=22.3",
+  "D 20000 50 100000 | arrays=20000 keys=50 range=100000 rss_full_B_per_array=57303.4 memused_B_per_array=1636.5 rss_after_empty_B_per_array=57297.1 rss_after_jlfa_B_per_array=57297.1",
+  "P 20000 50 100000 | arrays=20000 keys=50 range=100000 rss_full_B_per_array=3856.4 memused_B_per_array=1636.5 rss_after_empty_B_per_array=2637.6 rss_after_jlfa_B_per_array=2637.6",
+  "X 20000 50 100000 | arrays=20000 keys=50 range=100000 rss_full_B_per_array=57806.2 memused_B_per_array=2148.5 rss_after_empty_B_per_array=55067.2 rss_after_jlfa_B_per_array=55067.2",
+  "XP 20000 50 100000 | arrays=20000 keys=50 range=100000 rss_full_B_per_array=3864.0 memused_B_per_array=2148.5 rss_after_empty_B_per_array=2091.6 rss_after_jlfa_B_per_array=2091.6",
+  "D 10000 100 100000 | arrays=10000 keys=100 range=100000 rss_full_B_per_array=59329.7 memused_B_per_array=2853.2 rss_after_empty_B_per_array=44217.5 rss_after_jlfa_B_per_array=44217.5",
+  "P 10000 100 100000 | arrays=10000 keys=100 range=100000 rss_full_B_per_array=7205.3 memused_B_per_array=2853.2 rss_after_empty_B_per_array=7205.3 rss_after_jlfa_B_per_array=7205.3",
+  "X 10000 100 100000 | arrays=10000 keys=100 range=100000 rss_full_B_per_array=59826.6 memused_B_per_array=3365.2 rss_after_empty_B_per_array=2231.5 rss_after_jlfa_B_per_array=2231.5",
+  "XP 10000 100 100000 | arrays=10000 keys=100 range=100000 rss_full_B_per_array=7228.6 memused_B_per_array=3365.2 rss_after_empty_B_per_array=7228.6 rss_after_jlfa_B_per_array=7228.6",
+  "D 10000 1000 100000 | arrays=10000 keys=1000 range=100000 rss_full_B_per_array=72972.7 memused_B_per_array=16284.4 rss_after_empty_B_per_array=66613.2 rss_after_jlfa_B_per_array=66613.2",
+  "P 10000 1000 100000 | arrays=10000 keys=1000 range=100000 rss_full_B_per_array=31187.8 memused_B_per_array=16284.4 rss_after_empty_B_per_array=27577.5 rss_after_jlfa_B_per_array=27577.5",
+  "X 10000 1000 100000 | arrays=10000 keys=1000 range=100000 rss_full_B_per_array=73496.2 memused_B_per_array=16796.4 rss_after_empty_B_per_array=67081.8 rss_after_jlfa_B_per_array=67081.8",
+  "XP 10000 1000 100000 | arrays=10000 keys=1000 range=100000 rss_full_B_per_array=31188.6 memused_B_per_array=16796.4 rss_after_empty_B_per_array=27572.2 rss_after_jlfa_B_per_array=27572.2"
+ ],
+ "B6_ratios_unpooled_over_pooled": {
+  "100000x1[0,500)": 6.45,
+  "100000x20[0,500)": 13.67,
+  "100000x10[0,100000)": 17.63
+ }
+}

@@ -1,0 +1,153 @@
+{
+ "purpose": "Per-function attribution of the section 15 B5 losses: head default build against head with slab-pooling, same commit.",
+ "commit": "70d9bd309",
+ "instrument": {
+  "tool": "Callgrind via iai-callgrind-runner 0.16.1",
+  "valgrind": "3.22.0",
+  "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+  "profile": "bench / release with line-tables-only debug info in both builds",
+  "host": "build host 2x Xeon E5-2697 v4; absolute counts differ from CI, deltas are the instrument",
+  "method": "callgrind_annotate --inclusive=no per function, bucketed by mechanism; --auto=yes on slab_pool.rs for call and block counts"
+ },
+ "buckets_legend": {
+  "take": "slab_pool::take and NodeAlloc::pool_take, lock included",
+  "give": "pool_return_all with slab_pool::give inlined",
+  "page_zeroing": "memset and __rust_alloc_zeroed of default-build 4 KiB slab pages",
+  "libc_malloc_free": "glibc malloc/free and Rust alloc shims",
+  "default_drop_page_walk": "default NodeAlloc::drop page-list walk",
+  "other_callers": "everything else, including inlined caller code whose instruction count moved",
+  "unlisted_below_threshold": "total delta minus the listed functions"
+ },
+ "lock_cost": {
+  "judyl_free_expanse_futex_mutex_Ir": 238,
+  "strmap_raw_insert_lock_and_poison_Ir_per_take": 15,
+  "note": "mutex CAS and release plus the poison check; the rest of a take is the page bookkeeping, a runtime division in blocks_per_page, and the out-of-line call frame"
+ },
+ "arms": {
+  "judyl_free_expanse": {
+   "Ir_default": 888173,
+   "Ir_pooled": 1039569,
+   "delta": 151396,
+   "buckets": {
+    "other_callers": 0,
+    "libc_malloc_free": 1053,
+    "give": 150780,
+    "default_drop_page_walk": -1575,
+    "unlisted_below_threshold": 1138
+   },
+   "takes": 0,
+   "blocks_given": 9145,
+   "give_Ir_per_block": 16.5
+  },
+  "judy1_free_expanse": {
+   "Ir_default": 491924,
+   "Ir_pooled": 572775,
+   "delta": 80851,
+   "buckets": {
+    "other_callers": 0,
+    "libc_malloc_free": -362,
+    "give": 82566,
+    "default_drop_page_walk": -1625,
+    "unlisted_below_threshold": 272
+   }
+  },
+  "judysl_free_expanse": {
+   "Ir_default": 8793593,
+   "Ir_pooled": 9413551,
+   "delta": 619958,
+   "buckets": {
+    "other_callers": -8180,
+    "give": 615185,
+    "libc_malloc_free": 7436,
+    "page_zeroing": 0,
+    "unlisted_below_threshold": 5517
+   }
+  },
+  "map_compact_drained.random60": {
+   "Ir_default": 15394537,
+   "Ir_pooled": 16555234,
+   "delta": 1160697,
+   "buckets": {
+    "take": 137028,
+    "other_callers": -29885,
+    "give": 1492085,
+    "libc_malloc_free": -17928,
+    "default_drop_page_walk": -19541,
+    "page_zeroing": -403067,
+    "unlisted_below_threshold": 2005
+   },
+   "takes": 1778,
+   "blocks_given": 90675,
+   "new_pool_pages": 95,
+   "take_Ir_per_call": 77.1,
+   "give_Ir_per_block": 16.5
+  },
+  "map_remove.random": {
+   "Ir_default": 21492792,
+   "Ir_pooled": 22252159,
+   "delta": 759367,
+   "buckets": {
+    "take": 530619,
+    "other_callers": -672,
+    "give": 370059,
+    "libc_malloc_free": 1570,
+    "default_drop_page_walk": -2289,
+    "page_zeroing": -140930,
+    "unlisted_below_threshold": 1010
+   },
+   "takes": 6973,
+   "blocks_given": 22691,
+   "new_pool_pages": 34,
+   "take_Ir_per_call": 76.1,
+   "give_Ir_per_block": 16.3
+  },
+  "strmap_raw_insert.clean": {
+   "Ir_default": 40670941,
+   "Ir_pooled": 42779951,
+   "delta": 2109010,
+   "buckets": {
+    "other_callers": -212200,
+    "take": 3960275,
+    "libc_malloc_free": 140848,
+    "page_zeroing": -1782085,
+    "unlisted_below_threshold": 2172
+   },
+   "takes": 51998,
+   "blocks_given": 0,
+   "new_pool_pages": 429,
+   "take_Ir_per_call": 76.2
+  },
+  "map_regrow_after_shrink.random60": {
+   "Ir_default": 64893826,
+   "Ir_pooled": 68525260,
+   "delta": 3631434,
+   "buckets": {
+    "take": 2987324,
+    "other_callers": 1620751,
+    "libc_malloc_free": 101463,
+    "page_zeroing": -1083645,
+    "unlisted_below_threshold": 5541
+   },
+   "takes": 41921,
+   "blocks_given": 0,
+   "new_pool_pages": 247,
+   "take_Ir_per_call": 71.3
+  },
+  "map_insert.linear_leaf": {
+   "Ir_default": 24817898,
+   "Ir_pooled": 23952711,
+   "delta": -865187,
+   "buckets": {
+    "other_callers": -586871,
+    "take": 400761,
+    "libc_malloc_free": 247005,
+    "page_zeroing": -923981,
+    "unlisted_below_threshold": -2101
+   },
+   "takes": 5217,
+   "blocks_given": 0,
+   "new_pool_pages": 222,
+   "take_Ir_per_call": 76.8
+  }
+ }
+}

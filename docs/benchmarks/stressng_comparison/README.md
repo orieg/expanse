@@ -3725,6 +3725,14 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 - The remaining condition is CI on the head that merges. If #1902's head moves, every instrument is re-read against the same bounds before the merge.
 - A library built with no flag keeps the first record's result, a 1 Ki insert rate about 3% lower. The merge record states both results.
 
+## Record: process-wide slab pooling, rejected ([#1742](https://github.com/orieg/expanse/issues/1742))
+
+**A pre-registered record (METHODOLOGY.md §15). Verdict: FAIL. The change is not landed.** A `slab-pooling` feature gave the 4 KiB slab pages of the classes of 256 B or less to one process-wide arena per class, each behind its own lock, so many small trees shared pages instead of holding one per class each. It met the memory bars: bytes per array fell 18.38× at 100,000 × 10 and 14.04× at 100,000 × 20 (B1), and resident memory per array 6.45× to 17.63× (B6). It failed B5: eleven Callgrind arms rose above +5.0% with the feature on, worst `judyl_free` +17.0%. B4 failed as worded on address-only differences of at most +0.014% in the default build.
+
+(measured: build host 2x Xeon E5-2697 v4, Callgrind, candidate head `70d9bd309`, not published; artifacts `results/slab_pooling_1742/summary.json`, the four Callgrind tables beside it, and `results/slab_pooling_1742/profile.json` for the attribution) (workloads: the arms of `crates/expanse/benches/instructions.rs` and `crates/expanse-capi/benches/vs_stock.rs`)
+
+**Where the cost is.** The class lock costs about 15 instructions per acquisition and 238 in total on `judyl_free`. The losses are per block: returning a block to its arena page costs 16.3 to 16.5 instructions, where the unpooled build frees whole pages, and handing out one block on a freelist miss costs 71 to 77, where the unpooled build carves and zeroes a whole page. METHODOLOGY.md §15.1 carries the per-arm split, and derives that a retry handing out several blocks per lock still fails B5 on the free arms. No wall-clock run was made.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:
