@@ -39,10 +39,6 @@ pub mod blobmap;
 mod compat;
 #[cfg(target_pointer_width = "64")]
 pub mod dnsmap;
-// The small-array fast path: with the feature off the module compiles out
-// entirely and every `JudyL*` symbol is the mainline compat body.
-#[cfg(all(target_pointer_width = "64", feature = "small-array-fast-path"))]
-mod x1_fast_path;
 // Ordered traversal and `clear` over `expanse_dnsmap_t` (#1906): a module of
 // its own so the walk surface can be reverted as one unit.
 #[cfg(target_pointer_width = "64")]
@@ -133,19 +129,9 @@ pub unsafe extern "C" fn expanse_validate(parray: *const c_void, is_map: c_int) 
         return 1;
     }
     if is_map != 0 {
-        // Under the fast path a `JudyL` word is an `X1Map`, not an
-        // `ExpanseMap`.
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            // SAFETY: pointer is a non-null JudyL word.
-            c_int::from(unsafe { x1_fast_path::validate_word(parray) })
-        }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            // SAFETY: pointer is a valid ExpanseMap.
-            let map = unsafe { &*parray.cast::<ExpanseMap>() };
-            c_int::from(map.validate_defensive().is_ok())
-        }
+        // SAFETY: pointer is a valid ExpanseMap.
+        let map = unsafe { &*parray.cast::<ExpanseMap>() };
+        c_int::from(map.validate_defensive().is_ok())
     } else {
         // SAFETY: pointer is a valid ExpanseSet.
         let set = unsafe { &*parray.cast::<ExpanseSet>() };
@@ -167,19 +153,9 @@ pub unsafe extern "C" fn expanse_stats(
         return 0;
     }
     let stats = if is_map != 0 {
-        // Under the fast path a `JudyL` word is an `X1Map`, not an
-        // `ExpanseMap`.
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            // SAFETY: pointer is a non-null JudyL word.
-            unsafe { x1_fast_path::stats_word(parray) }
-        }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            // SAFETY: pointer is a valid ExpanseMap.
-            let map = unsafe { &*parray.cast::<ExpanseMap>() };
-            map.stats()
-        }
+        // SAFETY: pointer is a valid ExpanseMap.
+        let map = unsafe { &*parray.cast::<ExpanseMap>() };
+        map.stats()
     } else {
         // SAFETY: pointer is a valid ExpanseSet.
         let set = unsafe { &*parray.cast::<ExpanseSet>() };
