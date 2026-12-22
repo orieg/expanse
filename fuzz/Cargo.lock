@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "expanse-capi"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "expanse-trie",
 ]
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "expanse-trie"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "loom",
 ]

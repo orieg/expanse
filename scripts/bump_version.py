@@ -519,6 +519,17 @@ def get_handlers(root: Path) -> List[ManifestHandler]:
     return handlers + optional_handlers
 
 
+# A crate outside the workspace pins the in-repo crates' versions in its own
+# lockfile, which `cargo check --workspace` does not touch. A stale pin fails
+# every `--locked` build of that crate (the `test-sqlite` job).
+LOCK_PIN = re.compile(r'^name = "(expanse-trie|expanse-capi)"\nversion = "([^"]+)"', re.MULTILINE)
+
+
+def detached_locks(root: Path) -> List[Path]:
+    """Lockfiles of the crates outside the workspace, found by glob so a new crate is covered."""
+    return sorted([*root.glob("crates/*/Cargo.lock"), *root.glob("fuzz/Cargo.lock")])
+
+
 def run_check(root: Path, expected_version: Optional[str] = None) -> int:
     """Verifies that all manifests are in 100% lockstep."""
     handlers = get_handlers(root)
@@ -546,6 +557,17 @@ def run_check(root: Path, expected_version: Optional[str] = None) -> int:
         for v_name, v_val in versions.items():
             found_versions.add(v_val)
             print(f"  ✓ {h.rel_path:<52} [{v_name}] = {v_val}")
+
+    for lock in detached_locks(root):
+        rel = lock.relative_to(root).as_posix()
+        pins = dict(LOCK_PIN.findall(lock.read_text(encoding="utf-8")))
+        if not pins:
+            print(f"[ERROR] {rel}: no in-repo crate version found")
+            return 1
+        all_versions[rel] = pins
+        for v_name, v_val in pins.items():
+            found_versions.add(v_val)
+            print(f"  ✓ {rel:<52} [{v_name}] = {v_val}")
 
     print("-" * 70)
 
@@ -634,8 +656,18 @@ def run_bump(root: Path, new_version: str, dry_run: bool = False, no_cargo_check
                 text=True,
             )
             print("  ✓ Cargo.lock synchronized successfully.")
+            for lock in detached_locks(root):
+                manifest = lock.with_name("Cargo.toml")
+                subprocess.run(
+                    ["cargo", "metadata", "--format-version", "1", "--manifest-path", str(manifest)],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                print(f"  ✓ {lock.relative_to(root).as_posix()} synchronized successfully.")
         except subprocess.CalledProcessError as e:
-            print(f"[ERROR] cargo check failed:\n{e.stderr}")
+            print(f"[ERROR] {' '.join(e.cmd[:2])} failed:\n{e.stderr}")
             return 1
         except FileNotFoundError:
             print("[WARN] 'cargo' command not found. Skipping Cargo.lock re-generation.")
