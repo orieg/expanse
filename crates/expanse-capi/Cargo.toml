@@ -20,7 +20,7 @@ name = "expanse"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
-default = ["std"]
+default = ["std", "small-array-fast-path"]
 # Forwards to `expanse-trie`'s `std`. Without it the crate builds `no_std` for
 # bare-metal targets: the caller supplies malloc/free, and the only surface
 # lost is the concurrent one (`expanse_sync_*`), which needs `std::sync`. The
