@@ -2054,6 +2054,62 @@ def format_markdown_table(c_symbols: List[CSymbol], report: ParityReport) -> str
 
 MIN_C_SYMBOLS = 100
 
+# The public `Judy*` names stock libjudy 1.0.5 exports that libexpanse does
+# not: `nm -D` on Debian/Ubuntu's libjudydebian1 lists 52, include/Judy.h
+# declares the other 42. None is in stock's section 3 man pages. They are
+# published in docs/COMPAT.md ("Not provided"), and `judy_contract_problems`
+# keeps that list, this one, the header and the exports in agreement.
+STOCK_ONLY_SYMBOLS = frozenset({
+    "Judy1SetArray", "JudyLInsArray",
+    "Judy1MemActive", "JudyLMemActive",
+    "Judy1MallocSizes", "JudyLMallocSizes",
+    "JudyMalloc", "JudyFree", "JudyMallocVirtual", "JudyFreeVirtual",
+})
+_JUDY_DECL_RE = re.compile(r"^extern\s[^;(#]*?\b(Judy(?:1|L|SL|HS)?[A-Z]\w*)\s*\(", re.M)
+# A function written out, or one of the navigation macros' name argument.
+_JUDY_EXPORT_RE = re.compile(
+    r'^(?:pub (?:unsafe )?extern "C" fn |judy(?:1|l|sl)_(?:nav|empty)!\(\s*)(Judy\w+)\s*[(,]', re.M)
+_JUDY_NAME_RE = re.compile(r"`(Judy\w+)`")
+
+
+def judy_contract_problems(header: str, source: str, compat_doc: str) -> List[str]:
+    """What disagrees between Judy.h, the exported functions, and the two lists in COMPAT.md."""
+    declared = set(_JUDY_DECL_RE.findall(header))
+    exported = set(_JUDY_EXPORT_RE.findall(source))
+    if not declared or not exported:
+        return [f"found {len(declared)} Judy* declarations and {len(exported)} exports: the patterns no longer match"]
+
+    def section(name: str) -> Optional[Set[str]]:
+        m = re.search(rf"<!-- {name}:begin -->(.*?)<!-- {name}:end -->", compat_doc, re.S)
+        return set(_JUDY_NAME_RE.findall(m.group(1))) if m else None
+
+    problems = []
+    for what, got, want in (
+        ("exported by expanse-capi but not declared in include/Judy.h, or the reverse", exported, declared),
+        ("in COMPAT.md's exported-functions table but not declared in include/Judy.h, or the reverse",
+         section("judy-exported"), declared),
+        ("in COMPAT.md's `Not provided` list but not in STOCK_ONLY_SYMBOLS, or the reverse",
+         section("judy-stock-only"), set(STOCK_ONLY_SYMBOLS)),
+    ):
+        if got is None:
+            problems.append(f"docs/COMPAT.md has lost a section marker; cannot check names {what}")
+        elif got != want:
+            problems.append(f"name(s) {what}: {', '.join(sorted(got ^ want))}")
+    both = STOCK_ONLY_SYMBOLS & (declared | exported)
+    if both:
+        problems.append(f"now provided, so no longer stock-only (update STOCK_ONLY_SYMBOLS and COMPAT.md): "
+                        f"{', '.join(sorted(both))}")
+    return problems
+
+
+def judy_contract_inputs(root: Path) -> Tuple[str, str, str]:
+    src = root / "crates" / "expanse-capi" / "src"
+    return (
+        (root / "include" / "Judy.h").read_text(encoding="utf-8"),
+        "\n".join(p.read_text(encoding="utf-8") for p in sorted(src.glob("*.rs"))),
+        (root / "docs" / "COMPAT.md").read_text(encoding="utf-8"),
+    )
+
 
 def parse_allow_symbol_shrink(pr_body: str) -> Optional[str]:
     """Extracts symbol-shrink override reason from a PR body."""
@@ -2610,6 +2666,25 @@ def self_test() -> int:
     assert len(errs) == 1 and "19 symbol(s)" in errs[0], errs
     assert issue_state("not-an-issue") == "UNKNOWN"
 
+    # 7b. The Judy.h drop-in contract: clean as committed, and one failure per clause.
+    header, source, doc = judy_contract_inputs(root)
+    assert judy_contract_problems(header, source, doc) == []
+    assert len(_JUDY_DECL_RE.findall(header)) == 42 and len(STOCK_ONLY_SYMBOLS) == 10
+
+    def contract(needle: str, h: str = header, s: str = source, d: str = doc) -> None:
+        got = judy_contract_problems(h, s, d)
+        assert len(got) == 1 and needle in got[0], (needle, got)
+
+    contract("exported by expanse-capi", s=source.replace('extern "C" fn Judy1Unset', 'extern "C" fn judy1_unset'))
+    contract("exported-functions table", d=doc.replace("`JudyHSGet`, ", ""))
+    contract("`Not provided` list", d=doc.replace("`JudyLInsArray`", "it"))
+    contract("section marker", d=doc.replace("<!-- judy-stock-only:begin -->", ""))
+    contract("patterns no longer match", h="")
+    # Implementing one of the ten without updating the lists.
+    provided = judy_contract_problems(
+        header + "\nextern int Judy1SetArray(int);\n", source + '\npub unsafe extern "C" fn Judy1SetArray(\n', doc)
+    assert any("no longer stock-only" in p and "Judy1SetArray" in p for p in provided), provided
+
     # 8. SDK signature parity (pinned cases and the mutation test).
     _signature_self_test(root)
 
@@ -2672,6 +2747,12 @@ def main() -> int:
             print("To approve lowering the floor, add an explicit directive to your PR body:")
             print("  allow-symbol-shrink: <nonempty reason>")
             return 1
+
+    contract = judy_contract_problems(*judy_contract_inputs(root))
+    for problem in contract:
+        print(f"::error::Judy.h drop-in contract: {problem}", file=sys.stderr)
+    if contract:
+        return 1
 
     c_symbols, report = build_parity_report(root)
 
