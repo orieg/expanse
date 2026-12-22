@@ -461,11 +461,6 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      # The `small-array-fast-path` feature replaces every `JudyL*` body;
-      # with it off, its module does not compile at all.
-      - name: Clippy (small-array-fast-path)
-        run: cargo clippy -p expanse-capi --all-targets --features small-array-fast-path -- -D warnings
-
       - name: Format
         run: cargo fmt --all --check
 
@@ -1112,12 +1107,6 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --exclude expanse-php
-
-      # The `small-array-fast-path` feature replaces every `JudyL*` body, so
-      # the default run above never reaches its code. Its own tests are
-      # compiled out without it.
-      - name: Test (small-array-fast-path)
-        run: cargo test -p expanse-capi --features small-array-fast-path
 
       # The `occ_stats` counters are compiled out without the feature
       # (AGENTS.md §2.1 invariant 5), so every test that reads them is absent
@@ -1976,16 +1965,6 @@ jobs:
           cargo miri test -p expanse-capi --test test_sync_strmap_capi --test test_sync_bytesmap_capi --test test_sync_blobmap_capi 2>&1 | tee capi-miri.log
           [ "$(grep -Ec 'test result: ok\. [1-9][0-9]* passed' capi-miri.log)" -eq 3 ] \
             || { echo "::error::an expanse-capi Miri test binary ran zero tests"; exit 1; }
-      # The small-array fast path hands C writable value slots that live
-      # inside its own root object, so the aliasing of those slots is
-      # checked here, single-threaded.
-      - name: Miri (C ABI — the JudyL small-array fast path)
-        if: matrix.shard == '4 of 4'
-        run: |
-          set -o pipefail
-          cargo miri test -p expanse-capi --lib --features small-array-fast-path -- x1_fast_path:: 2>&1 | tee x1-miri.log
-          grep -Eq 'test result: ok\. [1-9][0-9]* passed' x1-miri.log \
-            || { echo "::error::the x1_fast_path:: filter ran zero tests under Miri"; exit 1; }
       # Negative control for the exact-size node allocation `NodeAlloc` uses
       # under Miri (`crates/expanse/src/alloc.rs` module docs): the canary
       # reads one byte past a node and Miri must report it. The test is
@@ -2644,14 +2623,6 @@ jobs:
 
       - name: Differential oracle vs stock libjudy
         run: cargo test -p expanse-capi --features oracle
-
-      # The same oracle over the `small-array-fast-path` `JudyL*` bodies:
-      # once at the default threshold, and once at a threshold of 2, so
-      # arrays the oracle builds small also cross into the trie.
-      - name: Differential oracle vs stock libjudy (small-array-fast-path)
-        run: |
-          cargo test -p expanse-capi --features oracle,small-array-fast-path
-          EXPANSE_X1_FLAT_CAP=2 cargo test -p expanse-capi --lib --features oracle,small-array-fast-path -- oracle::
 
       - name: Modern API smoke (expanse.h)
         run: |

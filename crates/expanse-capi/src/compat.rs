@@ -17,13 +17,9 @@
 #[cfg(not(feature = "std"))]
 use crate::core_alloc::boxed::Box;
 use crate::{
-    ExpanseSet, ExpanseStrMap, JError, JU_ERRNO_NONE, JU_ERRNO_NULLPINDEX, JU_ERRNO_NULLPPARRAY,
-    Word,
+    ExpanseMap, ExpanseSet, ExpanseStrMap, JError, JU_ERRNO_NONE, JU_ERRNO_NULLPINDEX,
+    JU_ERRNO_NULLPPARRAY, Word,
 };
-// The `JudyL*` bodies are the only users; under `small-array-fast-path`
-// they dispatch through `x1_fast_path` instead.
-#[cfg(not(feature = "small-array-fast-path"))]
-use crate::ExpanseMap;
 use core::ffi::{c_int, c_void};
 use core::ptr::{NonNull, null_mut};
 use expanse_trie::strmap::NulFreeStr;
@@ -33,7 +29,7 @@ pub(crate) const JERR_INT: c_int = -1;
 pub(crate) const PJERR: *mut c_void = usize::MAX as *mut c_void;
 
 #[inline]
-pub(crate) unsafe fn set_err(pj: *mut JError, code: c_int) {
+unsafe fn set_err(pj: *mut JError, code: c_int) {
     if !pj.is_null() {
         // SAFETY: caller passed a valid JError pointer (or null, excluded).
         unsafe {
@@ -49,7 +45,7 @@ pub(crate) unsafe fn set_err(pj: *mut JError, code: c_int) {
 /// else as an error and call `JUDYERROR`. A nonzero count leaves the record
 /// untouched, as stock libjudy does (COMPAT.md doc-gap D7).
 #[inline]
-pub(crate) unsafe fn count_result(n: u64, pj: *mut JError) -> Word {
+unsafe fn count_result(n: u64, pj: *mut JError) -> Word {
     if n == 0 {
         // SAFETY: caller passed a valid JError pointer or null.
         unsafe { set_err(pj, JU_ERRNO_NONE) };
@@ -96,7 +92,7 @@ unsafe fn free_array<T>(
 /// bisection costs about 65 rank queries whatever the run length. The budget
 /// bounds a search through a very long run of present keys, while a gap
 /// within it is found by the walk alone.
-pub(crate) const EMPTY_WALK_BUDGET: usize = 1024;
+const EMPTY_WALK_BUDGET: usize = 1024;
 
 /// Finds the smallest absent key `>= from` for the `JudyL` `*Empty`
 /// searches (`Judy1` resolves in its entry points, with
@@ -104,7 +100,7 @@ pub(crate) const EMPTY_WALK_BUDGET: usize = 1024;
 /// search from `from` (`first_absent_within`); when its budget runs out with
 /// `from..resume` present, the search continues by rank bisection from
 /// `resume`.
-pub(crate) fn first_absent(
+fn first_absent(
     walk: Result<Option<u64>, u64>,
     contains: impl Fn(u64) -> bool,
     count_range: impl Fn(u64, u64) -> u64,
@@ -145,7 +141,7 @@ fn first_absent_by_rank(
 
 /// Finds the largest absent key `<= upto` (mirror of [`first_absent`]):
 /// `walk` is the engine's descending search (`last_absent_within`).
-pub(crate) fn last_absent(
+fn last_absent(
     walk: Result<Option<u64>, u64>,
     contains: impl Fn(u64) -> bool,
     count_range: impl Fn(u64, u64) -> u64,
@@ -496,10 +492,6 @@ pub unsafe extern "C" fn Judy1MemUsed(parray: *const c_void) -> Word {
 // JudyL (word → word map) — backed by ExpanseMap
 // ---------------------------------------------------------------------
 
-// Under `small-array-fast-path` the `JudyL*` bodies dispatch through
-// `x1_fast_path` (which owns the word), so these two handle helpers have no
-// caller in that build.
-#[cfg(not(feature = "small-array-fast-path"))]
 #[inline(always)]
 unsafe fn map_handle_mut<'a>(pparray: *mut *mut c_void) -> &'a mut ExpanseMap {
     // SAFETY: per set_handle_mut's contract, for maps.
@@ -518,7 +510,6 @@ unsafe fn map_handle_mut<'a>(pparray: *mut *mut c_void) -> &'a mut ExpanseMap {
 /// JudyL handles are treated as shared references for read paths: the C contract
 /// returns writable value slots even from `Pcvoid_t` entry points, but read-only
 /// queries must not mutate internal state or create concurrent `&mut` aliasing.
-#[cfg(not(feature = "small-array-fast-path"))]
 #[inline(always)]
 unsafe fn map_handle<'a>(parray: *const c_void) -> Option<&'a ExpanseMap> {
     // SAFETY: null or a handle produced by these entry points.
@@ -540,22 +531,15 @@ pub unsafe extern "C" fn JudyLIns(
 ) -> *mut c_void {
     // SAFETY: forwarded C contract.
     unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_ins(pparray, index, pj)
+        if pparray.is_null() {
+            set_err(pj, JU_ERRNO_NULLPPARRAY);
+            return PJERR;
         }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            if pparray.is_null() {
-                set_err(pj, JU_ERRNO_NULLPPARRAY);
-                return PJERR;
-            }
-            // Single fused walk: insert-if-absent and slot in one descent.
-            map_handle_mut(pparray)
-                .ins_slot_plain(index as u64)
-                .as_ptr()
-                .cast()
-        }
+        // Single fused walk: insert-if-absent and slot in one descent.
+        map_handle_mut(pparray)
+            .ins_slot_plain(index as u64)
+            .as_ptr()
+            .cast()
     }
 }
 
@@ -569,27 +553,20 @@ pub unsafe extern "C" fn JudyLDel(
 ) -> c_int {
     // SAFETY: forwarded C contract.
     unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_del(pparray, index, pj)
+        if pparray.is_null() {
+            set_err(pj, JU_ERRNO_NULLPPARRAY);
+            return JERR_INT;
         }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            if pparray.is_null() {
-                set_err(pj, JU_ERRNO_NULLPPARRAY);
-                return JERR_INT;
-            }
-            if (*pparray).is_null() {
-                return 0;
-            }
-            let map = &mut *(*pparray).cast::<ExpanseMap>();
-            let removed = map.remove_plain(index as u64).is_some();
-            if removed && map.is_empty() {
-                drop(Box::from_raw((*pparray).cast::<ExpanseMap>()));
-                *pparray = null_mut();
-            }
-            c_int::from(removed)
+        if (*pparray).is_null() {
+            return 0;
         }
+        let map = &mut *(*pparray).cast::<ExpanseMap>();
+        let removed = map.remove_plain(index as u64).is_some();
+        if removed && map.is_empty() {
+            drop(Box::from_raw((*pparray).cast::<ExpanseMap>()));
+            *pparray = null_mut();
+        }
+        c_int::from(removed)
     }
 }
 
@@ -602,20 +579,13 @@ pub unsafe extern "C" fn JudyLGet(
 ) -> *mut c_void {
     // SAFETY: forwarded C contract.
     unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_get(parray, index, _pj)
+        if parray.is_null() {
+            return null_mut();
         }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            if parray.is_null() {
-                return null_mut();
-            }
-            let map = &*parray.cast::<ExpanseMap>();
-            match map.get_slot_ptr(index as u64) {
-                Some(p) => p.as_ptr().cast(),
-                None => null_mut(),
-            }
+        let map = &*parray.cast::<ExpanseMap>();
+        match map.get_slot_ptr(index as u64) {
+            Some(p) => p.as_ptr().cast(),
+            None => null_mut(),
         }
     }
 }
@@ -631,15 +601,8 @@ pub unsafe extern "C" fn JudyLCount(
 ) -> Word {
     // SAFETY: forwarded C contract.
     unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_count(parray, index1, index2, pj)
-        }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            let n = map_handle(parray).map_or(0, |m| m.count_range(index1 as u64..=index2 as u64));
-            count_result(n, pj)
-        }
+        let n = map_handle(parray).map_or(0, |m| m.count_range(index1 as u64..=index2 as u64));
+        count_result(n, pj)
     }
 }
 
@@ -654,36 +617,29 @@ pub unsafe extern "C" fn JudyLByCount(
 ) -> *mut c_void {
     // SAFETY: forwarded C contract.
     unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_by_count(parray, nth, pindex, pj)
+        if pindex.is_null() {
+            set_err(pj, JU_ERRNO_NULLPINDEX);
+            return PJERR;
         }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            if pindex.is_null() {
-                set_err(pj, JU_ERRNO_NULLPINDEX);
-                return PJERR;
+        let Some(map) = map_handle(parray) else {
+            return null_mut();
+        };
+        if nth == 0 {
+            return null_mut();
+        }
+        // One select returns the key and its value slot.
+        match map.by_count_slot(nth as u64 - 1) {
+            Some((k, slot)) => {
+                *pindex = k as Word;
+                slot.as_ptr().cast()
             }
-            let Some(map) = map_handle(parray) else {
-                return null_mut();
-            };
-            if nth == 0 {
-                return null_mut();
-            }
-            // One select returns the key and its value slot.
-            match map.by_count_slot(nth as u64 - 1) {
-                Some((k, slot)) => {
-                    *pindex = k as Word;
-                    slot.as_ptr().cast()
-                }
-                None => null_mut(),
-            }
+            None => null_mut(),
         }
     }
 }
 
 macro_rules! judyl_nav {
-    ($name:ident, $x1:ident, $method:ident, $step:ident, $doc:literal) => {
+    ($name:ident, $method:ident, $step:ident, $doc:literal) => {
         #[doc = $doc]
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $name(
@@ -693,33 +649,26 @@ macro_rules! judyl_nav {
         ) -> *mut c_void {
             // SAFETY: forwarded C contract.
             unsafe {
-                #[cfg(feature = "small-array-fast-path")]
-                {
-                    crate::x1_fast_path::$x1(parray, pindex, pj)
+                if pindex.is_null() {
+                    set_err(pj, JU_ERRNO_NULLPINDEX);
+                    return PJERR;
                 }
-                #[cfg(not(feature = "small-array-fast-path"))]
-                {
-                    if pindex.is_null() {
-                        set_err(pj, JU_ERRNO_NULLPINDEX);
-                        return PJERR;
+                let Some(map) = map_handle(parray) else {
+                    return null_mut();
+                };
+                // One search returns the key and its value slot.
+                match map.$method(*pindex as u64) {
+                    Some((k, slot)) => {
+                        *pindex = k as Word;
+                        slot.as_ptr().cast()
                     }
-                    let Some(map) = map_handle(parray) else {
-                        return null_mut();
-                    };
-                    // One search returns the key and its value slot.
-                    match map.$method(*pindex as u64) {
-                        Some((k, slot)) => {
-                            *pindex = k as Word;
-                            slot.as_ptr().cast()
-                        }
-                        // A miss on a non-empty array leaves the index one
-                        // step past the probe in the search direction,
-                        // wrapping, as stock libjudy does; a null array returned
-                        // above with it untouched (COMPAT.md doc-gap D8).
-                        None => {
-                            *pindex = (*pindex).$step(1);
-                            null_mut()
-                        }
+                    // A miss on a non-empty array leaves the index one
+                    // step past the probe in the search direction,
+                    // wrapping, as stock libjudy does; a null array returned
+                    // above with it untouched (COMPAT.md doc-gap D8).
+                    None => {
+                        *pindex = (*pindex).$step(1);
+                        null_mut()
                     }
                 }
             }
@@ -729,35 +678,31 @@ macro_rules! judyl_nav {
 
 judyl_nav!(
     JudyLFirst,
-    judy_l_first,
     next_at_or_after_slot,
     wrapping_add,
     "Smallest key >= *pindex; returns its value slot."
 );
 judyl_nav!(
     JudyLNext,
-    judy_l_next,
     next_after_slot,
     wrapping_add,
     "Smallest key > *pindex; returns its value slot."
 );
 judyl_nav!(
     JudyLLast,
-    judy_l_last,
     prev_at_or_before_slot,
     wrapping_sub,
     "Largest key <= *pindex; returns its value slot."
 );
 judyl_nav!(
     JudyLPrev,
-    judy_l_prev,
     prev_before_slot,
     wrapping_sub,
     "Largest key < *pindex; returns its value slot."
 );
 
 macro_rules! judyl_empty {
-    ($name:ident, $x1:ident, $absent:ident, $keys:ident, $adjust:expr, $doc:literal) => {
+    ($name:ident, $absent:ident, $keys:ident, $adjust:expr, $doc:literal) => {
         #[doc = $doc]
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $name(
@@ -767,35 +712,28 @@ macro_rules! judyl_empty {
         ) -> c_int {
             // SAFETY: forwarded C contract.
             unsafe {
-                #[cfg(feature = "small-array-fast-path")]
-                {
-                    crate::x1_fast_path::$x1(parray, pindex, pj)
+                if pindex.is_null() {
+                    set_err(pj, JU_ERRNO_NULLPINDEX);
+                    return JERR_INT;
                 }
-                #[cfg(not(feature = "small-array-fast-path"))]
-                {
-                    if pindex.is_null() {
-                        set_err(pj, JU_ERRNO_NULLPINDEX);
-                        return JERR_INT;
+                #[allow(clippy::redundant_closure_call)]
+                let Some(start) = ($adjust)(*pindex as u64) else {
+                    return 0;
+                };
+                let found = match map_handle(parray) {
+                    None => Some(start),
+                    Some(map) => $absent(
+                        $keys!(map, start),
+                        |k| map.contains_key(k),
+                        |a, b| map.count_range(a..=b),
+                    ),
+                };
+                match found {
+                    Some(k) => {
+                        *pindex = k as Word;
+                        1
                     }
-                    #[allow(clippy::redundant_closure_call)]
-                    let Some(start) = ($adjust)(*pindex as u64) else {
-                        return 0;
-                    };
-                    let found = match map_handle(parray) {
-                        None => Some(start),
-                        Some(map) => $absent(
-                            $keys!(map, start),
-                            |k| map.contains_key(k),
-                            |a, b| map.count_range(a..=b),
-                        ),
-                    };
-                    match found {
-                        Some(k) => {
-                            *pindex = k as Word;
-                            1
-                        }
-                        None => 0,
-                    }
+                    None => 0,
                 }
             }
         }
@@ -804,7 +742,6 @@ macro_rules! judyl_empty {
 
 judyl_empty!(
     JudyLFirstEmpty,
-    judy_l_first_empty,
     first_absent,
     walk_from,
     |k: u64| Some(k),
@@ -812,7 +749,6 @@ judyl_empty!(
 );
 judyl_empty!(
     JudyLNextEmpty,
-    judy_l_next_empty,
     first_absent,
     walk_from,
     |k: u64| k.checked_add(1),
@@ -820,7 +756,6 @@ judyl_empty!(
 );
 judyl_empty!(
     JudyLLastEmpty,
-    judy_l_last_empty,
     last_absent,
     walk_upto,
     |k: u64| Some(k),
@@ -828,7 +763,6 @@ judyl_empty!(
 );
 judyl_empty!(
     JudyLPrevEmpty,
-    judy_l_prev_empty,
     last_absent,
     walk_upto,
     |k: u64| k.checked_sub(1),
@@ -840,18 +774,11 @@ judyl_empty!(
 pub unsafe extern "C" fn JudyLFreeArray(pparray: *mut *mut c_void, pj: *mut JError) -> Word {
     // SAFETY: forwarded C contract.
     unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_free_array(pparray, pj)
-        }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            free_array(pparray, pj, |mut boxed: Box<ExpanseMap>| {
-                let bytes = boxed.mem_used() + size_of::<ExpanseMap>();
-                boxed.clear_plain();
-                bytes as Word
-            })
-        }
+        free_array(pparray, pj, |mut boxed: Box<ExpanseMap>| {
+            let bytes = boxed.mem_used() + size_of::<ExpanseMap>();
+            boxed.clear_plain();
+            bytes as Word
+        })
     }
 }
 
@@ -859,16 +786,7 @@ pub unsafe extern "C" fn JudyLFreeArray(pparray: *mut *mut c_void, pj: *mut JErr
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn JudyLMemUsed(parray: *const c_void) -> Word {
     // SAFETY: forwarded C contract.
-    unsafe {
-        #[cfg(feature = "small-array-fast-path")]
-        {
-            crate::x1_fast_path::judy_l_mem_used(parray)
-        }
-        #[cfg(not(feature = "small-array-fast-path"))]
-        {
-            map_handle(parray).map_or(0, |m| m.mem_used() + size_of::<ExpanseMap>()) as Word
-        }
-    }
+    unsafe { map_handle(parray).map_or(0, |m| m.mem_used() + size_of::<ExpanseMap>()) as Word }
 }
 
 // ---------------------------------------------------------------------

@@ -373,31 +373,6 @@ surface is built on `AtomicU32` seqlocks
 on C2/C3/H2 and **unsound on C6 and P4**, so it must never be switched on for
 the Espressif family as a whole.
 
-### `small-array-fast-path` (off by default)
-
-The `small-array-fast-path` feature of `expanse-capi` changes how a `JudyL`
-array is stored, not what the `JudyL*` symbols do. Below a materialization
-threshold (default 31, the root-leaf capacity; `EXPANSE_X1_FLAT_CAP` lowers it)
-an array's root is a sorted key/value array inside one 512-byte allocation, so
-a small array makes no node allocation; the first new key at the threshold
-builds the mainline trie, and the array keeps it from then on. The exported
-symbols, `Judy.h` and every documented semantic are unchanged, the slot
-contract included.
-
-- **Gates.** CI runs the `differential-oracle` job's stock-libjudy comparison
-  with the feature at the default threshold and at a threshold of 2, the
-  crate's tests with the feature, and its unit tests under Miri (Tier 1,
-  shard 4).
-- **What differs.** `JudyLMemUsed` and `JudyLFreeArray` report 512 bytes for an
-  array below the threshold, and the mainline figure plus 512 above it.
-  `expanse_validate` and `expanse_stats` read the array in both forms; a flat
-  array reports as a root leaf of its population.
-- **Not shipped.** Release builds leave the feature off. It failed its
-  pre-registered bound: 30 of 32 read-only `JudyL` Callgrind arms rise by more
-  than 0.1% ([record](benchmarks/stressng_comparison/README.md#leaf-root-state-machine-result-fail-on-the-read-only-bound)).
-  The many-small-arrays losses in [Non-goals](#non-goals) describe the default
-  build.
-
 ### Key and value width
 
 Keys and values in the modern surface are **one machine word**, matching both
