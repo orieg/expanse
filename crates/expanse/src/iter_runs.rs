@@ -1404,14 +1404,23 @@ mod tests {
 
     #[test]
     fn distributions() {
+        // Miri interprets each insert and each yielded key, so the regular
+        // shapes are sized down there; the native `test` job runs them in
+        // full. `random` keeps its size: at 2,000 keys it no longer builds
+        // every node form the walk reads.
+        let (sparses, sequentials, clusters) = if cfg!(miri) {
+            (1_000u64, 2_000u64, 8u64)
+        } else {
+            (4_000, 20_000, 64)
+        };
         let mut rng = seeded(0xC0FF_EE11);
         let random: Vec<Key> = (0..10_000).map(|_| rng()).collect();
         check(&random);
-        let sparse: Vec<Key> = (0..4_000u64).map(|i| i << 40).collect();
+        let sparse: Vec<Key> = (0..sparses).map(|i| i << 40).collect();
         check(&sparse);
-        let sequential: Vec<Key> = (0..20_000u64).collect();
+        let sequential: Vec<Key> = (0..sequentials).collect();
         check(&sequential);
-        let clustered: Vec<Key> = (0..64u64)
+        let clustered: Vec<Key> = (0..clusters)
             .flat_map(|c| (0..300u64).map(move |i| (c << 32) | (i * 3)))
             .collect();
         check(&clustered);

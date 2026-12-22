@@ -39,6 +39,31 @@ const N: u64 = if cfg!(miri) { 1_000 } else { 20_000 };
 /// Random probes per population, sized as `N`.
 const RANDOM_PROBES: usize = if cfg!(miri) { 200 } else { 2_000 };
 
+/// The keys of a sorted population whose neighbourhoods are probed.
+///
+/// Several populations do not scale with `N`, so under Miri probing every
+/// key was most of the run. There, a population of more than 100 keys is
+/// sampled at every 7th key (7 divides none of the periods the populations
+/// are built with: 3, 20, 40, 50, 60, 256), plus the last key and the first
+/// key of every run of keys sharing their upper five bytes: the probe just
+/// below a run's start is the one that leaves its leaf on the low side.
+/// The native `test` job samples as it did before.
+fn sampled(keys: &[u64]) -> Vec<u64> {
+    if !cfg!(miri) || keys.len() <= 100 {
+        let stride = (keys.len() / 4_000).max(1);
+        return keys.iter().copied().step_by(stride).collect();
+    }
+    let run = |i: usize| keys.get(i).map(|k| k >> 24);
+    (0..keys.len())
+        .filter(|&i| {
+            let starts_run =
+                run(i) == run(i + 1) && i.checked_sub(1).is_none_or(|p| run(p) != run(i));
+            i % 7 == 0 || i + 1 == keys.len() || starts_run
+        })
+        .map(|i| keys[i])
+        .collect()
+}
+
 fn populations() -> Vec<(&'static str, Vec<u64>)> {
     let mut r = Rng(0x9E37_79B9_7F4A_7C15);
     let mut out = vec![
@@ -122,8 +147,8 @@ fn populations() -> Vec<(&'static str, Vec<u64>)> {
 
 fn probes(m: &BTreeMap<u64, u64>, r: &mut Rng) -> Vec<u64> {
     let mut p: Vec<u64> = vec![0, 1, u64::MAX, u64::MAX - 1];
-    let stride = (m.len() / 4_000).max(1);
-    for &k in m.keys().step_by(stride) {
+    let keys: Vec<u64> = m.keys().copied().collect();
+    for k in sampled(&keys) {
         p.extend([k.wrapping_sub(1), k, k.wrapping_add(1)]);
         // The largest key sharing `k`'s upper 7, 6, 5 and 4 bytes.
         p.extend([k | 0xFF, k | 0xFFFF, k | 0xFF_FFFF, k | 0xFFFF_FFFF]);
@@ -227,8 +252,8 @@ fn set_next_walk_matches_a_model() {
         // Each sampled key with its second byte one lower or higher: in a
         // leaf whose decoded prefix covers that byte, a target that differs
         // from the prefix there while sharing the key's low byte.
-        let stride = (model.len() / 4_000).max(1);
-        for &k in model.iter().step_by(stride) {
+        let model_keys: Vec<u64> = model.iter().copied().collect();
+        for k in sampled(&model_keys) {
             ps.extend([k.wrapping_sub(1 << 8), k.wrapping_add(1 << 8)]);
         }
         for p in ps {

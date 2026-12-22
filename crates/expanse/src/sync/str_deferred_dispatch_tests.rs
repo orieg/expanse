@@ -123,6 +123,7 @@ fn scan(src: &str) -> Result<(), String> {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "scans source text; runs no engine code")]
 fn deferred_str_mutations_call_the_shared_twin() {
     assert_eq!(scan(SRC), Ok(()));
 }
@@ -133,6 +134,7 @@ fn deferred_str_mutations_call_the_shared_twin() {
 /// form, or commented out, fails the count with the plain clause clean; a
 /// plain call in a comment or a string literal is not seen.
 #[test]
+#[cfg_attr(miri, ignore = "scans source text; runs no engine code")]
 fn deferred_dispatch_scan_fails_on_each_clause() {
     let site = ".write_root_covered_exact(|m| m.insert_deferred(key, val)),";
     assert!(SRC.contains(site));
@@ -167,6 +169,7 @@ fn deferred_dispatch_scan_fails_on_each_clause() {
 /// still red on a mutated CRLF copy, so the normalisation cannot make the
 /// controls above pass vacuously.
 #[test]
+#[cfg_attr(miri, ignore = "scans source text; runs no engine code")]
 fn deferred_dispatch_scan_reads_a_crlf_checkout() {
     let lf = SRC.replace("\r\n", "\n");
     let crlf = lf.replace('\n', "\r\n");
