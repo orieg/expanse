@@ -196,6 +196,7 @@ python3 docs/benchmarks/dns_names/scripts/run_all.py --self-test
 python3 docs/benchmarks/stressng_comparison/scripts/short_window.py --self-test
 python3 scripts/check_man_pages.py --self-test
 python3 scripts/check_miri_shards.py --self-test
+python3 scripts/nightly_sentinel.py --self-test
 python3 scripts/miri_ub_sites.py --self-test
 python3 scripts/check_man_examples.py --self-test
 python3 scripts/check_abi_parity.py --self-test

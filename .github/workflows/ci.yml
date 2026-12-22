@@ -576,6 +576,7 @@ jobs:
           python3 scripts/ci_job_diff.py --self-test
           python3 scripts/check_ecosystem_theme.py --self-test
           python3 scripts/check_miri_shards.py --self-test
+          python3 scripts/nightly_sentinel.py --self-test
           python3 scripts/miri_ub_sites.py --self-test
           python3 scripts/check_bench_suites.py --self-test
           python3 scripts/stage_run_outputs.py --self-test
