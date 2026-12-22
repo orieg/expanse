@@ -88,22 +88,45 @@ To build and package baseline, v2, and v3 dynamic libraries:
 
 Exported with C symbol names and the platform C calling convention:
 
+<!-- judy-exported:begin -->
 | Family | Functions |
 |---|---|
 | Judy1 (bit set) | `Judy1Set`, `Judy1Unset`, `Judy1Test`, `Judy1Count`, `Judy1ByCount`, `Judy1First`, `Judy1Next`, `Judy1Last`, `Judy1Prev`, `Judy1FirstEmpty`, `Judy1NextEmpty`, `Judy1LastEmpty`, `Judy1PrevEmpty`, `Judy1FreeArray`, `Judy1MemUsed` |
 | JudyL (word→word) | `JudyLIns`, `JudyLDel`, `JudyLGet`, `JudyLCount`, `JudyLByCount`, `JudyLFirst`, `JudyLNext`, `JudyLLast`, `JudyLPrev`, `JudyLFirstEmpty`, `JudyLNextEmpty`, `JudyLLastEmpty`, `JudyLPrevEmpty`, `JudyLFreeArray`, `JudyLMemUsed` |
 | JudySL (string→word) | `JudySLIns`, `JudySLDel`, `JudySLGet`, `JudySLFirst`, `JudySLNext`, `JudySLLast`, `JudySLPrev`, `JudySLFreeArray` |
 | JudyHS (hash, bytes→word) | `JudyHSIns`, `JudyHSDel`, `JudyHSGet`, `JudyHSFreeArray` |
+<!-- judy-exported:end -->
 
 Shipped header `include/Judy.h` additionally provides, source-compatibly:
 
 - Types/conventions: `Word_t`, `Pvoid_t`, `PPvoid_t`, `Pcvoid_t`, `JError_t`, `PJError_t`, `PJERR`, `JERR`, `JU_ERRNO_*`.
 - Convenience macros: `J1S`, `J1U`, `J1T`, `J1C`, `J1BC`, `J1F`, `J1N`, `J1L`, `J1P`, `J1FA`, `J1MU`; `JLI`, `JLD`, `JLG`, `JLC`, `JLBC`, `JLF`, `JLN`, `JLL`, `JLP`, `JLFA`, `JLMU`; `JSLI`, `JSLD`, `JSLG`, `JSLF`, `JSLN`, `JSLL`, `JSLP`, `JSLFA`; `JHSI`, `JHSD`, `JHSG`, `JHSFA`.
 
+### Not provided
+
+These are the 42 functions of the documented libjudy API. Stock `libJudy` 1.0.5 exports 52 public `Judy*` names; `libexpanse` does not provide the other ten, and none of them appears in stock's section 3 man pages *(measured: `nm -D` and the installed man pages of `libjudydebian1`, Ubuntu 24.04 and 26.04, 2026-12-21)*:
+
+<!-- judy-stock-only:begin -->
+| Group | Names |
+|---|---|
+| Bulk build from sorted arrays | `Judy1SetArray`, `JudyLInsArray` |
+| Memory accounting | `Judy1MemActive`, `JudyLMemActive` |
+| Allocator size tables | `Judy1MallocSizes`, `JudyLMallocSizes` |
+| Allocator hooks | `JudyMalloc`, `JudyFree`, `JudyMallocVirtual`, `JudyFreeVirtual` |
+<!-- judy-stock-only:end -->
+
+What a program that uses one of them sees depends on how it meets the library:
+
+- **Built against `libexpanse`:** it fails to compile or link, with the name in the message.
+- **Built against stock, then run on `libexpanse` in stock's place** (the `libJudy.so.1` link): with lazy binding it starts, and stops with an undefined-symbol error at the first call. With `BIND_NOW` it does not start.
+- **Built against stock, with `libexpanse` in `LD_PRELOAD` and stock still installed:** the ten names resolve to stock while every other call goes to `libexpanse`. The two libraries' arrays are not interchangeable, so an array built by stock's `Judy1SetArray` and read by `libexpanse` is undefined behaviour, with no diagnostic. A program that replaces `JudyMalloc` to control allocation finds that `libexpanse` never calls it.
+
+To check a program first: `nm -D --undefined-only <binary> | grep -E 'Judy(1SetArray|LInsArray|[1L]MemActive|[1L]MallocSizes|Malloc|Free(Virtual)?$)'`. No output means it uses none of them.
+
 ## Guarantees
 
-1. **Symbol and ABI match** — same names, same signatures, same calling convention. `LD_PRELOAD`/link-swap works on Linux/macOS; the Windows DLL exports the same symbols so consumers that today build C libjudy from source (php-judy's MSVC job) link against `expanse.dll`/`.lib` instead.
-2. **Semantic match** per documented contract: pointer-to-value-slot return conventions (`JudyLIns` returns a writable `PPvoid_t`; inserted slots initialized to 0), sorted-order iteration (`First`/`Next`/`Last`/`Prev` and the `Empty` variants, inclusive-search semantics), `Count`/`ByCount` rank semantics over inclusive index ranges, null/empty-array edge behavior, `JError_t` error reporting incl. `PJERR`/`JERR` returns and `JU_ERRNO_*` codes.
+1. **Symbol and ABI match for the documented API** — every function in the table above has the same name, signature and calling convention as stock; the ten undocumented exports are listed under [Not provided](#not-provided). `LD_PRELOAD`/link-swap works on Linux/macOS; the Windows DLL exports the same symbols so consumers that today build C libjudy from source (php-judy's MSVC job) link against `expanse.dll`/`.lib` instead.
+2. **Semantic match** per documented contract: pointer-to-value-slot return conventions (`JudyLIns` returns a writable `PPvoid_t`; inserted slots initialized to 0), sorted-order iteration (`First`/`Next`/`Last`/`Prev` and the `Empty` variants, inclusive-search semantics), `Count`/`ByCount` rank semantics over inclusive index ranges, null/empty-array edge behavior, `JError_t` error reporting incl. `PJERR`/`JERR` returns and `JU_ERRNO_*` codes. One case differs: when memory runs out, stock returns an error and `libexpanse` aborts the process ([D3](#doc-gap-resolutions)).
 3. **Ordering guarantee**: iteration is strictly sorted unsigned-key order (JudySL: byte-lexicographic) — identical to libjudy, verified differentially.
 
 ## Binary image compatibility
@@ -839,7 +862,7 @@ The contract across all three containers:
 |---|---|---|
 | D1 | `Word_t` width on LLP64 (Windows): classic header used `unsigned long` | `Word_t` = `size_t` (pointer-width). ABI-identical to classic on LP64 Linux/macOS; 64-bit on Win64, which the targeted consumers (php-judy MSVC) require |
 | D2 | `JU_ERRNO_*` numeric values (man pages name the codes, not numbers; the classic header is LGPL and unread) | libexpanse assigns its own stable numbering in `Judy.h`. Source-compatible (names match); numeric equality with classic builds is not guaranteed |
-| D3 | Behavior on allocation failure | Allocation failure aborts (Rust global-allocator convention) instead of returning `JERR`/`PJERR` with `JU_ERRNO_NOMEM`. Recorded as a deviation; revisit if a consumer needs graceful OOM |
+| D3 | Behavior on allocation failure | Allocation failure aborts (Rust global-allocator convention) instead of returning `JERR`/`PJERR` with `JU_ERRNO_NOMEM`. Recorded as a deviation; revisit if a consumer needs graceful OOM. Pinned by `crates/expanse-capi/tests/test_judy_alloc_failure.rs` |
 | D4 | `JudyHSFreeArray` byte total | The returned "bytes freed" is implementation-defined (libexpanse's hash-trie + bucket accounting differs from classic's internals). Both are nonzero for nonempty arrays; the oracle compares emptiness semantics, not byte totals — same stance as `MemUsed` |
 | D5 | Convenience-macro grammar (`JLI`/`J1S`/…) | Statement blocks `{ … ; }`, not expressions. Black-box evidence: php-judy invokes several macros without trailing semicolons at statement position and compiles against classic system libjudy, so classic's macros tolerate that; the shipped macros match, accepting both `JLI(...)` and `JLI(...);`. Consequence: the macros cannot be used as expressions, and unbraced `if/else` around one needs braces (no observed consumer does either) |
 | D6 | Control flow out of a caller-supplied callback (`expanse_map_remove_range_fn`, `expanse_map_for_each_range_fn`, `expanse_sync32_map_update_fn`, `expanse_bytesmap_iter_fn`, `expanse_predicate_fn`, `expanse_scan_cb_fn`) — the headers said what the callback must not *touch*, and nothing about how it must *return* | The callback must return normally. A C++ exception thrown through it, or a `longjmp` out of it, unwinds through Rust frames that are mid traversal or mid structural fix-up: no destructor runs and the map is left satisfying none of its invariants, with no diagnostic. Undefined behaviour, and not detectable by the library — `catch_unwind` cannot intercept a foreign exception, and catching a Rust panic mid-mutation would hand a torn map back to the caller, which is worse than aborting. A Rust panic in a callback is not an exception to the rule: `extern "C"` aborts the process rather than unwinding (verified: a panic crossing `extern "C"` reports "panic in a function that cannot unwind" and aborts, in every profile, and an outer `catch_unwind` does not intercept it), which is the defined and debuggable outcome. Callers must catch inside the callback |
