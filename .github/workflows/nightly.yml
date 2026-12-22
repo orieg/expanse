@@ -10,7 +10,7 @@ on:
         required: false
         default: all
         type: choice
-        options: [all, bench]
+        options: [all, miri, bench]
 
 concurrency:
   group: nightly
@@ -90,80 +90,9 @@ jobs:
               cargo miri test -p expanse-trie --test "${{ matrix.shard }}" ;;
           esac
 
-      - name: Report or Update Nightly Failure Issue
-        if: failure() && github.event_name == 'schedule'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const title = '🚨 [Nightly CI Failure] Full Miri Model Verification Failed on main (shard ${{ matrix.shard }})';
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'nightly-failure'
-            });
-
-            const existing = issues.find(i => i.title.includes('Full Miri') && i.title.includes('shard ${{ matrix.shard }}'));
-            const body = [
-              '### Nightly Verification Failure Alert',
-              '',
-              `- **Commit**: [${context.sha}](${context.payload.repository?.html_url}/commit/${context.sha})`,
-              `- **Workflow Run**: [View Failed Run Logs](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
-              '- **Failing Target**: `cargo miri test` shard `${{ matrix.shard }}` (`-p expanse-trie`, or `-p expanse-capi` for a `capi-` shard)',
-              '',
-              '#### Local Reproduction Command:',
-              '```bash',
-              'see the "Miri (full, one shard)" step of the failed run for the exact command of shard ${{ matrix.shard }}',
-              '```'
-            ].join('\n');
-
-            if (existing) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                body: `⚠️ Nightly run still failing on commit ${context.sha}. [View Run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`
-              });
-            } else {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title: title,
-                body: body,
-                labels: ['bug', 'nightly-failure', 'automated-triage']
-              });
-            }
-
-      - name: Auto-Close Resolved Nightly Issue on Success
-        if: success() && github.event_name == 'schedule'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'nightly-failure'
-            });
-            const existing = issues.find(i => i.title.includes('Full Miri') && i.title.includes('shard ${{ matrix.shard }}'));
-            if (existing) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                body: `🟢 Nightly verification succeeded on commit ${context.sha}! Auto-closing this issue.`
-              });
-              await github.rest.issues.update({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                state: 'closed'
-              });
-            }
-
   test-tsan:
     name: Safety / ThreadSanitizer (TSan) Sync* Tests
-    if: inputs.only != 'bench'
+    if: inputs.only != 'bench' && inputs.only != 'miri'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -309,85 +238,8 @@ jobs:
       - name: Every Sync* UB site is in the state the manifest records
         run: python3 scripts/miri_ub_sites.py --check --shard ${{ matrix.shard }}/14
 
-      # A job that hits its timeout ends cancelled, so that is reported too.
-      - name: Report or Update Nightly Failure Issue
-        if: (failure() || cancelled()) && github.event_name == 'schedule'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const title = '🚨 [Nightly CI Failure] Miri UB-site census changed on main';
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'nightly-failure'
-            });
-
-            const existing = issues.find(i => i.title.includes('Miri UB-site census'));
-            const body = [
-              '### Nightly Verification Failure Alert',
-              '',
-              `- **Commit**: [${context.sha}](${context.payload.repository?.html_url}/commit/${context.sha})`,
-              `- **Workflow Run**: [View Failed Run Logs](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
-              '- **Failing Target**: `scripts/miri_ub_sites.py --check` against `.github/miri-ub-sites.json` (Refs #1086)',
-              '- **Shard**: ${{ matrix.shard }}/14, job status `${{ job.status }}` (`cancelled` is the 90-minute timeout)',
-              '',
-              'A `mismatch` is a site whose state changed: one that stopped reproducing (flip its entry to `clean`), a different kind of UB, or UB where the manifest records `clean`. A moved innermost frame is only a notice. `could-not-check` is a run that neither reported UB nor passed.',
-              '',
-              '#### Local Reproduction Commands:',
-              '```bash',
-              'python3 scripts/miri_ub_sites.py --toolchain nightly --check --shard ${{ matrix.shard }}/14',
-              'python3 scripts/miri_ub_sites.py --toolchain nightly --observe --only <workload>',
-              '```'
-            ].join('\n');
-
-            if (existing) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                body: `⚠️ Nightly run still failing on commit ${context.sha}. [View Run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`
-              });
-            } else {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title: title,
-                body: body,
-                labels: ['bug', 'nightly-failure', 'automated-triage']
-              });
-            }
-
-      # Deterministic (fixed seeds), so a green run closes the issue, as
-      # `miri-full` does (AGENTS.md §8.11.9).
-      - name: Auto-Close Resolved Nightly Issue on Success
-        if: success() && github.event_name == 'schedule'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'nightly-failure'
-            });
-            const existing = issues.find(i => i.title.includes('Miri UB-site census'));
-            if (existing) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                body: `🟢 Every UB site matches the manifest on commit ${context.sha}. Auto-closing this issue.`
-              });
-              await github.rest.issues.update({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                state: 'closed'
-              });
-            }
-
   bench-report:
+    if: inputs.only != 'miri'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -626,7 +478,7 @@ jobs:
   # the GitHub Release exists, and that push can be refused once the release
   # is already out; this job is what notices (#1372 item 7).
   go-tag-drift:
-    if: inputs.only != 'bench'
+    if: inputs.only != 'bench' && inputs.only != 'miri'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -641,7 +493,7 @@ jobs:
   # runs on `main` against `ci.yml`'s `timeout-minutes` less 180 s (docs/CI.md §5).
   miri-tier1-margin:
     name: Safety / Tier 1 Miri Shard Time Margin
-    if: inputs.only != 'bench'
+    if: inputs.only != 'bench' && inputs.only != 'miri'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -657,7 +509,7 @@ jobs:
         run: python3 scripts/check_miri_shards.py --check-margin --repo "${{ github.repository }}"
 
   fuzz-long:
-    if: inputs.only != 'bench'
+    if: inputs.only != 'bench' && inputs.only != 'miri'
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
@@ -697,3 +549,28 @@ jobs:
           name: fuzz-artifacts-${{ matrix.target }}
           path: fuzz/artifacts/
           if-no-files-found: ignore
+
+  # The last job: a job that times out ends `cancelled` and one no runner
+  # picked up runs no step, so neither can report itself. Reads every other
+  # job's conclusion and keeps one `nightly-failure` issue (docs/CI.md §8).
+  # On a manual run it prints the report and writes nothing.
+  nightly-sentinel:
+    if: always()
+    needs: [miri-full, test-tsan, miri-ub-sites, bench-report, go-tag-drift, miri-tier1-margin, fuzz-long]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Report every job that did not succeed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name != 'schedule' && '--dry-run' || '' }}
+        run: |
+          # shellcheck disable=SC2086
+          python3 scripts/nightly_sentinel.py --repo "${{ github.repository }}" --run-id "${{ github.run_id }}" $DRY_RUN

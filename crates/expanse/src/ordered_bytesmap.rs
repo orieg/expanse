@@ -980,6 +980,13 @@ mod word_encode_tests {
         (bytes[..len].to_vec(), out)
     }
 
+    /// Random keys per length and escape density. Every length and density
+    /// runs under Miri too; only the draws per cell are fewer, because Miri
+    /// interprets each one. The native `test` job runs the full count.
+    const DRAWS: u32 = if cfg!(miri) { 8 } else { 400 };
+    /// As [`DRAWS`], for the route test.
+    const ROUTE_DRAWS: u32 = if cfg!(miri) { 8 } else { 200 };
+
     fn reference(data: &[u8]) -> Vec<u8> {
         let mut buf = [0u8; 2 * WORD_ENCODE_MAX];
         let len = encode_into_slice(data, &mut buf);
@@ -1000,7 +1007,7 @@ mod word_encode_tests {
         let mut cases = 0u32;
         for len in 0..=WORD_ENCODE_MAX {
             for density in 0..=8u64 {
-                for _ in 0..400 {
+                for _ in 0..DRAWS {
                     let data: Vec<u8> = (0..len)
                         .map(|_| {
                             let r = next();
@@ -1016,7 +1023,7 @@ mod word_encode_tests {
                 }
             }
         }
-        assert_eq!(cases, 33 * 9 * 400);
+        assert_eq!(cases, 33 * 9 * DRAWS);
     }
 
     #[test]
@@ -1063,7 +1070,7 @@ mod word_encode_tests {
         let (mut dense, mut sparse) = (0u32, 0u32);
         for len in 0..=WORD_ENCODE_MAX {
             for density in 0..=8u64 {
-                for _ in 0..200 {
+                for _ in 0..ROUTE_DRAWS {
                     let data: Vec<u8> = (0..len)
                         .map(|_| {
                             let r = next();
@@ -1084,7 +1091,9 @@ mod word_encode_tests {
                 }
             }
         }
-        assert!(dense > 1_000 && sparse > 1_000, "{dense} {sparse}");
+        // At least five keys per draw take each route (1,000 at 200 draws).
+        let floor = 5 * ROUTE_DRAWS;
+        assert!(dense > floor && sparse > floor, "{dense} {sparse}");
     }
 
     #[test]

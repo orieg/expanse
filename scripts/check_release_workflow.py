@@ -560,6 +560,7 @@ JOB_WRITES = {
     ("ci.yml", "instruction-counts"): frozenset({"pull-requests"}),
     ("codeql.yml", "analyze"): frozenset({"security-events"}),
     ("java.yml", "publish-java"): frozenset({"contents"}),
+    ("nightly.yml", "nightly-sentinel"): frozenset({"issues"}),
     ("pages.yml", "deploy"): frozenset({"pages", "id-token"}),
     ("python.yml", "publish-pypi"): frozenset({"id-token"}),
     ("release.yml", "release-gate"): frozenset({"actions"}),

@@ -470,7 +470,10 @@ mod tests {
         let mut m = ExpanseShortBytesMap::with_hasher(Det::default());
         let mut model = BTreeMap::new();
         let mut x = 0x9E37_79B9_7F4A_7C15u64;
-        for step in 0..20_000u64 {
+        // Miri interprets every step, so its run is shorter; the native
+        // `test` job runs the full length.
+        let steps: u64 = if cfg!(miri) { 8_000 } else { 20_000 };
+        for step in 0..steps {
             x ^= x << 13;
             x ^= x >> 7;
             x ^= x << 17;
