@@ -3733,6 +3733,37 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 
 **Where the cost is.** The class lock costs about 15 instructions per acquisition and 238 in total on `judyl_free`. The losses are per block: returning a block to its arena page costs 16.3 to 16.5 instructions, where the unpooled build frees whole pages, and handing out one block on a freelist miss costs 71 to 77, where the unpooled build carves and zeroes a whole page. METHODOLOGY.md §15.1 carries the per-arm split, and derives that a retry handing out several blocks per lock still fails B5 on the free arms. No wall-clock run was made.
 
+## Pre-registration: the leaf-root state machine screened by Callgrind ([#1934](https://github.com/orieg/expanse/pull/1934), [#1742](https://github.com/orieg/expanse/issues/1742))
+
+**Question.** `expanse-capi`'s `small-array-fast-path` was merged off by default with no measurement. Can it be turned on without slowing reads of large arrays? This is one deterministic screen, before any wall-clock run. The design differs from the tagged-handle form of PR 1751: the array word points at a 512 B `X1Map`, whose `Option<Box<ExpanseMap>>` points at the tree.
+
+**Derivation.** On an array above the threshold every read adds at least the load of the state word, a test of it, and the load of the box pointer: three or more instructions per call. A bound of +0.1% admits K / 1,000 extra instructions on an arm that retires K per call. Three extra instructions therefore need K ≥ 3,000. PR 1751's four neighbour-search arms broke the same bound at 3 and 4 extra instructions per call, reading +0.515% to +0.711%, which puts K near 570. No committed read-only `judyl` arm is known to retire 3,000 per call. Prediction: the bound breaks on every read-only arm of the large array that makes one lookup per call.
+
+**Bound, taken unchanged from PR 1751.** In `vs_stock`, every read-only `JudyL` arm reads at most +0.1% above the same tree with the feature off: `judyl_get`, `judyl_count`, `judyl_by_count`, `judyl_first`, `judyl_last`, `judyl_next`, `judyl_prev` and the four `judyl_*_empty`, `_expanse` and `_expanse_dl`, every distribution. The other `judyl` arms are reported and not gated.
+
+**Instrument.** The `instruction-counts` job of `ci.yml`, x86-64, on a branch whose only code change is `default` gaining the feature, against the same job on `main` at the merge base. Control: every `_stock` arm and every `judy1_*`, `judysl_*` and `judyhs_*` arm reads the same in both runs; if one moves by more than 0.1%, the screen is void and is not read.
+
+**Verdict.** One arm above the bound is FAIL: the feature is not turned on, no second variant is tried and no wall-clock run is made. The bound is not moved (AGENTS.md §8.19). If every arm holds, the verdict is INTERMEDIATE: the stress-ng bounds of PR 1751's second record would be the next step.
+
+### Leaf-root state machine result: FAIL on the read-only bound
+
+(measured: x86-64 CI runner, Callgrind, feature on at `b345b98ea` in [run 50957217889](https://github.com/orieg/expanse/actions/runs/50957217889), off at `b70fde5cf` in [run 50627307745](https://github.com/orieg/expanse/actions/runs/50627307745); exact instruction counts, so no interval applies; `results/small_array_1934/summary.json`) (workload: `capi_vs_stock`)
+
+**30 of the 32 gated arms exceed +0.1%.** The control holds: all 137 `_stock`, `judy1_*`, `judysl_*` and `judyhs_*` arms read the same in both runs. The feature stays off, no second variant is tried and no wall-clock run was made. After the job finished, the rest of the feature-on run was cancelled.
+
+| gated arms | `_expanse` | `_expanse_dl` |
+|---|---|---|
+| `judyl_get`, four distributions | +1.968% to +3.332% | +3.074% to +5.355% |
+| `judyl_first`, `judyl_last`, `judyl_next`, random | +1.475% to +1.533% | +1.176% to +1.532% |
+| `judyl_prev`, three distributions | +1.501% to +3.333% | +2.071% to +4.576% |
+| the four `judyl_*_empty` | +1.780% to +2.004% | +1.075% to +1.250% |
+| `judyl_by_count` | +0.136% | +0.114% |
+| `judyl_count` (holds) | +0.055% | +0.000% |
+
+- `judyl_get` retires 4 (`_expanse`) and 6 (`_expanse_dl`) more instructions per call, against the derived floor of 3.
+- The derivation was wrong on one point: `judyl_count` and `judyl_by_count` do retire more than 3,000 instructions per call. `judyl_count` holds the bound for that reason; `judyl_by_count` breaks it anyway, at 5 to 6 extra per call.
+- Not gated: `judyl_insert`, `judyl_churn` and `judyl_del` rise by +0.745% to +1.629%. `judyl_small_array` falls by 56.0% to 91.8% at 1 to 31 keys and rises by 3.3% to 4.8% at 32 and 64 keys.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

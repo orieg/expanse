@@ -369,10 +369,11 @@ contract included.
   array below the threshold, and the mainline figure plus 512 above it.
   `expanse_validate` and `expanse_stats` read the array in both forms; a flat
   array reports as a root leaf of its population.
-- **Not shipped.** Release builds leave the feature off. Its speed and
-  memory have not been measured on the reference host, so no figure is
-  published for it here; the many-small-arrays losses in
-  [Non-goals](#non-goals) describe the default build.
+- **Not shipped.** Release builds leave the feature off. It failed its
+  pre-registered bound: 30 of 32 read-only `JudyL` Callgrind arms rise by more
+  than 0.1% ([record](benchmarks/stressng_comparison/README.md#leaf-root-state-machine-result-fail-on-the-read-only-bound)).
+  The many-small-arrays losses in [Non-goals](#non-goals) describe the default
+  build.
 
 ### Key and value width
 
