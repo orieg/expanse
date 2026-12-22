@@ -3745,6 +3745,25 @@ The analyzer's per-run line labels the difference "G - S", inherited from the `d
 
 **Verdict.** One arm above the bound is FAIL: the feature is not turned on, no second variant is tried and no wall-clock run is made. The bound is not moved (AGENTS.md §8.19). If every arm holds, the verdict is INTERMEDIATE: the stress-ng bounds of PR 1751's second record would be the next step.
 
+### Leaf-root state machine result: FAIL on the read-only bound
+
+(measured: x86-64 CI runner, Callgrind, feature on at `b345b98ea` in [run 50957217889](https://github.com/orieg/expanse/actions/runs/50957217889), off at `b70fde5cf` in [run 50627307745](https://github.com/orieg/expanse/actions/runs/50627307745); exact instruction counts, so no interval applies; `results/small_array_1934/summary.json`) (workload: `capi_vs_stock`)
+
+**30 of the 32 gated arms exceed +0.1%.** The control holds: all 137 `_stock`, `judy1_*`, `judysl_*` and `judyhs_*` arms read the same in both runs. The feature stays off, no second variant is tried and no wall-clock run was made. After the job finished, the rest of the feature-on run was cancelled.
+
+| gated arms | `_expanse` | `_expanse_dl` |
+|---|---|---|
+| `judyl_get`, four distributions | +1.968% to +3.332% | +3.074% to +5.355% |
+| `judyl_first`, `judyl_last`, `judyl_next`, random | +1.475% to +1.533% | +1.176% to +1.532% |
+| `judyl_prev`, three distributions | +1.501% to +3.333% | +2.071% to +4.576% |
+| the four `judyl_*_empty` | +1.780% to +2.004% | +1.075% to +1.250% |
+| `judyl_by_count` | +0.136% | +0.114% |
+| `judyl_count` (holds) | +0.055% | +0.000% |
+
+- `judyl_get` retires 4 (`_expanse`) and 6 (`_expanse_dl`) more instructions per call, against the derived floor of 3.
+- The derivation was wrong on one point: `judyl_count` and `judyl_by_count` do retire more than 3,000 instructions per call. `judyl_count` holds the bound for that reason; `judyl_by_count` breaks it anyway, at 5 to 6 extra per call.
+- Not gated: `judyl_insert`, `judyl_churn` and `judyl_del` rise by +0.745% to +1.629%. `judyl_small_array` falls by 56.0% to 91.8% at 1 to 31 keys and rises by 3.3% to 4.8% at 32 and 64 keys.
+
 ## Reproduce
 
 On a host with Docker and the workspace toolchain:

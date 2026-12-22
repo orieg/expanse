@@ -1,0 +1,428 @@
+{
+ "schema": "callgrind-screen-v1",
+ "suite": "stressng_comparison",
+ "harness": "crates/expanse-capi/benches/vs_stock.rs",
+ "workload_id": "capi_vs_stock",
+ "metric": "instructions retired per arm (Callgrind, exact)",
+ "host": "GitHub-hosted ubuntu-26.04 x86-64 runner, valgrind 3.27.1, rustc 1.100.1",
+ "off": {
+  "run": "https://github.com/orieg/expanse/actions/runs/50627307745",
+  "commit": "b70fde5cf1d3eb1eb120eff1909d8a2abf864b7c"
+ },
+ "on": {
+  "run": "https://github.com/orieg/expanse/actions/runs/50957217889",
+  "commit": "b345b98ea8c4df5621769dc8a9528da2d08f5539",
+  "change": "crates/expanse-capi/Cargo.toml: default gains small-array-fast-path"
+ },
+ "bound_percent": 0.1,
+ "control_arms": 137,
+ "control_max_abs_percent": 0.0,
+ "arms": [
+  {
+   "arm": "judyl_by_count_expanse random",
+   "gated": true,
+   "off": 131938749,
+   "on": 132118749,
+   "delta_percent": 0.136
+  },
+  {
+   "arm": "judyl_by_count_expanse_dl random",
+   "gated": true,
+   "off": 132028749,
+   "on": 132178749,
+   "delta_percent": 0.114
+  },
+  {
+   "arm": "judyl_count_expanse random",
+   "gated": true,
+   "off": 108308450,
+   "on": 108368450,
+   "delta_percent": 0.055
+  },
+  {
+   "arm": "judyl_count_expanse_dl random",
+   "gated": true,
+   "off": 108315244,
+   "on": 108315244,
+   "delta_percent": 0.0
+  },
+  {
+   "arm": "judyl_first_empty_expanse clustered",
+   "gated": true,
+   "off": 350983,
+   "on": 358018,
+   "delta_percent": 2.004
+  },
+  {
+   "arm": "judyl_first_empty_expanse_dl clustered",
+   "gated": true,
+   "off": 375313,
+   "on": 380003,
+   "delta_percent": 1.25
+  },
+  {
+   "arm": "judyl_first_expanse random",
+   "gated": true,
+   "off": 9874444,
+   "on": 10024444,
+   "delta_percent": 1.519
+  },
+  {
+   "arm": "judyl_first_expanse_dl random",
+   "gated": true,
+   "off": 9882070,
+   "on": 10002070,
+   "delta_percent": 1.214
+  },
+  {
+   "arm": "judyl_get_expanse clustered",
+   "gated": true,
+   "off": 3601175,
+   "on": 3721175,
+   "delta_percent": 3.332
+  },
+  {
+   "arm": "judyl_get_expanse random",
+   "gated": true,
+   "off": 3794661,
+   "on": 3914661,
+   "delta_percent": 3.162
+  },
+  {
+   "arm": "judyl_get_expanse random_big",
+   "gated": true,
+   "off": 304809803,
+   "on": 310809803,
+   "delta_percent": 1.968
+  },
+  {
+   "arm": "judyl_get_expanse sequential",
+   "gated": true,
+   "off": 4320119,
+   "on": 4440119,
+   "delta_percent": 2.778
+  },
+  {
+   "arm": "judyl_get_expanse_dl clustered",
+   "gated": true,
+   "off": 3361178,
+   "on": 3541178,
+   "delta_percent": 5.355
+  },
+  {
+   "arm": "judyl_get_expanse_dl random",
+   "gated": true,
+   "off": 3554664,
+   "on": 3734664,
+   "delta_percent": 5.064
+  },
+  {
+   "arm": "judyl_get_expanse_dl random_big",
+   "gated": true,
+   "off": 292809806,
+   "on": 301809806,
+   "delta_percent": 3.074
+  },
+  {
+   "arm": "judyl_get_expanse_dl sequential",
+   "gated": true,
+   "off": 4080122,
+   "on": 4260122,
+   "delta_percent": 4.412
+  },
+  {
+   "arm": "judyl_last_empty_expanse clustered",
+   "gated": true,
+   "off": 367274,
+   "on": 374309,
+   "delta_percent": 1.915
+  },
+  {
+   "arm": "judyl_last_empty_expanse_dl clustered",
+   "gated": true,
+   "off": 391079,
+   "on": 395769,
+   "delta_percent": 1.199
+  },
+  {
+   "arm": "judyl_last_expanse random",
+   "gated": true,
+   "off": 10171790,
+   "on": 10321790,
+   "delta_percent": 1.475
+  },
+  {
+   "arm": "judyl_last_expanse_dl random",
+   "gated": true,
+   "off": 10200609,
+   "on": 10320609,
+   "delta_percent": 1.176
+  },
+  {
+   "arm": "judyl_next_empty_expanse clustered",
+   "gated": true,
+   "off": 352240,
+   "on": 359275,
+   "delta_percent": 1.997
+  },
+  {
+   "arm": "judyl_next_empty_expanse_dl clustered",
+   "gated": true,
+   "off": 376556,
+   "on": 381246,
+   "delta_percent": 1.245
+  },
+  {
+   "arm": "judyl_next_expanse random",
+   "gated": true,
+   "off": 9784782,
+   "on": 9934787,
+   "delta_percent": 1.533
+  },
+  {
+   "arm": "judyl_next_expanse_dl random",
+   "gated": true,
+   "off": 9792409,
+   "on": 9942413,
+   "delta_percent": 1.532
+  },
+  {
+   "arm": "judyl_prev_empty_expanse clustered",
+   "gated": true,
+   "off": 368917,
+   "on": 375483,
+   "delta_percent": 1.78
+  },
+  {
+   "arm": "judyl_prev_empty_expanse_dl clustered",
+   "gated": true,
+   "off": 392692,
+   "on": 396913,
+   "delta_percent": 1.075
+  },
+  {
+   "arm": "judyl_prev_expanse clustered",
+   "gated": true,
+   "off": 4500741,
+   "on": 4650746,
+   "delta_percent": 3.333
+  },
+  {
+   "arm": "judyl_prev_expanse random",
+   "gated": true,
+   "off": 9992117,
+   "on": 10142122,
+   "delta_percent": 1.501
+  },
+  {
+   "arm": "judyl_prev_expanse sequential",
+   "gated": true,
+   "off": 5250413,
+   "on": 5400418,
+   "delta_percent": 2.857
+  },
+  {
+   "arm": "judyl_prev_expanse_dl clustered",
+   "gated": true,
+   "off": 4589660,
+   "on": 4799664,
+   "delta_percent": 4.576
+  },
+  {
+   "arm": "judyl_prev_expanse_dl random",
+   "gated": true,
+   "off": 10140931,
+   "on": 10350935,
+   "delta_percent": 2.071
+  },
+  {
+   "arm": "judyl_prev_expanse_dl sequential",
+   "gated": true,
+   "off": 5340409,
+   "on": 5550413,
+   "delta_percent": 3.932
+  },
+  {
+   "arm": "judyl_churn_expanse random",
+   "gated": false,
+   "off": 36278003,
+   "on": 36668003,
+   "delta_percent": 1.075
+  },
+  {
+   "arm": "judyl_churn_expanse_dl random",
+   "gated": false,
+   "off": 37303665,
+   "on": 37693655,
+   "delta_percent": 1.045
+  },
+  {
+   "arm": "judyl_del_expanse clustered",
+   "gated": false,
+   "off": 10641780,
+   "on": 10791867,
+   "delta_percent": 1.41
+  },
+  {
+   "arm": "judyl_del_expanse random",
+   "gated": false,
+   "off": 12990099,
+   "on": 13140186,
+   "delta_percent": 1.155
+  },
+  {
+   "arm": "judyl_del_expanse_dl clustered",
+   "gated": false,
+   "off": 10798298,
+   "on": 10948292,
+   "delta_percent": 1.389
+  },
+  {
+   "arm": "judyl_del_expanse_dl random",
+   "gated": false,
+   "off": 13218450,
+   "on": 13368444,
+   "delta_percent": 1.135
+  },
+  {
+   "arm": "judyl_free_expanse random",
+   "gated": false,
+   "off": 859076,
+   "on": 859116,
+   "delta_percent": 0.005
+  },
+  {
+   "arm": "judyl_free_expanse_dl random",
+   "gated": false,
+   "off": 862162,
+   "on": 862196,
+   "delta_percent": 0.004
+  },
+  {
+   "arm": "judyl_insert_expanse clustered",
+   "gated": false,
+   "off": 10447037,
+   "on": 10572117,
+   "delta_percent": 1.197
+  },
+  {
+   "arm": "judyl_insert_expanse random",
+   "gated": false,
+   "off": 16397404,
+   "on": 16521561,
+   "delta_percent": 0.757
+  },
+  {
+   "arm": "judyl_insert_expanse sequential",
+   "gated": false,
+   "off": 5855772,
+   "on": 5926153,
+   "delta_percent": 1.202
+  },
+  {
+   "arm": "judyl_insert_expanse_dl clustered",
+   "gated": false,
+   "off": 10729431,
+   "on": 10854202,
+   "delta_percent": 1.163
+  },
+  {
+   "arm": "judyl_insert_expanse_dl random",
+   "gated": false,
+   "off": 16559743,
+   "on": 16683120,
+   "delta_percent": 0.745
+  },
+  {
+   "arm": "judyl_insert_expanse_dl sequential",
+   "gated": false,
+   "off": 5975417,
+   "on": 6072773,
+   "delta_percent": 1.629
+  },
+  {
+   "arm": "judyl_small_array_expanse k1",
+   "gated": false,
+   "off": 7737751,
+   "on": 651188,
+   "delta_percent": -91.584
+  },
+  {
+   "arm": "judyl_small_array_expanse k10",
+   "gated": false,
+   "off": 33182333,
+   "on": 6210151,
+   "delta_percent": -81.285
+  },
+  {
+   "arm": "judyl_small_array_expanse k20",
+   "gated": false,
+   "off": 41468070,
+   "on": 13542588,
+   "delta_percent": -67.342
+  },
+  {
+   "arm": "judyl_small_array_expanse k31",
+   "gated": false,
+   "off": 48664630,
+   "on": 21406082,
+   "delta_percent": -56.013
+  },
+  {
+   "arm": "judyl_small_array_expanse k32",
+   "gated": false,
+   "off": 94495546,
+   "on": 98984883,
+   "delta_percent": 4.751
+  },
+  {
+   "arm": "judyl_small_array_expanse k64",
+   "gated": false,
+   "off": 135154408,
+   "on": 140298119,
+   "delta_percent": 3.806
+  },
+  {
+   "arm": "judyl_small_array_expanse_dl k1",
+   "gated": false,
+   "off": 7798251,
+   "on": 643196,
+   "delta_percent": -91.752
+  },
+  {
+   "arm": "judyl_small_array_expanse_dl k10",
+   "gated": false,
+   "off": 33276542,
+   "on": 6043159,
+   "delta_percent": -81.84
+  },
+  {
+   "arm": "judyl_small_array_expanse_dl k20",
+   "gated": false,
+   "off": 41773299,
+   "on": 13200596,
+   "delta_percent": -68.399
+  },
+  {
+   "arm": "judyl_small_array_expanse_dl k31",
+   "gated": false,
+   "off": 49146477,
+   "on": 20872090,
+   "delta_percent": -57.531
+  },
+  {
+   "arm": "judyl_small_array_expanse_dl k32",
+   "gated": false,
+   "off": 95129843,
+   "on": 98800750,
+   "delta_percent": 3.859
+  },
+  {
+   "arm": "judyl_small_array_expanse_dl k64",
+   "gated": false,
+   "off": 135219965,
+   "on": 139696130,
+   "delta_percent": 3.31
+  }
+ ]
+}
