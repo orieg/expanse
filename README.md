@@ -272,7 +272,7 @@ What each gate runs is in [docs/COMPAT.md](docs/COMPAT.md) (drop-in gates) and [
 
 ### Verified in real projects
 
-Each project ran unmodified, with only the library behind `libJudy.so.1` (or the link line) changed. Ratios are libexpanse ÷ stock libJudy; for a rate, above 1 means libexpanse is faster, and for a time or a size, below 1 means it is. No independent, non-LLM review of these comparisons has been done. A row's *libexpanse better* column holds for the shapes that row names and no others: a program that keeps many small JudyL arrays is the stress-ng `hashjudy` row, where every put rate and every peak-memory figure is a loss.
+Each project ran unmodified, with only the library behind `libJudy.so.1` (or the link line) changed. Ratios are libexpanse ÷ stock libJudy; for a rate, above 1 means libexpanse is faster, and for a time or a size, below 1 means it is. No independent, non-LLM review of these comparisons has been done; the stress-ng suite has a [review kit](docs/benchmarks/stressng_comparison/README.md#review-kit) for anyone willing to do one ([#1858](https://github.com/orieg/expanse/issues/1858)). A row's *libexpanse better* column holds for the shapes that row names and no others: a program that keeps many small JudyL arrays is the stress-ng `hashjudy` row, where every put rate and every peak-memory figure is a loss.
 
 | Project | What was checked | Correctness | libexpanse better | libexpanse worse |
 |---|---|---|---|---|

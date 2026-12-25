@@ -194,6 +194,8 @@ python3 docs/benchmarks/art_comparison/scripts/run_all.py --self-test
 python3 docs/benchmarks/hashbrown_comparison/scripts/run_all.py --self-test
 python3 docs/benchmarks/dns_names/scripts/run_all.py --self-test
 python3 docs/benchmarks/stressng_comparison/scripts/short_window.py --self-test
+python3 docs/benchmarks/stressng_comparison/scripts/review_check.py --self-test
+python3 docs/benchmarks/stressng_comparison/scripts/review_check.py
 python3 scripts/check_man_pages.py --self-test
 python3 scripts/check_miri_shards.py --self-test
 python3 scripts/nightly_sentinel.py --self-test

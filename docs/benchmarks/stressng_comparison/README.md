@@ -5,7 +5,116 @@ stress-ng's `judy` and `sparsematrix` stressors run one binary against stock lib
 - **Pre-registration:** [`METHODOLOGY.md`](METHODOLOGY.md). It was committed before the first timed process of this measurement and is never edited to match outcomes.
 - **Status:** both hosts have been measured (below), the second with the governor change and the paused CI runner that METHODOLOGY.md §3 makes conditional on approval.
 - **Scope of the results:** every cell where libexpanse matches or beats stock is a `judy` or `sparsematrix --sparsematrix-method judy` cell, which holds one array per worker. Those cells say nothing for programs that keep many small JudyL arrays. That shape is the `sng_sm_hashjudy_*` cells, which are this suite's largest loss and remain one on main: puts 0.105–0.157× stock's rate, peak memory 49.4–77.2× ([The hashjudy cells on main](#the-hashjudy-cells-on-main), where each figure carries its interval and artifact). The two fixes measured since are recorded below as failed pre-registrations, not shipped (Refs [#1742](https://github.com/orieg/expanse/issues/1742)).
-- **Review:** no independent, non-LLM review has been done. #1666 item 4 requires one before any statement to stress-ng or to distribution packagers.
+- **Review:** no independent, non-LLM review has been done. #1666 item 4 requires one before any statement to stress-ng or to distribution packagers. A reviewer starts at the [review kit](#review-kit); this file's other sections are the full record and need not be read in order.
+
+## Review kit
+
+For a reviewer from outside the project ([#1858](https://github.com/orieg/expanse/issues/1858)). The project's own agents designed this comparison, ran it and wrote it up. The question for a reviewer is whether the evidence supports the claims in the table below, and above all where it does not.
+
+### The claims
+
+E, N and S are the pre-registered libexpanse build, a later libexpanse build and stock libJudy. Every rate is stress-ng's own; above 1 means libexpanse is faster. For `max-rss`, above 1 means it uses more memory.
+
+| # | Claim | Evidence | Status of the evidence |
+|---|---|---|---|
+| 1 | libexpanse is **not** "performance-neutral or better" for stress-ng's Judy stressors: 26 of 52 cell-metrics lose by more than 5%, the same 26 on both hosts | [Reference host](#results-reference-host), [second host](#results-second-host); `results/baseline_{ref,zen5}_run{1,2}.json` | Pre-registered. libexpanse at `6ec29a656` |
+| 2 | On one array per worker, a later build beats or ties stock on every rate at 1 Ki and 256 Ki keys (a tie is METHODOLOGY.md §8's EQUIVALENT). At 4 Mi keys its inserts (0.951–0.993×) and deletes (0.927–0.962×) lose (workload: `sng_judy_4m`) | [The #1679 criterion on main](#the-1679-criterion-on-main); `results/diagnostic_delete_main_ref_run{1,2}.json` | Not pre-registered, reference host only. libexpanse at `5f4892932` |
+| 3 | On the sparse matrix kept in one array, that build wins every put. Its gets win only on the big matrix with one worker (1.136–1.138×) and lose elsewhere (0.936–0.994×) (workloads: `sng_sm_judy_default`, `sng_sm_judy_big`) | [The sparsematrix cells on main](#the-sparsematrix-cells-on-main); `results/diagnostic_sm_main_ref_run{1,2}.json` | As claim 2 |
+| 4 | On many small arrays libexpanse loses badly: puts at 0.105–0.157× stock's rate, 49–77× its peak memory (workloads: `sng_sm_hashjudy_default`, `sng_sm_hashjudy_big`) | [The hashjudy cells on main](#the-hashjudy-cells-on-main); `results/diagnostic_hj_main_ref_run{1,2}.json` | As claim 2, at `aacc1add4`. The pre-registered runs show the same loss on both hosts |
+
+"On main" in those section titles means main on the day of the run. The engine and C ABI sources have changed since, so claims 2 to 4 describe the commits named, not the current release.
+
+### What to read
+
+1. [`METHODOLOGY.md`](METHODOLOGY.md) §1 to §9: the question, the inputs, the workloads, the decision rule and the predictions. §11 onwards records later experiments and is not needed.
+2. The four evidence sections in the table above.
+3. [What we already know is weak](#what-we-already-know-is-weak), below.
+
+### Check the arithmetic
+
+This needs a checkout and Python 3. It uses no network, no build and no third-party package:
+
+```bash
+python3 docs/benchmarks/stressng_comparison/scripts/review_check.py --table
+```
+
+It starts from the value of every single stress-ng process in the committed artifacts. From those it recomputes each ratio, interval and verdict, and compares them with the stored ones; for the pre-registered runs it also compares them with the tables in this file. It then repeats the verdicts with a second interval, a Welch t interval that shares no code with the first, and marks each cell where the two disagree. There are two: the 4 Mi finds at W = 2 in the reference host's pre-registered runs, and the 1 Ki finds at W = 4 in claim 2's.
+
+It cannot show that the recorded values are what stress-ng printed on our hosts. Only the next check bears on that.
+
+### Repeat the comparison on another machine
+
+This compares the distribution's stress-ng and libJudy with a released libexpanse package. In an x86-64 `ubuntu:24.04` container or machine, as root and in an empty directory:
+
+```bash
+apt-get update && apt-get install -y stress-ng curl
+```
+
+```bash
+curl -fsSL --remote-name-all https://github.com/orieg/expanse/releases/download/v0.20.0/{SHA256SUMS,libexpanse1_0.20.0_amd64.deb,libjudy-compat_0.20.0_amd64.deb}
+```
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS && for p in *.deb; do dpkg-deb -x "$p" expanse; done
+```
+
+**Check which library loads before timing anything.** The first command must name the system's `libJudy.so.1` and the second one under `expanse/`. With a wrong path the second silently falls back to stock, and the comparison then reads as parity:
+
+```bash
+ldd "$(command -v stress-ng)" | grep Judy
+```
+
+```bash
+LD_LIBRARY_PATH=$PWD/expanse/usr/lib/x86_64-linux-gnu ldd "$(command -v stress-ng)" | grep Judy
+```
+
+Then alternate the two libraries on one cell where libexpanse should win and one where it should lose badly:
+
+```bash
+for round in 1 2 3 4 5; do for lib in "" "$PWD/expanse/usr/lib/x86_64-linux-gnu"; do
+  echo "== round $round, library: ${lib:-stock}"
+  LD_LIBRARY_PATH=$lib stress-ng --judy 1 --judy-size 262144 --judy-ops 40 --metrics -t 300
+  LD_LIBRARY_PATH=$lib stress-ng --sparsematrix 1 --sparsematrix-method hashjudy --sparsematrix-ops 100 --seed 12345 --metrics -t 300
+done; done
+```
+
+The stress-ng version, the stock build, the libexpanse build and the hardware all differ from ours, so the magnitudes will too. The directions are what to compare: the first command's inserts and finds higher with libexpanse, the second's puts far lower and its `RSS Max` far higher. A direction that comes out the other way is a finding.
+
+[Reproduce](#reproduce) has the commands for the full comparison. `run.sh` accepts only our two hosts' core pins, so another machine needs its own entry in that script's `HOST_LABEL` case.
+
+### What we already know is weak
+
+- **Self-review only.** The reference-host predictions were written with the results of an earlier evaluation of the same cells in hand (METHODOLOGY.md §9). They are a replication, not a blind test.
+- **The strongest claims for libexpanse have the weakest evidence.** The delete and get improvements since the pre-registered runs (claims 2 and 3) were measured outside the pre-registration and on one host. Those builds were not run on the second host; a later candidate build was, in [a separate experiment](#third-pre-registration-the-exact-count-out-of-line-1679-1684).
+- **Small samples.** Each run has 10 or 12 processes per library and cell, minus any discarded because other work was running on the host. The artifacts mark every discarded process.
+- **The two runs are close together.** Each pair ran one directly after the other on the same machine, with the same files. They show run-to-run noise, not day-to-day or build-to-build variation. Build-to-build variation is real: two libexpanse builds with the same `JudyLGet` instructions gave a win and a loss on the 1 Ki finds ([Against the predictions](#against-the-predictions-methodologymd-9)).
+- **No correction for multiple comparisons.** Each host has 52 verdicts, each at the 95% level in both runs.
+- **The thresholds are ours.** Parity is ±5%, and the headline counts only losses beyond 5%. On the reference host 32 cells lose, of which claim 1 counts 26.
+- **One stock build.** Stock libJudy is Ubuntu 22.04's package. Other builds of it perform differently.
+- **Raw output is not committed.** The artifacts hold the numbers the driver parsed from stress-ng's output, plus load readings and file hashes. The output itself and the two library files are not in the repository.
+- **stress-ng leaks in one method.** `hashjudy` never frees its arrays. That inflates the memory ratio of the `default` cell, and [an added free](#the-hashjudy-cells-on-main) cuts it from about 49× to 4.6× at W = 4. The `big` cell does not change.
+- **One timer disagreement.** On the second host, wall-clock time and stress-ng's own rate differ by about 6% on `sng_sm_hashjudy_default` at W = 4. The cause was not measured.
+- **Memory at one worker only.** The memory tables cover W = 1. The rows for more workers are in the artifacts.
+- **Speed, not correctness.** Beyond stress-ng's own checks while it runs, nothing here tests that results are right. That is a separate body of evidence ([docs/COMPAT.md](../../COMPAT.md)).
+
+### Questions for the reviewer
+
+1. Does the evidence support each claim as worded? Which would you reword, and how?
+2. Is swapping the library through `LD_LIBRARY_PATH` a fair comparison? Does anything besides the library differ between the two sides?
+3. Are the sample sizes, discard rules and decision rule adequate for the verdicts drawn from them?
+4. Do the losses get the same prominence as the wins, here and in the [top-level README](../../../README.md#verified-in-real-projects)?
+5. What would you need to see before telling a stress-ng user or a distribution packager that this library is a reasonable replacement?
+
+### Recording the review
+
+Post it as a comment on [#1858](https://github.com/orieg/expanse/issues/1858). Please include:
+
+- the commit you reviewed, and which of the two checks you ran;
+- an answer or a "did not look" for each question;
+- any connection to this project, to libJudy, to stress-ng or to a distribution's packaging of them;
+- whether an AI tool wrote or shaped any of it. The point of this review is a human judgement.
+
+An unfavourable review is as useful as a favourable one, and it is recorded the same way. Corrections that follow from it land in this file. **Please do not quote or describe libJudy's source code** in the review: this is a clean-room project, and its contributors may not be exposed to that source ([`CONTRIBUTING.md`](../../../CONTRIBUTING.md)).
 
 ## Results: reference host
 
