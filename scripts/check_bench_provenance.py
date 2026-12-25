@@ -264,6 +264,10 @@ CI_METHOD_EXEMPT = {
         "reaches `_bca_from_distribution` directly, which returns its label as a "
         "third value; `_ci_bounds` forwards it and `test_ci_bounds_reaches_the_"
         "shared_bca_construction` pins that",
+    "docs/benchmarks/stressng_comparison/scripts/review_check.py":
+        "recomputes the committed intervals to check them and writes no "
+        "artifact; it compares each recomputed label with the stored "
+        "`ci_method` and reports a mismatch as a problem",
 }
 
 # A bare three-value call, module-qualified or not. `_with_method` spellings do
