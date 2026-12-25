@@ -211,19 +211,20 @@ def self_test():
         ("README verdict", problems(text=readme.replace(row, row.replace("SLOWER", "FASTER"))),
          "does not print the recomputed row"),
     ]
-    failed = 0
     for name, found, want in cases:
-        ok = (not found) if want is None else any(want in p for p in found)
-        failed += not ok
-        print(f"  {'ok' if ok else 'FAIL'}: {name}")
+        if want is None:
+            assert not found, f"{name}: {found}"
+        else:
+            assert any(want in p for p in found), f"{name}: no {want!r} in {found}"
+        print(f"  ok: {name}")
     # A reference value computed by hand: equal samples of mean 2 and 1 with
     # variance 1 at n = 2 give var = 1/8 + 1/2 and df = 1.4706, so t(1) applies.
     s = math.sqrt(0.5)
     lo, hi = welch_log_ratio([2 - s, 2 + s], [1 - s, 1 + s])
-    ok = close(math.log(hi / 2), 12.706 * math.sqrt(0.625)) and close(lo * hi, 4.0)
-    failed += not ok
-    print(f"  {'ok' if ok else 'FAIL'}: Welch reference value")
-    return 1 if failed else 0
+    assert close(math.log(hi / 2), 12.706 * math.sqrt(0.625)), (lo, hi)
+    assert close(lo * hi, 4.0), (lo, hi)
+    print("  ok: Welch reference value")
+    return 0
 
 
 def main():
