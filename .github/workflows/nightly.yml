@@ -206,7 +206,9 @@ jobs:
     # was generated with (the manifest's `toolchain` / `target`, checked equal
     # by `miri_ub_sites.py --self-test`): Miri's schedule for a seed depends on
     # both, so another target or nightly could report a different site for the
-    # same code. `macos-latest` is arm64.
+    # same code. The target is x86_64 Linux: a hosted macOS runner is one of
+    # five for the whole account, and shards that never got one ended
+    # cancelled without running (#1944).
     # Sharded by entry (`--shard I/N`): the unsharded job outgrew its
     # 90-minute limit, and a job that times out ends cancelled, not failed.
     # Fourteen shards dealing single entries (one workload under one check),
@@ -216,11 +218,10 @@ jobs:
     # below that. A workload's three checks are adjacent, so they land in
     # three shards; 14 is not a multiple of 3, so every shard mixes checks
     # rather than holding only the costly Tree Borrows entries (`--self-test`
-    # checks it). macOS runs five jobs at a time,
-    # so the matrix runs in waves; the limit applies per job, from its start.
+    # checks it). The limit applies per job, from its start.
     name: Safety / Miri UB-site census (Sync*) (${{ matrix.shard }}/14)
     if: inputs.only != 'bench'
-    runs-on: macos-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
       fail-fast: false

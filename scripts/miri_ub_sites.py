@@ -80,6 +80,7 @@ MANIFEST = ROOT / ".github" / "miri-ub-sites.json"
 SYNC_RS = ROOT / "crates" / "expanse" / "src" / "sync.rs"
 SYNC32_RS = ROOT / "crates" / "expanse" / "src" / "sync32.rs"
 NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
+CI = ROOT / ".github" / "workflows" / "ci.yml"
 MODULE = "sync::miri_ub_sites"
 # The 32-bit wrappers' workloads live in `sync32::miri_ub_sites`; the manifest
 # names them with this prefix (`sync32::map_reader_writer`).
@@ -265,9 +266,10 @@ def parse_host(vv: str) -> str:
     return m.group(1) if m else ""
 
 
-def workflow_pin(workflow: str) -> Tuple[str, str]:
-    """(runner, toolchain) of the `miri-ub-sites` job in nightly.yml."""
-    start = workflow.find("\n  miri-ub-sites:\n")
+def workflow_pin(workflow: str, job: str = "miri-ub-sites") -> Tuple[str, str]:
+    """(runner, toolchain) of a census job: `miri-ub-sites` in nightly.yml,
+    `miri-ub-sites-pr` in ci.yml."""
+    start = workflow.find(f"\n  {job}:\n")
     if start < 0:
         return "", ""
     nxt = re.search(r"\n  [a-z0-9-]+:\n", workflow[start + 1:])
@@ -296,7 +298,10 @@ def workflow_shards(workflow: str) -> List[int]:
 
 
 # The hosted runner that provides each target the manifest may name.
-RUNNERS = {"aarch64-apple-darwin": "macos-latest"}
+RUNNERS = {
+    "aarch64-apple-darwin": "macos-latest",
+    "x86_64-unknown-linux-gnu": "ubuntu-26.04",
+}
 
 
 def run_seed(entry: Entry, seed: int, toolchain: Optional[str]) -> Observation:
@@ -515,13 +520,16 @@ def self_test() -> int:
           "    steps:\n      - uses: x\n        with:\n          toolchain: nightly-2026-09-05\n  bench-report:\n"
           "    runs-on: ubuntu-latest\n")
     check("workflow pin", workflow_pin(wf), ("macos-latest", "nightly-2026-09-05"))
+    check("workflow pin by job", workflow_pin(wf, "test-tsan"), ("ubuntu-latest", ""))
+    check("workflow pin of an absent job", workflow_pin(wf, "miri-ub-sites-pr"), ("", ""))
 
-    # The committed manifest and module agree now, and the nightly job runs
+    # The committed manifest and module agree now, and both census jobs run
     # the manifest's toolchain on a runner of the manifest's target.
     committed = json.loads(MANIFEST.read_text())
-    runner, tc = workflow_pin(NIGHTLY.read_text())
-    check("nightly job toolchain is the manifest's", tc, committed.get("toolchain"))
-    check("nightly job runner provides the manifest's target", runner, RUNNERS.get(committed.get("target")))
+    for where, path, job in (("nightly", NIGHTLY, "miri-ub-sites"), ("per-PR", CI, "miri-ub-sites-pr")):
+        runner, tc = workflow_pin(path.read_text(), job)
+        check(f"{where} job toolchain is the manifest's", tc, committed.get("toolchain"))
+        check(f"{where} job runner provides the manifest's target", runner, RUNNERS.get(committed.get("target")))
     entries, _, errors = load_manifest(committed, census_tests())
     check("committed manifest valid", errors, [])
     check("committed manifest non-empty", len(entries) > 0, True)
