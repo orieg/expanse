@@ -1072,7 +1072,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir unpacked
-          unzip -q "${ARCHIVE}" -d unpacked
+          # Python, not unzip: the Windows runner image does not guarantee unzip.
+          python -m zipfile -e "${ARCHIVE}" unpacked
           for f in expanse.dll expanse.lib expanse.h Judy.h; do
             [ -f "unpacked/${f}" ] || { echo "::error::archive lacks ${f}"; exit 1; }
           done
