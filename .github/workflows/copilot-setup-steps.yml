@@ -24,6 +24,6 @@ jobs:
       contents: read
     steps:
       - name: Install discipline for Copilot's hooks
-        uses: orieg/discipline@fb2a195da5b4568a12e8697625ca32e944a8b6c5 # v0.20.1
+        uses: orieg/discipline@866e6dead5de76b4532308cdb6926ca42713f932 # v0.34.0
         with:
           install_only: 'true'
