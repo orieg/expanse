@@ -3,9 +3,18 @@ name: Re-run unacquired jobs
 # GitHub ends a hosted job that no runner picked up after about 15 minutes, and
 # its macOS arm64 pool is short enough that most full runs lose one. This sweep
 # re-runs those jobs, and only those runs: scripts/rerun_unacquired.py holds the
-# rules. A timer rather than `workflow_run`: GitHub does not start workflows
-# from events its own token causes, so a chain of re-runs could stop after one.
+# rules. Each finished run of a watched workflow starts a sweep. The timer is the
+# backup: GitHub starts this repository's scheduled runs hours late, and its docs
+# do not say whether a run that this workflow's own token re-ran starts another
+# sweep when it finishes.
+#
+# `workflow_run` runs with a write token even for a fork's pull request. The job
+# checks out the default branch, never the finished run's commit, and passes
+# nothing from the event to the shell.
 on:
+  workflow_run:
+    workflows: [CI, Python CI & Wheels] # the names of WATCHED; the self-test compares them
+    types: [completed]
   schedule:
     - cron: "8,28,48 * * * *"
   workflow_dispatch:
@@ -15,6 +24,9 @@ on:
         type: boolean
         default: true
 
+# A waiting sweep may be replaced by a newer one: each looks at every recent run,
+# which is also why no `if:` skips the sweep after a run that passed. A skipped
+# run could replace a waiting sweep and then do nothing.
 concurrency:
   group: rerun-unacquired
   cancel-in-progress: false
