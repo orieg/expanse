@@ -969,6 +969,7 @@ jobs:
           python3 scripts/check_release_workflow.py
           python3 scripts/ci_supersede.py --self-test
           python3 scripts/push_tree_verified.py --self-test
+          python3 scripts/rerun_unacquired.py --self-test
           python3 scripts/bench_windowed.py --self-test
           python3 scripts/harvest_vs_libjudy.py --self-test
           python3 scripts/branchu_band_bounds.py --self-test
