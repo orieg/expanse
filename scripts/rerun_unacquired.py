@@ -7,8 +7,8 @@ job was not acquired by Runner of type hosted even after multiple attempts".
 Nothing ran, so nothing was verified, and `ci-gate` rightly fails. The cause is
 runner capacity, not the commit, and only another attempt can clear it.
 
-This script, run on a timer by `.github/workflows/rerun-unacquired.yml`, makes
-that attempt. It re-runs a finished run's failed jobs when all of these hold:
+This script, run by `.github/workflows/rerun-unacquired.yml` when a watched run
+finishes and on a timer, makes that attempt. It re-runs a finished run's failed jobs when all of these hold:
 
   * the run is one of WATCHED (workflow and event), at most MAX_AGE_H old, and
     the newest of its workflow, event and branch;
@@ -35,6 +35,7 @@ import argparse
 import contextlib
 import datetime
 import io
+import pathlib
 import subprocess
 import sys
 
@@ -139,6 +140,8 @@ def sweep(repo: str, now: datetime.datetime, dry_run: bool) -> int:
 
 
 def self_test() -> int:
+    import yaml  # here only: the sweep needs nothing beyond the standard library
+
     failures: list[str] = []
 
     def check(label, got, want):
@@ -179,6 +182,13 @@ def self_test() -> int:
           [2, 3, 4])
     check("no publishing run is watched",
           ("release.yml" in WATCHED, WATCHED["python.yml"] & {"workflow_dispatch", "release"}), (False, frozenset()))
+
+    # `workflow_run` names workflows by title, so a renamed one would silently start no sweep.
+    workflows = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
+    parsed = {f: yaml.safe_load((workflows / f).read_text()) for f in (*WATCHED, "rerun-unacquired.yml")}
+    trigger = parsed["rerun-unacquired.yml"][True]["workflow_run"]  # YAML 1.1 reads the key `on` as True
+    check("the workflows that start a sweep are the watched ones",
+          (sorted(trigger["workflows"]), trigger["types"]), (sorted(parsed[f]["name"] for f in WATCHED), ["completed"]))
 
     # The sweep end to end: the request it sends, and that a dry run sends none.
     posts: list[list[str]] = []
