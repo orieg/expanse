@@ -17,8 +17,8 @@ use expanse_trie::domain::EscapeDecodeError;
 use expanse_trie::ordered_bytesmap::ExpanseOrderedBytesMap;
 use expanse_trie::sync::{OrderedBytesReader, SyncExpanseOrderedBytesMap};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier};
 use std::thread;
 
 fn assert_send<T: Send>() {}
@@ -218,12 +218,16 @@ fn test_concurrent_readers_and_writers_with_escape_integrity() {
     let n_readers = 4;
     let n_iterations_per_writer = 200;
     let running = Arc::new(AtomicBool::new(true));
+    // Writers wait for every reader thread, so the two overlap.
+    let start = Arc::new(Barrier::new(n_writers + n_readers));
 
     // Spawn writers mutating dynamic keys concurrently
     let mut writer_handles = Vec::new();
     for w_idx in 0..n_writers {
         let map = Arc::clone(&map);
+        let start = Arc::clone(&start);
         writer_handles.push(thread::spawn(move || {
+            start.wait();
             for i in 0..n_iterations_per_writer {
                 let val_base = (w_idx * 100_000 + i * 10) as u64;
 
@@ -263,13 +267,17 @@ fn test_concurrent_readers_and_writers_with_escape_integrity() {
     for _ in 0..n_readers {
         let map = Arc::clone(&map);
         let running = Arc::clone(&running);
+        let start = Arc::clone(&start);
         let permanent_model = permanent_model.clone();
         reader_handles.push(thread::spawn(move || {
             let reader = map.reader();
             let mut read_cycles = 0;
             let mut buf = [0u8; 64];
+            start.wait();
 
-            while running.load(Ordering::Acquire) {
+            // The writers can finish before this thread is scheduled again, so
+            // the first cycle does not depend on `running`.
+            while running.load(Ordering::Acquire) || read_cycles == 0 {
                 // 1. Assert EVERY permanent key is found with its exact decoded value
                 for (k, expected_val) in &permanent_model {
                     let val = reader.get(k);
