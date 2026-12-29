@@ -931,7 +931,7 @@ jobs:
       # option discipline's own guide prefers.
       - name: Diff Gates (orieg/discipline)
         if: github.event_name == 'pull_request'
-        uses: orieg/discipline@fb2a195da5b4568a12e8697625ca32e944a8b6c5 # v0.20.1
+        uses: orieg/discipline@866e6dead5de76b4532308cdb6926ca42713f932 # v0.34.0
 
       - name: Unrun Gate Self-Tests (bounds, ablations, suite drivers)
         # These ship `--self-test` suites and were invoked by no workflow and
@@ -4239,7 +4239,7 @@ jobs:
       # the advisory input goes and the script is retired.
       # discipline:advisory shadow of check_gate_floor.py until the two agree on live skip runs
       - name: Gate Floor Shadow (orieg/discipline ci-skip-set, advisory)
-        uses: orieg/discipline@fb2a195da5b4568a12e8697625ca32e944a8b6c5 # v0.20.1
+        uses: orieg/discipline@866e6dead5de76b4532308cdb6926ca42713f932 # v0.34.0
         with:
           suite: integrity
           advisory: true
