@@ -1,0 +1,43 @@
+name: Re-run unacquired jobs
+
+# GitHub ends a hosted job that no runner picked up after about 15 minutes, and
+# its macOS arm64 pool is short enough that most full runs lose one. This sweep
+# re-runs those jobs, and only those runs: scripts/rerun_unacquired.py holds the
+# rules. A timer rather than `workflow_run`: GitHub does not start workflows
+# from events its own token causes, so a chain of re-runs could stop after one.
+on:
+  schedule:
+    - cron: "8,28,48 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would be re-run, and re-run nothing'
+        type: boolean
+        default: true
+
+concurrency:
+  group: rerun-unacquired
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: Re-run jobs that never got a runner
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write # re-run a finished run's failed jobs
+      checks: read # the not-acquired annotation
+      pull-requests: read # whether a run's pull request is still at its commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sweep the last day's runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 scripts/rerun_unacquired.py --repo "$GITHUB_REPOSITORY" ${DRY_RUN:+"$DRY_RUN"}

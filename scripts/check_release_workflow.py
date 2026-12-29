@@ -574,6 +574,7 @@ JOB_WRITES = {
     ("release.yml", "publish-pages"): frozenset({"actions"}),
     ("release.yml", "publish-gem"): frozenset({"id-token"}),
     ("release.yml", "publish-wasm"): frozenset({"id-token"}),
+    ("rerun-unacquired.yml", "sweep"): frozenset({"actions"}),
     ("scorecard.yml", "analysis"): frozenset({"security-events"}),
 }
 
