@@ -722,15 +722,17 @@ impl<const MAP: bool> RunIter<MAP> {
                     word_idx,
                     prefix,
                 } => {
-                    while *word_idx < 4 {
-                        let w = words[*word_idx as usize];
-                        if w != 0 {
-                            let bit = w.trailing_zeros();
-                            words[*word_idx as usize] = w & (w - 1);
-                            let d = (u64::from(*word_idx) << 6) | u64::from(bit);
-                            return Some((*prefix | d, 0));
+                    if !MAP {
+                        while *word_idx < 4 {
+                            let w = words[*word_idx as usize];
+                            if w != 0 {
+                                let bit = w.trailing_zeros();
+                                words[*word_idx as usize] = w & (w - 1);
+                                let d = (u64::from(*word_idx) << 6) | u64::from(bit);
+                                return Some((*prefix | d, 0));
+                            }
+                            *word_idx += 1;
                         }
-                        *word_idx += 1;
                     }
                 }
 
@@ -740,26 +742,30 @@ impl<const MAP: bool> RunIter<MAP> {
                     base,
                     bits,
                     sub,
-                } => loop {
-                    if *bits != 0 {
-                        let d = bits.trailing_zeros();
-                        *bits &= *bits - 1;
-                        // SAFETY: digit `d` is set, so `value` addresses its slot.
-                        let v = unsafe { **value };
-                        // SAFETY: at most one past the subexpanse's value array.
-                        *value = unsafe { value.add(1) };
-                        return Some((*base | u64::from(d), v));
+                } => {
+                    if MAP {
+                        loop {
+                            if *bits != 0 {
+                                let d = bits.trailing_zeros();
+                                *bits &= *bits - 1;
+                                // SAFETY: digit `d` is set, so `value` addresses its slot.
+                                let v = unsafe { **value };
+                                // SAFETY: at most one past the subexpanse's value array.
+                                *value = unsafe { value.add(1) };
+                                return Some((*base | u64::from(d), v));
+                            }
+                            *sub += 1;
+                            if *sub == 8 {
+                                break;
+                            }
+                            // SAFETY: `node` is the live leaf this cursor walks.
+                            let b = unsafe { &**node };
+                            *bits = Self::subexpanse_word(&b.bitmap, *sub);
+                            *value = b.values[*sub as usize];
+                            *base = (*base & !0xE0) | (u64::from(*sub) << 5);
+                        }
                     }
-                    *sub += 1;
-                    if *sub == 8 {
-                        break;
-                    }
-                    // SAFETY: `node` is the live leaf this cursor walks.
-                    let b = unsafe { &**node };
-                    *bits = Self::subexpanse_word(&b.bitmap, *sub);
-                    *value = b.values[*sub as usize];
-                    *base = (*base & !0xE0) | (u64::from(*sub) << 5);
-                },
+                }
 
                 LeafCursor::ImmedSingle { key, value, done } => {
                     if !*done {
@@ -1019,7 +1025,7 @@ impl<const MAP: bool> RunIter<MAP> {
                     base,
                     bits,
                     sub,
-                } => {
+                } if MAP => {
                     n = Self::drain_bitmap_map(node, value, base, bits, sub, n, cap, &mut put);
                 }
                 LeafCursor::ImmedRunU {
@@ -1139,7 +1145,7 @@ impl<const MAP: bool> RunIter<MAP> {
                     words,
                     word_idx,
                     prefix,
-                } => {
+                } if !MAP => {
                     #[cfg(not(feature = "ablation-naive-bitmap-set"))]
                     {
                         n = Self::drain_bitmap_set(words, word_idx, *prefix, n, cap, &mut put);
@@ -1250,19 +1256,20 @@ impl<const MAP: bool> RunIter<MAP> {
     /// (without `+popcnt`) never emit a SWAR popcount sequence per word:
     /// - Full 64-key words (`w == u64::MAX && avail >= 64`) copy in a
     ///   fixed-length `0..64` loop with zero data-dependent bit guards.
-    /// - Guaranteed-fit partial words (`avail >= 64 || 64 - w.leading_zeros() <= avail`)
+    /// - Guaranteed-fit partial words
+    ///   (`avail >= 64 || (64 - (w.leading_zeros() + w.trailing_zeros()) as usize) <= avail`)
     ///   run a single-condition `while w != 0` loop without testing `n < cap`
     ///   per bit (`avail >= 64` holds at `n == 0` on every 64-key refill in
-    ///   one compare, and `64 - leading_zeros(w)` uses `BSR` as an exact upper
-    ///   bound on set bits in `w != 0`).
-    /// - Boundary words (`avail < 64` and `64 - leading_zeros(w) > avail`)
-    ///   fall back to `while w != 0 && n < cap`, advancing `*word_idx` iff
-    ///   `w` drains to zero.
+    ///   one compare, and `64 - leading_zeros(w) - trailing_zeros(w)` bounds
+    ///   the bit span `[tz, 63 - lz]` using only `BSR` + `BSF`).
+    /// - Boundary words fall back to `while w != 0 && n < cap`, advancing
+    ///   `wi` iff `w` drains to zero.
     ///
-    /// Kept out of line (like [`Self::drain_bitmap_map`]) so the other arms of
-    /// [`Self::fill`] compile unchanged.
+    /// Only instantiated for `RunIter<false>` (`if !MAP`), so inlining avoids
+    /// per-leaf call overhead and caller-saved register spills across `fill`
+    /// without affecting `MapIterBatched`.
     #[cfg(not(feature = "ablation-naive-bitmap-set"))]
-    #[inline(never)]
+    #[inline(always)]
     fn drain_bitmap_set(
         words: &mut [u64; 4],
         word_idx: &mut u8,
@@ -1271,14 +1278,14 @@ impl<const MAP: bool> RunIter<MAP> {
         cap: usize,
         put: &mut impl FnMut(usize, Key, u64),
     ) -> usize {
-        while *word_idx < 4 && n < cap {
-            let wi = *word_idx as usize;
+        let mut wi = usize::from(*word_idx);
+        while wi < 4 && n < cap {
             let mut w = words[wi];
             if w == 0 {
-                *word_idx += 1;
+                wi += 1;
                 continue;
             }
-            let base = prefix | (u64::from(*word_idx) << 6);
+            let base = prefix | ((wi as u64) << 6);
             let avail = cap - n;
             if w == u64::MAX && avail >= 64 {
                 for b in 0..64 {
@@ -1286,8 +1293,10 @@ impl<const MAP: bool> RunIter<MAP> {
                 }
                 words[wi] = 0;
                 n += 64;
-                *word_idx += 1;
-            } else if avail >= 64 || (64 - w.leading_zeros() as usize) <= avail {
+                wi += 1;
+            } else if avail >= 64
+                || (64 - (w.leading_zeros() + w.trailing_zeros()) as usize) <= avail
+            {
                 while w != 0 {
                     let bit = w.trailing_zeros();
                     w &= w - 1;
@@ -1295,7 +1304,7 @@ impl<const MAP: bool> RunIter<MAP> {
                     n += 1;
                 }
                 words[wi] = 0;
-                *word_idx += 1;
+                wi += 1;
             } else {
                 while w != 0 && n < cap {
                     let bit = w.trailing_zeros();
@@ -1305,10 +1314,11 @@ impl<const MAP: bool> RunIter<MAP> {
                 }
                 words[wi] = w;
                 if w == 0 {
-                    *word_idx += 1;
+                    wi += 1;
                 }
             }
         }
+        *word_idx = wi as u8;
         n
     }
 

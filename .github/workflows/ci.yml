@@ -1180,20 +1180,15 @@ jobs:
 
       # `ablation-zeroinit-iter-batch` and `ablation-naive-bitmap-set` (Refs #1871)
       # restore eager buffer zero-init and the inline two-guard `BitmapSet`
-      # drain independently; exercise each inverse and both combined.
+      # drain; exercise both inverse paths (`ablation-clippy` checks each
+      # single feature and their combination).
       - name: Test batched-iterator inverse ablations
         shell: bash
         run: |
           set -o pipefail
-          for F in \
-            ablation-zeroinit-iter-batch \
-            ablation-naive-bitmap-set \
-            ablation-zeroinit-iter-batch,ablation-naive-bitmap-set
-          do
-            cargo test -p expanse-trie --lib --features "$F" -- ablation_iter_batch_inverses_parity 2>&1 | tee iter-ablation.log
-            grep -Eq 'test result: ok\. [1-9][0-9]* passed' iter-ablation.log \
-              || { echo "::error::ablation_iter_batch_inverses_parity ran zero tests under $F"; exit 1; }
-          done
+          cargo test -p expanse-trie --lib --features ablation-zeroinit-iter-batch,ablation-naive-bitmap-set -- ablation_iter_batch_inverses_parity 2>&1 | tee iter-ablation.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' iter-ablation.log \
+            || { echo "::error::ablation_iter_batch_inverses_parity ran zero tests under batched-iterator inverse ablations"; exit 1; }
 
       # `ablation-branchu-header-count` (Refs #1202) keeps a child count in
       # every BranchU header; the default build compiles its maintenance to

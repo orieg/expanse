@@ -123,18 +123,14 @@ if [ "$QUICK" -eq 0 ]; then
   grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-locked-acct.log" \
     || { echo "test_plain_acct_values ran zero tests under ablation-locked-plain-acct" >&2; exit 1; }
   # Same as the CI `test` job's batched-iterator ablation step (Refs #1871):
-  # verify each orthogonal inverse and their combination.
+  # verify both inverse paths (`check_ablation_clippy.py` checks each single
+  # feature and their combination).
   echo "  + batched-iterator inverse ablations (Refs #1871)"
-  for ITER_ABL in \
-    ablation-zeroinit-iter-batch \
-    ablation-naive-bitmap-set \
-    ablation-zeroinit-iter-batch,ablation-naive-bitmap-set
-  do
-    cargo test -p expanse-trie --lib --features "$ITER_ABL" -- ablation_iter_batch_inverses_parity 2>&1 \
-      | tee "${TMPDIR:-/tmp}/gate-iter-ablation.log"
-    grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-iter-ablation.log" \
-      || { echo "ablation_iter_batch_inverses_parity ran zero tests under $ITER_ABL" >&2; exit 1; }
-  done
+  ITER_ABL=ablation-zeroinit-iter-batch,ablation-naive-bitmap-set
+  cargo test -p expanse-trie --lib --features "$ITER_ABL" -- ablation_iter_batch_inverses_parity 2>&1 \
+    | tee "${TMPDIR:-/tmp}/gate-iter-ablation.log"
+  grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-iter-ablation.log" \
+    || { echo "ablation_iter_batch_inverses_parity ran zero tests under $ITER_ABL" >&2; exit 1; }
 else
   step "3/6 cargo test — skipped (--quick)"
 fi

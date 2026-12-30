@@ -69,24 +69,26 @@ pub struct SetIterBatched<'a, const N: usize = DEFAULT_BATCH> {
 impl<'a, const N: usize> SetIterBatched<'a, N> {
     /// Wraps a forward run walker. The buffer starts empty (`cur = 0, len = 0`),
     /// so the first read performs the first refill without eagerly zeroing `keys`.
-    #[inline]
     pub(crate) fn new(raw: RunIter<false>) -> Self {
         const { assert!(N > 0, "batch size must be at least 1") };
-        #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
-        let keys = [MaybeUninit::uninit(); N];
-        #[cfg(feature = "ablation-zeroinit-iter-batch")]
-        let keys = [MaybeUninit::new(0); N];
         Self {
             _set: core::marker::PhantomData,
             cur: 0,
             len: 0,
             raw,
-            keys,
+            #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
+            keys: [MaybeUninit::uninit(); N],
+            #[cfg(feature = "ablation-zeroinit-iter-batch")]
+            keys: [MaybeUninit::new(0); N],
         }
     }
 
     /// Refills `keys[..n]` from the underlying walker and resets `cur = 0`.
-    #[inline(never)]
+    ///
+    /// Inlined into the three `#[inline(never)]` cold refill entry points
+    /// (`refill_next`, `refill_peek`, `refill_slice`) so `Iterator::next` never
+    /// pays a nested out-of-line call on every 64-key batch boundary.
+    #[inline(always)]
     fn refill_buf(&mut self) {
         let keys = &mut self.keys;
         let n = self.raw.fill(N, |i, k, _| {
@@ -99,6 +101,11 @@ impl<'a, const N: usize> SetIterBatched<'a, N> {
         debug_assert!(n <= N);
         self.cur = 0;
         self.len = n;
+    }
+
+    #[inline(never)]
+    fn refill_slice(&mut self) {
+        self.refill_buf();
     }
 
     /// Fills the buffer from the trie walk and yields its first key.
@@ -155,7 +162,7 @@ impl<'a, const N: usize> SetIterBatched<'a, N> {
     #[inline]
     pub fn fill_buf(&mut self) -> &[Key] {
         if self.cur >= self.len {
-            self.refill_buf();
+            self.refill_slice();
         }
         self.as_slice()
     }
@@ -235,20 +242,21 @@ impl<'a, const N: usize> MapIterBatched<'a, N> {
     /// Wraps a forward run walker. The buffer starts empty (`cur = 0, len = 0`),
     /// so the first `next()` performs the first refill without eagerly zeroing
     /// `keys` or `vals`.
-    #[inline]
     pub(crate) fn new(raw: RunIter<true>) -> Self {
         const { assert!(N > 0, "batch size must be at least 1") };
-        #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
-        let (keys, vals) = ([MaybeUninit::uninit(); N], [MaybeUninit::uninit(); N]);
-        #[cfg(feature = "ablation-zeroinit-iter-batch")]
-        let (keys, vals) = ([MaybeUninit::new(0); N], [MaybeUninit::new(0); N]);
         Self {
             _map: core::marker::PhantomData,
             cur: 0,
             len: 0,
             raw,
-            keys,
-            vals,
+            #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
+            keys: [MaybeUninit::uninit(); N],
+            #[cfg(feature = "ablation-zeroinit-iter-batch")]
+            keys: [MaybeUninit::new(0); N],
+            #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
+            vals: [MaybeUninit::uninit(); N],
+            #[cfg(feature = "ablation-zeroinit-iter-batch")]
+            vals: [MaybeUninit::new(0); N],
         }
     }
 
