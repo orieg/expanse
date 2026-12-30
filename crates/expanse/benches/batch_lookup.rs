@@ -183,7 +183,7 @@ macro_rules! map_lockstep_arm {
         $g.bench_function(concat!("lockstep/", $w, "/", $name), |b| {
             b.iter(|| {
                 let o = advance(&mut off, $probes.len());
-                $map.get_batch_lockstep::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
+                $map.get_batch_lockstep_with::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
                 black_box(&$out[..CHUNK]);
             })
         });
@@ -197,7 +197,7 @@ macro_rules! set_lockstep_arm {
         $g.bench_function(concat!("lockstep/", $w, "/", $name), |b| {
             b.iter(|| {
                 let o = advance(&mut off, $probes.len());
-                let n = $set.contains_batch_lockstep::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
+                let n = $set.contains_batch_lockstep_with::<$w, $pf>(&$probes[o..o + CHUNK], &mut $out[..CHUNK]);
                 black_box(n);
             })
         });

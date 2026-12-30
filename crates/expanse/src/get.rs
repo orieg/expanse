@@ -854,6 +854,26 @@ unsafe fn get_map_near_popcnt<R: Copy, F: OnFound<R>>(
 /// *(measured: reference host, commit `65fe26b0`, run 33153486450.)*
 pub const BATCH_WIDTH: usize = 8;
 
+/// Group width of the no-hint level-synchronous batched descent
+/// ([`ExpanseMap::get_batch_lockstep`](crate::map::ExpanseMap::get_batch_lockstep),
+/// [`ExpanseSet::contains_batch_lockstep`](crate::set::ExpanseSet::contains_batch_lockstep)).
+pub const LOCKSTEP_GROUP: usize = 64;
+
+/// Minimum batch slice length at which [`get_map_batch`] / [`test_set_batch`]
+/// (and [`ExpanseMap::get_batch`](crate::map::ExpanseMap::get_batch) /
+/// [`ExpanseSet::contains_batch`](crate::set::ExpanseSet::contains_batch))
+/// switch from the round-robin [`BATCH_WIDTH`] driver to the level-synchronous
+/// [`LOCKSTEP_GROUP`] driver.
+///
+/// Chosen as `2 * BATCH_WIDTH` (`16`), informed by `#1929` and tested directly
+/// by `switch_calls_16`: for `keys.len() <= BATCH_WIDTH` the round-robin driver
+/// performs zero mid-walk refills and stays depth-coherent inside a 256 B stack
+/// frame, whereas `[14, 18]` keys is the cold-DRAM active-lane band reaching
+/// `12..16` L1D fill buffers without software prefetches and `2 * BATCH_WIDTH`
+/// is where full-wave round-robin refills desynchronize depths
+/// (`scripts/batch_lockstep_dispatch_bounds.py`).
+pub const LOCKSTEP_MIN_KEYS: usize = 2 * BATCH_WIDTH;
+
 /// One in-flight descent: the edge reached so far, the key being descended,
 /// and the number of undecoded low key bytes that edge covers.
 ///
@@ -1638,14 +1658,26 @@ unsafe fn walk_map_batch<const W: usize>(
 }
 
 /// Tests membership for a slice of `keys` in a set-flavor subtree rooted at
-/// `edge`, interleaving [`BATCH_WIDTH`] descents so their dependent misses
-/// overlap.
+/// `edge`.
+///
+/// Calls shorter than [`LOCKSTEP_MIN_KEYS`] run the round-robin [`BATCH_WIDTH`]
+/// descent; calls of [`LOCKSTEP_MIN_KEYS`] or more keys run the no-hint
+/// level-synchronous descent at group size [`LOCKSTEP_GROUP`] (unless built
+/// with `ablation-roundrobin-batch`, which forces round-robin at all lengths).
 ///
 /// # Safety
 ///
 /// Same contract as [`test_set`].
 #[inline]
 pub unsafe fn test_set_batch(edge: &Edge, keys: &[Key], out: &mut [bool], level: u8) {
+    #[cfg(not(feature = "ablation-roundrobin-batch"))]
+    if keys.len() >= LOCKSTEP_MIN_KEYS {
+        // SAFETY: forwarded caller contract.
+        unsafe {
+            test_set_batch_lockstep::<LOCKSTEP_GROUP, PF_SCALAR_NOHINT>(edge, keys, out, level);
+        }
+        return;
+    }
     // SAFETY: forwarded caller contract.
     unsafe { test_set_batch_w::<BATCH_WIDTH>(edge, keys, out, level) }
 }
@@ -1672,14 +1704,26 @@ pub unsafe fn test_set_batch_w<const W: usize>(
 }
 
 /// Retrieves values for a slice of `keys` from a map-flavor subtree rooted at
-/// `edge`, interleaving [`BATCH_WIDTH`] descents so their dependent misses
-/// overlap.
+/// `edge`.
+///
+/// Calls shorter than [`LOCKSTEP_MIN_KEYS`] run the round-robin [`BATCH_WIDTH`]
+/// descent; calls of [`LOCKSTEP_MIN_KEYS`] or more keys run the no-hint
+/// level-synchronous descent at group size [`LOCKSTEP_GROUP`] (unless built
+/// with `ablation-roundrobin-batch`, which forces round-robin at all lengths).
 ///
 /// # Safety
 ///
 /// Same contract as [`get_map`].
 #[inline]
 pub unsafe fn get_map_batch(edge: &Edge, keys: &[Key], out: &mut [Option<u64>], level: u8) {
+    #[cfg(not(feature = "ablation-roundrobin-batch"))]
+    if keys.len() >= LOCKSTEP_MIN_KEYS {
+        // SAFETY: forwarded caller contract.
+        unsafe {
+            get_map_batch_lockstep::<LOCKSTEP_GROUP, PF_SCALAR_NOHINT>(edge, keys, out, level);
+        }
+        return;
+    }
     // SAFETY: forwarded caller contract.
     unsafe { get_map_batch_w::<BATCH_WIDTH>(edge, keys, out, level) }
 }

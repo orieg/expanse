@@ -1145,7 +1145,28 @@ impl MapCore {
     /// Look up a batch of `keys` simultaneously, writing values into `out`.
     #[inline]
     pub(crate) fn get_batch(&self, keys: &[Key], out: &mut [Option<u64>]) {
-        self.get_batch_width::<{ get::BATCH_WIDTH }>(keys, out);
+        assert_eq!(
+            keys.len(),
+            out.len(),
+            "keys and out slices must have equal length"
+        );
+        if keys.is_empty() {
+            return;
+        }
+        match &self.root {
+            Root::Empty => out.fill(None),
+            Root::Leaf { .. } => {
+                for (k, o) in keys.iter().zip(out.iter_mut()) {
+                    *o = self.get(*k);
+                }
+            }
+            Root::Tree { top, .. } => {
+                // SAFETY: tree satisfies lookup invariants.
+                unsafe {
+                    get::get_map_batch(top, keys, out, 8);
+                }
+            }
+        }
     }
 
     /// [`MapCore::get_batch`] at an explicit interleave width.
@@ -1180,7 +1201,7 @@ impl MapCore {
     /// [`MapCore::get_batch`] through the level-synchronous driver: groups of
     /// `G`, read-hint mode `PF` (`get::PF_*`).
     #[inline]
-    pub(crate) fn get_batch_lockstep<const G: usize, const PF: u8>(
+    pub(crate) fn get_batch_lockstep_with<const G: usize, const PF: u8>(
         &self,
         keys: &[Key],
         out: &mut [Option<u64>],
@@ -4970,11 +4991,13 @@ impl ExpanseMap {
     /// Look up a batch of `keys` simultaneously, writing values into `out`.
     ///
     /// Results are identical to calling [`ExpanseMap::get`] on each key. When
-    /// the root is a multi-level digital trie the descents are advanced one
-    /// level at a time, [`get::BATCH_WIDTH`] of them interleaved, so their
-    /// dependent misses can be outstanding together instead of serialising —
-    /// see the batched-descent notes on `get`. Nothing in that path is shared
-    /// with the single-key walk.
+    /// the root is a multi-level digital trie, slices shorter than
+    /// [`get::LOCKSTEP_MIN_KEYS`] advance [`get::BATCH_WIDTH`] round-robin
+    /// lanes, while slices of [`get::LOCKSTEP_MIN_KEYS`] or more keys run the
+    /// level-synchronous [`ExpanseMap::get_batch_lockstep`] descent so large
+    /// batches overlap dependent DRAM misses without paying the 64-lane group
+    /// setup on tiny slices. Nothing in either path is shared with the
+    /// single-key walk.
     #[inline]
     pub fn get_batch(&self, keys: &[Key], out: &mut [Option<u64>]) {
         self.core.get_batch(keys, out);
@@ -4992,20 +5015,39 @@ impl ExpanseMap {
         self.core.get_batch_width::<W>(keys, out);
     }
 
+    /// Look up a batch of `keys` unconditionally through the no-hint
+    /// level-synchronous driver (groups of [`get::LOCKSTEP_GROUP`] keys; groups
+    /// whose first and last keys share their upper six bytes short-circuit to
+    /// the single-key walk).
+    ///
+    /// Results are identical to [`ExpanseMap::get_batch`], which dispatches to
+    /// this driver automatically when `keys.len() >= get::LOCKSTEP_MIN_KEYS`.
+    /// On short slices (for example 8 keys per call, where `switch_calls_8`
+    /// measured `1.110–1.113×` the latency of `batch/8` on the reference host;
+    /// `docs/BENCHMARKING.md`, *Result: switching the shipped batch entries*),
+    /// prefer [`ExpanseMap::get_batch`].
+    #[inline]
+    pub fn get_batch_lockstep(&self, keys: &[Key], out: &mut [Option<u64>]) {
+        self.core
+            .get_batch_lockstep_with::<{ get::LOCKSTEP_GROUP }, { get::PF_SCALAR_NOHINT }>(
+                keys, out,
+            );
+    }
+
     /// [`ExpanseMap::get_batch`] through the level-synchronous driver at an
     /// explicit group size `G` and read-hint mode `PF` (`get::PF_*`).
     ///
     /// Exists so `benches/batch_lookup.rs` can sweep the driver against the
     /// round-robin one in one build. Not a stable API: use
-    /// [`ExpanseMap::get_batch`].
+    /// [`ExpanseMap::get_batch`] or [`ExpanseMap::get_batch_lockstep`].
     #[doc(hidden)]
     #[inline]
-    pub fn get_batch_lockstep<const G: usize, const PF: u8>(
+    pub fn get_batch_lockstep_with<const G: usize, const PF: u8>(
         &self,
         keys: &[Key],
         out: &mut [Option<u64>],
     ) {
-        self.core.get_batch_lockstep::<G, PF>(keys, out);
+        self.core.get_batch_lockstep_with::<G, PF>(keys, out);
     }
 
     /// Look up a batch of `keys`, writing found values into `out_values` and presence flags
@@ -7229,12 +7271,12 @@ mod tests {
             macro_rules! check {
                 ($pf:expr; $($g:literal),*) => {$({
                     let mut out = vec![Some(0); probes.len()];
-                    map.get_batch_lockstep::<$g, { $pf }>(probes, &mut out);
+                    map.get_batch_lockstep_with::<$g, { $pf }>(probes, &mut out);
                     assert_eq!(out, expect, "lockstep G={} PF={}", $g, $pf);
                     for len in [0usize, 1, 2, $g - 1, $g, $g + 1, 2 * $g + 3] {
                         let len = len.min(probes.len());
                         let mut short = vec![Some(0); len];
-                        map.get_batch_lockstep::<$g, { $pf }>(&probes[..len], &mut short);
+                        map.get_batch_lockstep_with::<$g, { $pf }>(&probes[..len], &mut short);
                         assert_eq!(short[..], expect[..len], "len {} G={} PF={}", len, $g, $pf);
                     }
                 })*};
@@ -7320,7 +7362,7 @@ mod tests {
             macro_rules! check {
                 ($pf:expr; $($g:literal),*) => {$({
                     let mut out = vec![true; probes.len()];
-                    let n = set.contains_batch_lockstep::<$g, { $pf }>(probes, &mut out);
+                    let n = set.contains_batch_lockstep_with::<$g, { $pf }>(probes, &mut out);
                     assert_eq!(out, expect, "lockstep G={} PF={}", $g, $pf);
                     assert_eq!(n, hits);
                 })*};
@@ -7332,6 +7374,138 @@ mod tests {
             check!(PF_ADAPTIVE_SCALAR; 8, 32, 64);
             check!(PF_SCALAR_NOHINT; 1, 8, 32, 64);
         }
+    }
+
+    /// Verifies `get_batch`, `get_batch_into`, `get_batch_lockstep`,
+    /// `contains_batch`, and `contains_batch_lockstep` across every call length
+    /// `0..=130` (spanning both sides of `BATCH_WIDTH = 8`,
+    /// `LOCKSTEP_MIN_KEYS = 16`, and `LOCKSTEP_GROUP = 64`) on empty,
+    /// root-leaf, random multi-level, and dense multi-level containers.
+    #[test]
+    fn batch_dispatch_threshold_boundary_parity() {
+        use crate::set::ExpanseSet;
+
+        let mut st = 0x243F_6A88_85A3_08D3u64;
+        let tree_pop = if cfg!(miri) { 256usize } else { 8_192usize };
+
+        let empty_map = ExpanseMap::new();
+        let empty_set = ExpanseSet::new();
+
+        let mut leaf_map = ExpanseMap::new();
+        let mut leaf_set = ExpanseSet::new();
+        for i in 0..12u64 {
+            let k = (i + 1) * 17;
+            leaf_map.insert(k, !k);
+            leaf_set.insert(k);
+        }
+
+        let mut rand_map = ExpanseMap::new();
+        let mut rand_set = ExpanseSet::new();
+        let mut dense_map = ExpanseMap::new();
+        let mut dense_set = ExpanseSet::new();
+        let mut present = Vec::with_capacity(tree_pop);
+        for i in 0..tree_pop as u64 {
+            let k = xs64(&mut st);
+            rand_map.insert(k, k.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            rand_set.insert(k);
+            present.push(k);
+            if i & 1 == 0 {
+                dense_map.insert(i, i ^ 0xA5A5_5A5A);
+                dense_set.insert(i);
+            }
+        }
+
+        let mut probes = Vec::with_capacity(130);
+        for i in 0..65usize {
+            probes.push(present[i % present.len()]);
+            probes.push(xs64(&mut st));
+        }
+        let dense_probes: Vec<u64> = (0..130u64).collect();
+        let leaf_probes: Vec<u64> = (0..130u64).map(|i| i * 9).collect();
+
+        for (map, set, p) in [
+            (&empty_map, &empty_set, &probes[..]),
+            (&leaf_map, &leaf_set, &leaf_probes[..]),
+            (&rand_map, &rand_set, &probes[..]),
+            (&dense_map, &dense_set, &dense_probes[..]),
+        ] {
+            let expect_map: Vec<Option<u64>> = p.iter().map(|&k| map.get(k)).collect();
+            let expect_set: Vec<bool> = p.iter().map(|&k| set.contains(k)).collect();
+            for len in 0..=p.len() {
+                let sub = &p[..len];
+
+                let mut out_disp = vec![Some(0xDEAD_BEEF); len];
+                map.get_batch(sub, &mut out_disp);
+                assert_eq!(out_disp, expect_map[..len], "map get_batch len={len}");
+
+                let mut out_lock = vec![Some(0xDEAD_BEEF); len];
+                map.get_batch_lockstep(sub, &mut out_lock);
+                assert_eq!(
+                    out_lock,
+                    expect_map[..len],
+                    "map get_batch_lockstep len={len}"
+                );
+
+                let mut vals = vec![0xCAFE_BABEu64; len];
+                let mut flags = vec![true; len];
+                let hits_expect = expect_map[..len].iter().filter(|o| o.is_some()).count();
+                let hits_into = map.get_batch_into(sub, &mut vals, Some(&mut flags));
+                assert_eq!(hits_into, hits_expect, "map get_batch_into hits len={len}");
+                for i in 0..len {
+                    assert_eq!(flags[i], expect_map[i].is_some(), "flag[{i}] len={len}");
+                    if let Some(v) = expect_map[i] {
+                        assert_eq!(vals[i], v, "val[{i}] len={len}");
+                    }
+                }
+
+                let mut set_disp = vec![true; len];
+                let n_disp = set.contains_batch(sub, &mut set_disp);
+                assert_eq!(set_disp, expect_set[..len], "set contains_batch len={len}");
+                assert_eq!(n_disp, hits_expect, "set contains_batch count len={len}");
+
+                let mut set_lock = vec![true; len];
+                let n_lock = set.contains_batch_lockstep(sub, &mut set_lock);
+                assert_eq!(
+                    set_lock,
+                    expect_set[..len],
+                    "set contains_batch_lockstep len={len}"
+                );
+                assert_eq!(
+                    n_lock, hits_expect,
+                    "set contains_batch_lockstep count len={len}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ablation_roundrobin_batch_parity() {
+        use crate::set::ExpanseSet;
+        let mut map = ExpanseMap::new();
+        let mut set = ExpanseSet::new();
+        for i in 0..512u64 {
+            let k = i.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            map.insert(k, !k);
+            set.insert(k);
+        }
+        let probes: Vec<u64> = (0..96u64)
+            .map(|i| {
+                if i & 1 == 0 {
+                    i.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                } else {
+                    i
+                }
+            })
+            .collect();
+        let mut map_out = vec![None; probes.len()];
+        let mut set_out = vec![false; probes.len()];
+        map.get_batch(&probes, &mut map_out);
+        let n = set.contains_batch(&probes, &mut set_out);
+        let expect_map: Vec<Option<u64>> = probes.iter().map(|&k| map.get(k)).collect();
+        let expect_set: Vec<bool> = probes.iter().map(|&k| set.contains(k)).collect();
+        assert_eq!(map_out, expect_map);
+        assert_eq!(set_out, expect_set);
+        assert_eq!(n, expect_set.iter().filter(|&&b| b).count());
     }
 
     /// The same parity requirement for the set flavor.

@@ -156,6 +156,13 @@ ablation-unlocked-plain-acct = []
 # promotion, so the default can itself be ablated. A deferred tree's sharded
 # accounting is the same in both builds.
 ablation-locked-plain-acct = []
+# Diagnostic-only inverse of the length-dispatched batch lookup entries (Refs
+# #1920, #1929, AGENTS.md §2.7): `ExpanseMap::get_batch`,
+# `ExpanseSet::contains_batch`, `get::get_map_batch` and `get::test_set_batch`
+# route every call length back through the round-robin `BATCH_WIDTH` driver
+# unconditionally, so the `LOCKSTEP_MIN_KEYS` dispatch can be ablated on the
+# same commit.
+ablation-roundrobin-batch = []
 
 
 [dependencies]
