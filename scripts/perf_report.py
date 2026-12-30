@@ -69,6 +69,9 @@ BENCH_N_MAP: Dict[str, int] = {
     "set_range": 10_000,
     "map_iterate": 50_000,
     "set_iterate": 50_000,
+    # `dense_leaf` generates `(POP / 32) * 32 = 1,562 * 32 = 49,984` keys across
+    # 32-key `LeafBitmap1` leaves (`pop = 32 > LEAF1_CAP = 25`).
+    "set_iterate/dense_leaf": 49_984,
     # The compare suite's 10,000-key iteration cells (#1687).
     "map_iterate/random_10k": 10_000,
     "map_iterate/sparse_10k": 10_000,
@@ -78,6 +81,7 @@ BENCH_N_MAP: Dict[str, int] = {
     # `*_iterate` twins, so the per-key columns compare directly.
     "map_iterate_batched": 50_000,
     "set_iterate_batched": 50_000,
+    "set_iterate_batched/dense_leaf": 49_984,
     "map_iterate_batched/random_10k": 10_000,
     "map_iterate_batched/sparse_10k": 10_000,
     "set_iterate_batched/random_10k": 10_000,
@@ -1470,6 +1474,18 @@ def measurement_problem(jobs: list[dict[str, Any]]) -> str | None:
 GATE_FLAGS = ("--fail-on-regression", "--check-baseline")
 
 
+# Every `--head` file a measurement job's guard step must gate (#1958). Without
+# this check `search-instruction-counts.txt` was written only to
+# `$GITHUB_STEP_SUMMARY` and skipped by `--fail-on-regression`.
+REQUIRED_GUARD_HEADS: dict[str, tuple[str, ...]] = {
+    "Perf / Callgrind Deterministic Instructions": (
+        "instruction-counts.txt",
+        "rmw-instruction-counts.txt",
+        "search-instruction-counts.txt",
+    ),
+}
+
+
 def measurement_jobs_drift(ci_text: str) -> list[str]:
     """Where `ci.yml` no longer matches the layout `measurement_problem` reads.
 
@@ -1519,6 +1535,11 @@ def measurement_jobs_drift(ci_text: str) -> list[str]:
                 )
         if not any(flag in steps[at][1] for flag in GATE_FLAGS):
             drift.append(f"job `{job_name}`'s `{guard}` step runs no gate ({', '.join(GATE_FLAGS)})")
+        for req_head in REQUIRED_GUARD_HEADS.get(job_name, ()):
+            if f"--head {req_head}" not in steps[at][1]:
+                drift.append(
+                    f"job `{job_name}`'s `{guard}` step does not gate `--head {req_head}`"
+                )
     return drift
 
 
@@ -3657,6 +3678,11 @@ def self_test() -> int:
     )
     drift = measurement_jobs_drift(ci_text)
     assert drift == [], drift
+    # #1958: omitting `--head search-instruction-counts.txt` from the guard step
+    # let a +22.65% search_instructions regression exit green.
+    ungated_search_ci = ci_text.replace("--head search-instruction-counts.txt", "--head skipped.txt")
+    drift_search = measurement_jobs_drift(ungated_search_ci)
+    assert any("--head search-instruction-counts.txt" in d for d in drift_search), drift_search
     unsplit_ci = (
         "jobs:\n"
         "  wasm-fuel:\n"
