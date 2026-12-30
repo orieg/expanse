@@ -1,16 +1,25 @@
 //! Buffered-batch ascending iterators (issue #1871, shipped in #1923).
 //!
-//! [`SetIterBatched`] and [`MapIterBatched`] hold an inline buffer of up to
-//! `N` entries. `next()` reads `buf[cur]` while `cur < len`; when the buffer
+//! [`SetIterBatched`] and [`MapIterBatched`] hold an inline uninitialized
+//! buffer of up to `N` entries (`[MaybeUninit<...>; N]`, avoiding eager
+//! stack zero-initialization on construction). `next()` and
+//! [`SetIterBatched::peek`] read `buf[cur]` while `cur < len`; when the buffer
 //! is drained, an out-of-line `refill` walks the trie with the forward-only
 //! run walker (`iter_runs::RunIter`, from #1697) and fills the next batch
-//! through `RunIter::fill`, which drains the common leaf cursors in a local
+//! through `RunIter::fill`, which drains the common leaf cursors (including
+//! out-of-line `drain_bitmap_map` and zero-SWAR `drain_bitmap_set`) in a local
 //! loop.
-//! That walker reads runs of single-key immediate siblings and map bitmap
+//! That walker reads runs of single-key immediate siblings and map/set bitmap
 //! leaves in place, which [`RawIter`](crate::iter::RawIter)'s leaf cursor
 //! does not. The per-key path is therefore a compare, a load and an
 //! increment, and the walker's run states live in `refill` rather than in
 //! `next()`.
+//!
+//! [`SetIterBatched`] additionally exposes buffered slice/cursor methods
+//! ([`SetIterBatched::as_slice`], [`SetIterBatched::fill_buf`],
+//! [`SetIterBatched::consume`], and [`SetIterBatched::peek`]) so set-algebra
+//! merges can inspect the next key without wrapping in [`core::iter::Peekable`]
+//! and drain contiguous buffered tails in bulk.
 //!
 //! These types sit **beside** [`SetIter`](crate::set::SetIter) and
 //! [`MapIter`](crate::map::MapIter); neither existing `next()` path changes.
@@ -30,6 +39,8 @@
 //! [`ExpanseSet::iter_batched`]: crate::set::ExpanseSet::iter_batched
 //! [`ExpanseMap::iter_batched`]: crate::map::ExpanseMap::iter_batched
 
+use core::mem::MaybeUninit;
+
 use crate::iter_runs::RunIter;
 use crate::types::Key;
 
@@ -46,26 +57,48 @@ pub const DEFAULT_BATCH: usize = 64;
 /// Fused: once `next()` returns `None` it keeps returning `None`.
 pub struct SetIterBatched<'a, const N: usize = DEFAULT_BATCH> {
     _set: core::marker::PhantomData<&'a crate::set::ExpanseSet>,
-    /// Next buffered index to yield. Invariant: `cur <= len <= N`.
+    /// Next buffered index to yield. Invariant: `cur <= len <= N`, and
+    /// `keys[..len]` is initialized.
     cur: usize,
-    /// Number of keys buffered by the last refill.
+    /// Number of keys initialized by the last refill (`len <= N`).
     len: usize,
     raw: RunIter<false>,
-    keys: [Key; N],
+    keys: [MaybeUninit<Key>; N],
 }
 
 impl<'a, const N: usize> SetIterBatched<'a, N> {
-    /// Wraps a forward run walker. The buffer starts empty, so the first
-    /// `next()` performs the first refill.
+    /// Wraps a forward run walker. The buffer starts empty (`cur = 0, len = 0`),
+    /// so the first read performs the first refill without eagerly zeroing `keys`.
+    #[inline]
     pub(crate) fn new(raw: RunIter<false>) -> Self {
         const { assert!(N > 0, "batch size must be at least 1") };
+        #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
+        let keys = [MaybeUninit::uninit(); N];
+        #[cfg(feature = "ablation-zeroinit-iter-batch")]
+        let keys = [MaybeUninit::new(0); N];
         Self {
             _set: core::marker::PhantomData,
             cur: 0,
             len: 0,
             raw,
-            keys: [0; N],
+            keys,
         }
+    }
+
+    /// Refills `keys[..n]` from the underlying walker and resets `cur = 0`.
+    #[inline(never)]
+    fn refill_buf(&mut self) {
+        let keys = &mut self.keys;
+        let n = self.raw.fill(N, |i, k, _| {
+            debug_assert!(i < N);
+            // SAFETY: `fill` passes indices `i < N` (`cap == N`).
+            unsafe {
+                (*keys.get_unchecked_mut(i)).write(k);
+            }
+        });
+        debug_assert!(n <= N);
+        self.cur = 0;
+        self.len = n;
     }
 
     /// Fills the buffer from the trie walk and yields its first key.
@@ -74,19 +107,86 @@ impl<'a, const N: usize> SetIterBatched<'a, N> {
     /// at every call site, including inside `Peekable`.
     #[inline(never)]
     fn refill_next(&mut self) -> Option<Key> {
-        let keys = &mut self.keys;
-        let n = self.raw.fill(N, |i, k, _| {
-            debug_assert!(i < N);
-            // SAFETY: `fill` passes indices below its `cap`, `N`.
-            unsafe { *keys.get_unchecked_mut(i) = k };
-        });
-        self.len = n;
-        if n == 0 {
-            self.cur = 0;
+        self.refill_buf();
+        if self.len == 0 {
             return None;
         }
         self.cur = 1;
-        Some(self.keys[0])
+        // SAFETY: `self.len >= 1`, so slot 0 was initialized by `refill_buf`.
+        Some(unsafe { (*self.keys.get_unchecked(0)).assume_init_read() })
+    }
+
+    /// Fills the buffer from the trie walk and returns its first key without
+    /// consuming it (`cur` stays `0`).
+    #[inline(never)]
+    fn refill_peek(&mut self) -> Option<Key> {
+        self.refill_buf();
+        if self.len == 0 {
+            return None;
+        }
+        // SAFETY: `self.len >= 1`, so slot 0 was initialized by `refill_buf`.
+        Some(unsafe { (*self.keys.get_unchecked(0)).assume_init_read() })
+    }
+
+    /// Returns the currently buffered, unconsumed ascending keys without
+    /// walking the trie.
+    ///
+    /// May return an empty slice either when the current batch has been
+    /// consumed or when the iterator is exhausted; call [`Self::fill_buf`] to
+    /// refill when empty.
+    #[inline(always)]
+    #[must_use]
+    pub fn as_slice(&self) -> &[Key] {
+        debug_assert!(self.cur <= self.len && self.len <= N);
+        // SAFETY: `0 <= self.cur <= self.len <= N`, and `keys[..self.len]` was
+        // initialized by `refill_buf` (`MaybeUninit<Key>` has identical layout
+        // to `Key`).
+        unsafe {
+            core::slice::from_raw_parts(
+                self.keys.as_ptr().cast::<Key>().add(self.cur),
+                self.len - self.cur,
+            )
+        }
+    }
+
+    /// Returns the buffered ascending keys, refilling out of line if the
+    /// current batch is empty. An empty returned slice means the iterator is
+    /// exhausted.
+    #[inline]
+    pub fn fill_buf(&mut self) -> &[Key] {
+        if self.cur >= self.len {
+            self.refill_buf();
+        }
+        self.as_slice()
+    }
+
+    /// Marks `amt` keys at the front of [`Self::as_slice`] as consumed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `amt > self.as_slice().len()`.
+    #[inline(always)]
+    pub fn consume(&mut self, amt: usize) {
+        assert!(
+            amt <= self.len - self.cur,
+            "SetIterBatched::consume({amt}) exceeds buffered slice length {}",
+            self.len - self.cur
+        );
+        self.cur += amt;
+    }
+
+    /// Returns the next ascending key without advancing the iterator,
+    /// avoiding [`core::iter::Peekable`]'s extra `Option<Option<Key>>` wrapper.
+    #[inline(always)]
+    pub fn peek(&mut self) -> Option<Key> {
+        if self.cur < self.len {
+            debug_assert!(self.len <= N);
+            // SAFETY: `cur < len <= N` and `keys[..len]` was initialized by
+            // `refill_buf`.
+            Some(unsafe { (*self.keys.get_unchecked(self.cur)).assume_init_read() })
+        } else {
+            self.refill_peek()
+        }
     }
 }
 
@@ -97,10 +197,10 @@ impl<const N: usize> Iterator for SetIterBatched<'_, N> {
     fn next(&mut self) -> Option<Key> {
         if self.cur < self.len {
             debug_assert!(self.len <= N);
-            // SAFETY: `cur < len` and `refill_next` only ever sets
+            // SAFETY: `cur < len` and `refill_buf` only ever sets
             // `len <= N` (`RunIter::fill` returns at most its `cap`, `N`),
-            // so `cur < N` is in bounds of `keys: [Key; N]`.
-            let k = unsafe { *self.keys.get_unchecked(self.cur) };
+            // initializing `keys[..len]`.
+            let k = unsafe { (*self.keys.get_unchecked(self.cur)).assume_init_read() };
             self.cur += 1;
             Some(k)
         } else {
@@ -119,29 +219,36 @@ impl<const N: usize> core::iter::FusedIterator for SetIterBatched<'_, N> {}
 /// Fused: once `next()` returns `None` it keeps returning `None`.
 pub struct MapIterBatched<'a, const N: usize = DEFAULT_BATCH> {
     _map: core::marker::PhantomData<&'a crate::map::ExpanseMap>,
-    /// Next buffered index to yield. Invariant: `cur <= len <= N`.
+    /// Next buffered index to yield. Invariant: `cur <= len <= N`, and
+    /// `keys[..len]` / `vals[..len]` are initialized.
     cur: usize,
-    /// Number of entries buffered by the last refill.
+    /// Number of entries initialized by the last refill (`len <= N`).
     len: usize,
     raw: RunIter<true>,
     /// Buffered keys; `vals[i]` is the value of `keys[i]`. Two arrays rather
     /// than one of pairs, so an element is addressed with an 8-byte scale.
-    keys: [Key; N],
-    vals: [u64; N],
+    keys: [MaybeUninit<Key>; N],
+    vals: [MaybeUninit<u64>; N],
 }
 
 impl<'a, const N: usize> MapIterBatched<'a, N> {
-    /// Wraps a forward run walker. The buffer starts empty, so the first
-    /// `next()` performs the first refill.
+    /// Wraps a forward run walker. The buffer starts empty (`cur = 0, len = 0`),
+    /// so the first `next()` performs the first refill without eagerly zeroing
+    /// `keys` or `vals`.
+    #[inline]
     pub(crate) fn new(raw: RunIter<true>) -> Self {
         const { assert!(N > 0, "batch size must be at least 1") };
+        #[cfg(not(feature = "ablation-zeroinit-iter-batch"))]
+        let (keys, vals) = ([MaybeUninit::uninit(); N], [MaybeUninit::uninit(); N]);
+        #[cfg(feature = "ablation-zeroinit-iter-batch")]
+        let (keys, vals) = ([MaybeUninit::new(0); N], [MaybeUninit::new(0); N]);
         Self {
             _map: core::marker::PhantomData,
             cur: 0,
             len: 0,
             raw,
-            keys: [0; N],
-            vals: [0; N],
+            keys,
+            vals,
         }
     }
 
@@ -153,17 +260,24 @@ impl<'a, const N: usize> MapIterBatched<'a, N> {
             debug_assert!(i < N);
             // SAFETY: `fill` passes indices below its `cap`, `N`.
             unsafe {
-                *keys.get_unchecked_mut(i) = k;
-                *vals.get_unchecked_mut(i) = v;
+                (*keys.get_unchecked_mut(i)).write(k);
+                (*vals.get_unchecked_mut(i)).write(v);
             }
         });
+        debug_assert!(n <= N);
         self.len = n;
         if n == 0 {
             self.cur = 0;
             return None;
         }
         self.cur = 1;
-        Some((self.keys[0], self.vals[0]))
+        // SAFETY: `n >= 1`, so slot 0 of both `keys` and `vals` was initialized above.
+        Some(unsafe {
+            (
+                (*self.keys.get_unchecked(0)).assume_init_read(),
+                (*self.vals.get_unchecked(0)).assume_init_read(),
+            )
+        })
     }
 }
 
@@ -176,11 +290,11 @@ impl<const N: usize> Iterator for MapIterBatched<'_, N> {
             debug_assert!(self.len <= N);
             // SAFETY: `cur < len` and `refill_next` only ever sets
             // `len <= N` (`RunIter::fill` returns at most its `cap`, `N`),
-            // so `cur < N` is in bounds of `keys` and `vals`.
+            // initializing `keys[..len]` and `vals[..len]`.
             let e = unsafe {
                 (
-                    *self.keys.get_unchecked(self.cur),
-                    *self.vals.get_unchecked(self.cur),
+                    (*self.keys.get_unchecked(self.cur)).assume_init_read(),
+                    (*self.vals.get_unchecked(self.cur)).assume_init_read(),
                 )
             };
             self.cur += 1;
@@ -192,3 +306,183 @@ impl<const N: usize> Iterator for MapIterBatched<'_, N> {
 }
 
 impl<const N: usize> core::iter::FusedIterator for MapIterBatched<'_, N> {}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(not(feature = "std"))]
+    use alloc::vec::Vec;
+    #[cfg(feature = "std")]
+    use std::vec::Vec;
+
+    use crate::map::ExpanseMap;
+    use crate::set::ExpanseSet;
+
+    fn drain_via_slice_and_peek<const N: usize>(set: &ExpanseSet) -> Vec<u64> {
+        let mut it = set.iter_batched_n::<N>();
+        let mut out = Vec::new();
+        let mut step = 0usize;
+        loop {
+            match step % 3 {
+                0 => {
+                    let Some(k) = it.peek() else {
+                        assert!(it.as_slice().is_empty());
+                        assert_eq!(it.next(), None);
+                        break;
+                    };
+                    assert_eq!(it.peek(), Some(k));
+                    assert_eq!(it.as_slice().first().copied(), Some(k));
+                    assert_eq!(it.next(), Some(k));
+                    out.push(k);
+                }
+                1 => {
+                    let buf = it.fill_buf();
+                    if buf.is_empty() {
+                        assert_eq!(it.peek(), None);
+                        break;
+                    }
+                    let take = (buf.len() / 2).max(1);
+                    out.extend_from_slice(&buf[..take]);
+                    it.consume(take);
+                }
+                _ => {
+                    let Some(k) = it.next() else {
+                        assert!(it.fill_buf().is_empty());
+                        break;
+                    };
+                    out.push(k);
+                }
+            }
+            step += 1;
+        }
+        out
+    }
+
+    /// Miri-compatible test covering `MaybeUninit` initialization boundaries,
+    /// zero-SWAR `drain_bitmap_set` (full 64-bit words, guaranteed-fit partial
+    /// words, and `avail < 64` high-bit boundary words where
+    /// `64 - leading_zeros(w) > avail` with both `popcount <= avail` and
+    /// `popcount > avail`), `as_slice`, `fill_buf`, `consume`, and `peek`.
+    #[test]
+    fn maybe_uninit_and_bitmap_set_cursor_parity() {
+        let mut set = ExpanseSet::new();
+        let mut map = ExpanseMap::new();
+        // 1a. True skipping 256-key LeafBitmap1 (`0xCAFE_BEEF_1234_0000..+256`
+        //     whose nearest sibling differs in the top byte, so the leaf skips
+        //     intermediate levels and stays a `LeafBitmap1(256)`).
+        for k in 0..256u64 {
+            let sk = 0xCAFE_BEEF_1234_0000 | k;
+            set.insert(sk);
+            map.insert(sk, !sk);
+        }
+        // 1b. Non-full 192-key LeafBitmap1 (`words[0..3] == u64::MAX`,
+        //     `words[3] == 0`, so `pop < 256` stays `LeafBitmap1` at level 1
+        //     and hits the `w == u64::MAX && avail >= 64` fast path).
+        for k in 0x1000u64..(0x1000 + 192) {
+            set.insert(k);
+            map.insert(k, !k);
+        }
+        set.insert(0x9000_0000);
+        map.insert(0x9000_0000, !0x9000_0000);
+        // 2a. Partial LeafBitmap1 (`pop = 40 > LEAF1_CAP`, strided keys across
+        //     words 0..4 with word 2 left empty).
+        for i in 0..20u64 {
+            let k0 = 0x2000 | (i * 3);
+            let k3 = 0x2000 | 192 | (i * 3);
+            set.insert(k0);
+            set.insert(k3);
+            map.insert(k0, !k0);
+            map.insert(k3, !k3);
+        }
+        // 2b. High-bit sparse word inside a `LeafBitmap1` (`0x4000` leaf:
+        //     34 keys in word 0 + `{0, 63}` in word 1, so under `N = 40`,
+        //     draining word 0 leaves `avail = 6 < 64`, while word 1 has
+        //     `64 - leading_zeros(w) = 64 > avail` yet `popcount(w) = 2 < avail`).
+        for b in 0..34u64 {
+            let k = 0x4000 | b;
+            set.insert(k);
+            map.insert(k, !k);
+        }
+        for &b in &[64u64, 127u64, 128u64, 191u64] {
+            let k = 0x4000 | b;
+            set.insert(k);
+            map.insert(k, !k);
+        }
+        // 3. Linear leaf (`pop = 10`) and single-key immediates.
+        for i in 0..10u64 {
+            let k = 0x3000 | (i * 5);
+            set.insert(k);
+            map.insert(k, !k);
+        }
+        for i in 0..16u64 {
+            let k = (i + 1) << 48;
+            set.insert(k);
+            map.insert(k, !k);
+        }
+        // 4. Non-skipping level-1 FullExpanse (`0..256` alongside `256`).
+        for k in 0..=256u64 {
+            set.insert(k);
+            map.insert(k, !k);
+        }
+
+        let want_s: Vec<u64> = set.iter().collect();
+        let want_m: Vec<(u64, u64)> = map.iter().collect();
+
+        assert_eq!(drain_via_slice_and_peek::<1>(&set), want_s);
+        assert_eq!(drain_via_slice_and_peek::<3>(&set), want_s);
+        assert_eq!(drain_via_slice_and_peek::<16>(&set), want_s);
+        assert_eq!(drain_via_slice_and_peek::<40>(&set), want_s);
+        assert_eq!(drain_via_slice_and_peek::<64>(&set), want_s);
+        assert_eq!(drain_via_slice_and_peek::<97>(&set), want_s);
+
+        assert_eq!(map.iter_batched_n::<1>().collect::<Vec<_>>(), want_m);
+        assert_eq!(map.iter_batched_n::<16>().collect::<Vec<_>>(), want_m);
+        assert_eq!(map.iter_batched_n::<40>().collect::<Vec<_>>(), want_m);
+        assert_eq!(map.iter_batched().collect::<Vec<_>>(), want_m);
+
+        // Empty set/map never reads uninitialized slots.
+        let empty_s = ExpanseSet::new();
+        let mut eit = empty_s.iter_batched();
+        assert_eq!(eit.as_slice(), &[]);
+        assert_eq!(eit.peek(), None);
+        assert_eq!(eit.fill_buf(), &[]);
+        eit.consume(0);
+        assert_eq!(eit.next(), None);
+
+        let empty_m = ExpanseMap::new();
+        assert_eq!(empty_m.iter_batched().next(), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds buffered slice length")]
+    fn consume_past_buffered_len_panics() {
+        let mut set = ExpanseSet::new();
+        for k in 0..10u64 {
+            set.insert(k);
+        }
+        let mut it = set.iter_batched_n::<4>();
+        assert_eq!(it.fill_buf().len(), 4);
+        it.consume(5);
+    }
+
+    /// Runs under default, `--features ablation-zeroinit-iter-batch`,
+    /// `--features ablation-naive-bitmap-set`, and both combined.
+    #[test]
+    fn ablation_iter_batch_inverses_parity() {
+        let mut set = ExpanseSet::new();
+        let mut map = ExpanseMap::new();
+        for k in 0..256u64 {
+            let sk = 0xCAFE_BEEF_1234_0000 | k;
+            set.insert(sk);
+            map.insert(sk, !sk);
+        }
+        for k in 0..300u64 {
+            set.insert(k * 3);
+            map.insert(k * 3, !(k * 3));
+        }
+        let want_s: Vec<u64> = set.iter().collect();
+        let want_m: Vec<(u64, u64)> = map.iter().collect();
+        assert_eq!(drain_via_slice_and_peek::<40>(&set), want_s);
+        assert_eq!(set.iter_batched().collect::<Vec<_>>(), want_s);
+        assert_eq!(map.iter_batched().collect::<Vec<_>>(), want_m);
+    }
+}

@@ -1140,21 +1140,28 @@ impl<const MAP: bool> RunIter<MAP> {
                     word_idx,
                     prefix,
                 } => {
-                    while *word_idx < 4 && n < cap {
-                        let wi = *word_idx as usize;
-                        let mut w = words[wi];
-                        let hi = (*word_idx as u64) << 6;
-                        while w != 0 && n < cap {
-                            let bit = w.trailing_zeros();
-                            w &= w - 1;
-                            put(n, *prefix | hi | u64::from(bit), 0);
-                            n += 1;
+                    #[cfg(not(feature = "ablation-naive-bitmap-set"))]
+                    {
+                        n = Self::drain_bitmap_set(words, word_idx, *prefix, n, cap, &mut put);
+                    }
+                    #[cfg(feature = "ablation-naive-bitmap-set")]
+                    {
+                        while *word_idx < 4 && n < cap {
+                            let wi = *word_idx as usize;
+                            let mut w = words[wi];
+                            let hi = (*word_idx as u64) << 6;
+                            while w != 0 && n < cap {
+                                let bit = w.trailing_zeros();
+                                w &= w - 1;
+                                put(n, *prefix | hi | u64::from(bit), 0);
+                                n += 1;
+                            }
+                            words[wi] = w;
+                            if w != 0 {
+                                break;
+                            }
+                            *word_idx += 1;
                         }
-                        words[wi] = w;
-                        if w != 0 {
-                            break;
-                        }
-                        *word_idx += 1;
                     }
                 }
                 _ => {}
@@ -1232,6 +1239,76 @@ impl<const MAP: bool> RunIter<MAP> {
         *bits = b;
         *value = val;
         *base = bs;
+        n
+    }
+
+    /// Drains a forward set bitmap leaf (`LeafBitmap1`) into `put` from
+    /// position `n` until `cap` or the leaf's end, and returns the new
+    /// position.
+    ///
+    /// Uses zero `u64::count_ones()` calls so baseline `x86-64-v1` builds
+    /// (without `+popcnt`) never emit a SWAR popcount sequence per word:
+    /// - Full 64-key words (`w == u64::MAX && avail >= 64`) copy in a
+    ///   fixed-length `0..64` loop with zero data-dependent bit guards.
+    /// - Guaranteed-fit partial words (`avail >= 64 || 64 - w.leading_zeros() <= avail`)
+    ///   run a single-condition `while w != 0` loop without testing `n < cap`
+    ///   per bit (`avail >= 64` holds at `n == 0` on every 64-key refill in
+    ///   one compare, and `64 - leading_zeros(w)` uses `BSR` as an exact upper
+    ///   bound on set bits in `w != 0`).
+    /// - Boundary words (`avail < 64` and `64 - leading_zeros(w) > avail`)
+    ///   fall back to `while w != 0 && n < cap`, advancing `*word_idx` iff
+    ///   `w` drains to zero.
+    ///
+    /// Kept out of line (like [`Self::drain_bitmap_map`]) so the other arms of
+    /// [`Self::fill`] compile unchanged.
+    #[cfg(not(feature = "ablation-naive-bitmap-set"))]
+    #[inline(never)]
+    fn drain_bitmap_set(
+        words: &mut [u64; 4],
+        word_idx: &mut u8,
+        prefix: Key,
+        mut n: usize,
+        cap: usize,
+        put: &mut impl FnMut(usize, Key, u64),
+    ) -> usize {
+        while *word_idx < 4 && n < cap {
+            let wi = *word_idx as usize;
+            let mut w = words[wi];
+            if w == 0 {
+                *word_idx += 1;
+                continue;
+            }
+            let base = prefix | (u64::from(*word_idx) << 6);
+            let avail = cap - n;
+            if w == u64::MAX && avail >= 64 {
+                for b in 0..64 {
+                    put(n + b, base | b as u64, 0);
+                }
+                words[wi] = 0;
+                n += 64;
+                *word_idx += 1;
+            } else if avail >= 64 || (64 - w.leading_zeros() as usize) <= avail {
+                while w != 0 {
+                    let bit = w.trailing_zeros();
+                    w &= w - 1;
+                    put(n, base | u64::from(bit), 0);
+                    n += 1;
+                }
+                words[wi] = 0;
+                *word_idx += 1;
+            } else {
+                while w != 0 && n < cap {
+                    let bit = w.trailing_zeros();
+                    w &= w - 1;
+                    put(n, base | u64::from(bit), 0);
+                    n += 1;
+                }
+                words[wi] = w;
+                if w == 0 {
+                    *word_idx += 1;
+                }
+            }
+        }
         n
     }
 

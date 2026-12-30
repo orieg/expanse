@@ -122,7 +122,12 @@ within the run-to-run band — see §2 sanity gate)*:
 **3.84× slower** (sparse 10⁷), and native beats Roaring on **15 of 48** symmetric
 cells (small-N across distributions and all large-N zipfian). Composed is the
 largest loss (to **1413×**, AND-NOT dense 10⁷). All 54 cells are in
-[`results/baseline_boolean.json`](results/baseline_boolean.json).
+[`results/baseline_boolean.json`](results/baseline_boolean.json). *(Note per
+AGENTS.md §8.7 / §8.10: `results/baseline_boolean.json` was measured at
+`9c0026c8` before `expanse_or_count` adopted `ExpanseSet::iter_batched()` under
+[#1871](https://github.com/orieg/expanse/issues/1871); wall-clock re-measurement
+of the `composed` `OR` cardinality cells is deferred pending a reference-host
+`search_boolean` run.)*
 
 **Materialization (#348) — the result set built, at N=10⁷** — `v2` direct
 emission / `v1` pre-#348 ordered-merge + `insert` / `roaring` bitmap:
