@@ -1602,11 +1602,15 @@ macro_rules! lockstep_sweep {
 
 /// Set-flavor lockstep descent: groups of `G`, read-hint mode `PF`.
 ///
+/// Kept `#[inline(never)]` so length-dispatched callers (`test_set_batch`,
+/// `ExpanseSet::contains_batch`) do not merge this driver's 2,048 B (`G = 64`)
+/// stack frame with `walk_set_batch::<8>`'s 256 B frame under ThinLTO.
+///
 /// # Safety
 ///
 /// Same contract as [`test_set`].
 #[doc(hidden)]
-#[inline]
+#[inline(never)]
 pub unsafe fn test_set_batch_lockstep<const G: usize, const PF: u8>(
     root: &Edge,
     keys: &[Key],
@@ -1618,11 +1622,14 @@ pub unsafe fn test_set_batch_lockstep<const G: usize, const PF: u8>(
 
 /// Map-flavor lockstep descent: groups of `G`, read-hint mode `PF`.
 ///
+/// Kept `#[inline(never)]` for the same frame-isolation reason as
+/// [`test_set_batch_lockstep`].
+///
 /// # Safety
 ///
 /// Same contract as [`get_map`].
 #[doc(hidden)]
-#[inline]
+#[inline(never)]
 pub unsafe fn get_map_batch_lockstep<const G: usize, const PF: u8>(
     root: &Edge,
     keys: &[Key],
