@@ -2161,6 +2161,101 @@ fn set32_range(set: ExpanseSet32) -> u64 {
     black_box(sink)
 }
 
+fn built_set32_skip(dist: &str) -> (ExpanseSet32, Vec<Key32>) {
+    let mut ks = keys32(dist);
+    let mut set = ExpanseSet32::new();
+    for &k in &ks {
+        set.insert(k);
+    }
+    ks.sort_unstable();
+    ks.dedup();
+    let targets: Vec<Key32> = ks.into_iter().step_by(4).take(500).collect();
+    assert_eq!(targets.len(), 500);
+    (set, targets)
+}
+
+fn built_map32_skip(dist: &str) -> (ExpanseMap32, Vec<Key32>) {
+    let mut ks = keys32(dist);
+    let mut map = ExpanseMap32::new();
+    for (i, &k) in ks.iter().enumerate() {
+        map.insert(k, (i * 3) as Value32);
+    }
+    ks.sort_unstable();
+    ks.dedup();
+    let targets: Vec<Key32> = ks.into_iter().step_by(4).take(500).collect();
+    assert_eq!(targets.len(), 500);
+    (map, targets)
+}
+
+// Paired 32-bit skip-scan arms (#1962): stateless root re-descent
+// (`next_at_or_after`) vs stateful tightest-ancestor cursor (`advance_to`)
+// over identical ascending stride-4 target streams.
+#[library_benchmark]
+#[bench::sequential(args = ("sequential",), setup = built_set32_skip)]
+#[bench::clustered(args = ("clustered",), setup = built_set32_skip)]
+#[bench::random(args = ("random",), setup = built_set32_skip)]
+fn set32_cursor_advance_stateless(built: (ExpanseSet32, Vec<Key32>)) -> u64 {
+    let (set, targets) = built;
+    let mut sink = 0u64;
+    for &t in &targets {
+        if let Some(k) = set.next_at_or_after(black_box(t)) {
+            sink = sink.wrapping_add(u64::from(k));
+        }
+    }
+    core::mem::forget(set);
+    black_box(sink)
+}
+
+#[library_benchmark]
+#[bench::sequential(args = ("sequential",), setup = built_set32_skip)]
+#[bench::clustered(args = ("clustered",), setup = built_set32_skip)]
+#[bench::random(args = ("random",), setup = built_set32_skip)]
+fn set32_cursor_advance(built: (ExpanseSet32, Vec<Key32>)) -> u64 {
+    let (set, targets) = built;
+    let mut sink = 0u64;
+    let mut cur = set.cursor();
+    for &t in &targets {
+        if let Some(k) = cur.advance_to(black_box(t)) {
+            sink = sink.wrapping_add(u64::from(k));
+        }
+    }
+    core::mem::forget(set);
+    black_box(sink)
+}
+
+#[library_benchmark]
+#[bench::sequential(args = ("sequential",), setup = built_map32_skip)]
+#[bench::clustered(args = ("clustered",), setup = built_map32_skip)]
+#[bench::random(args = ("random",), setup = built_map32_skip)]
+fn map32_cursor_advance_stateless(built: (ExpanseMap32, Vec<Key32>)) -> u64 {
+    let (map, targets) = built;
+    let mut sink = 0u64;
+    for &t in &targets {
+        if let Some((k, v)) = map.next_at_or_after(black_box(t)) {
+            sink = sink.wrapping_add(u64::from(k) ^ u64::from(v));
+        }
+    }
+    core::mem::forget(map);
+    black_box(sink)
+}
+
+#[library_benchmark]
+#[bench::sequential(args = ("sequential",), setup = built_map32_skip)]
+#[bench::clustered(args = ("clustered",), setup = built_map32_skip)]
+#[bench::random(args = ("random",), setup = built_map32_skip)]
+fn map32_cursor_advance(built: (ExpanseMap32, Vec<Key32>)) -> u64 {
+    let (map, targets) = built;
+    let mut sink = 0u64;
+    let mut cur = map.cursor();
+    for &t in &targets {
+        if let Some((k, v)) = cur.advance_to(black_box(t)) {
+            sink = sink.wrapping_add(u64::from(k) ^ u64::from(v));
+        }
+    }
+    core::mem::forget(map);
+    black_box(sink)
+}
+
 // Scattered and sequential removals on ExpanseMap32 and ExpanseSet32:
 // guards 32-bit removal descent and demotion unrolls (#617).
 #[library_benchmark]
@@ -5608,6 +5703,10 @@ library_benchmark_group!(
         map32_for_each_range,
         set32_iterate,
         set32_range,
+        set32_cursor_advance_stateless,
+        set32_cursor_advance,
+        map32_cursor_advance_stateless,
+        map32_cursor_advance,
         map32_remove,
         set32_remove,
         sync32_map_write,
