@@ -110,12 +110,12 @@ pub fn to_roaring(v: &[u64]) -> RoaringTreemap {
 // engine using it as a posting-list backend must do.
 // ------------------------------------------------------------------------
 
-/// Intersection cardinality via a sorted lockstep merge of both iterators.
-/// O(|a| + |b|) with cheap iterator steps (no root re-descent) — the right
+/// Intersection cardinality via a sorted lockstep merge of both batched iterators.
+/// O(|a| + |b|) with cheap buffered iterator steps (no root re-descent) — the right
 /// strategy when the two lists are of similar size.
 pub fn expanse_and_merge(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
-    let mut ia = a.iter();
-    let mut ib = b.iter();
+    let mut ia = a.iter_batched();
+    let mut ib = b.iter_batched();
     let mut count = 0u64;
     let (mut x, mut y) = (ia.next(), ib.next());
     while let (Some(xv), Some(yv)) = (x, y) {
@@ -176,10 +176,10 @@ pub fn expanse_and_count(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
     }
 }
 
-/// Union cardinality via a sorted merge of both ascending iterators.
+/// Union cardinality via a sorted merge of both ascending batched iterators (#1871).
 pub fn expanse_or_count(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
-    let mut ia = a.iter().peekable();
-    let mut ib = b.iter().peekable();
+    let mut ia = a.iter_batched().peekable();
+    let mut ib = b.iter_batched().peekable();
     let mut count = 0u64;
     loop {
         match (ia.peek(), ib.peek()) {
@@ -208,10 +208,10 @@ pub fn expanse_or_count(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
     count
 }
 
-/// Difference cardinality (|a \ b|): walk `a`, probe each element in `b`.
+/// Difference cardinality (|a \ b|): walk `a` via `iter_batched`, probe each element in `b`.
 pub fn expanse_andnot_count(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
     let mut count = 0u64;
-    for x in a.iter() {
+    for x in a.iter_batched() {
         if !b.contains(x) {
             count += 1;
         }
@@ -283,7 +283,7 @@ pub fn expanse_andnot_build(a: &ExpanseSet, b: &ExpanseSet) -> ExpanseSet {
 /// `insert` each surviving key into a fresh set. Kept as a before/after arm.
 pub fn expanse_and_build_v1(a: &ExpanseSet, b: &ExpanseSet) -> ExpanseSet {
     let mut out = ExpanseSet::new();
-    let (mut ia, mut ib) = (a.iter(), b.iter());
+    let (mut ia, mut ib) = (a.iter_batched(), b.iter_batched());
     let (mut x, mut y) = (ia.next(), ib.next());
     while let (Some(xv), Some(yv)) = (x, y) {
         match xv.cmp(&yv) {
@@ -302,7 +302,7 @@ pub fn expanse_and_build_v1(a: &ExpanseSet, b: &ExpanseSet) -> ExpanseSet {
 /// OR result via the pre-#348 ordered-merge + `insert` path.
 pub fn expanse_or_build_v1(a: &ExpanseSet, b: &ExpanseSet) -> ExpanseSet {
     let mut out = ExpanseSet::new();
-    let (mut ia, mut ib) = (a.iter(), b.iter());
+    let (mut ia, mut ib) = (a.iter_batched(), b.iter_batched());
     let (mut x, mut y) = (ia.next(), ib.next());
     loop {
         match (x, y) {
@@ -338,7 +338,7 @@ pub fn expanse_or_build_v1(a: &ExpanseSet, b: &ExpanseSet) -> ExpanseSet {
 /// AND-NOT result via the pre-#348 ordered-merge + `insert` path.
 pub fn expanse_andnot_build_v1(a: &ExpanseSet, b: &ExpanseSet) -> ExpanseSet {
     let mut out = ExpanseSet::new();
-    let (mut ia, mut ib) = (a.iter(), b.iter());
+    let (mut ia, mut ib) = (a.iter_batched(), b.iter_batched());
     let (mut x, mut y) = (ia.next(), ib.next());
     loop {
         match (x, y) {
