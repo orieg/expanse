@@ -218,11 +218,11 @@ current leaf, holding `Edge32` by value and leaves by arena handle rather than r
 pointers. `iter`/`range` on both containers and `next` on both cursors run on it, so a
 step is a leaf index bump or one child lookup at a branch already in hand.
 
-A **skip** is the remaining gap: `advance_to` keeps its monotone no-op short-circuit but
-otherwise abandons the held path and re-seeks from the root through the stateless
-`first`/`next` primitives, where the 64-bit cursor repositions the path it already holds
-(`RawIter::seek_forward`). Teaching `RawIter32` the same tightest-re-descent
-repositioning is what closes the last of the parity.
+Forward skips (`advance_to`) are path-reusing as well (#1962): `advance_to` keeps its
+monotone no-op short-circuit (`target <= current`) and otherwise repositions the held
+`RawIter32` descent stack in place via `RawIter32::seek_forward` — leaf-locally when
+`target` lies inside the current leaf's expanse, or from the deepest covering `Frame32`
+ancestor on the stack, matching 64-bit `RawIter::seek_forward` parity.
 
 Ordered iteration over a 2,000-entry `ExpanseMap32`, retired instructions for the whole
 walk:

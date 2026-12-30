@@ -1158,8 +1158,8 @@
         "structure": "ExpanseSet32",
         "keys": 10000,
         "keygen": "1_700_000_000 + i",
-        "bytes_per_key": 0.3152,
-        "mem_used_bytes": 3152
+        "bytes_per_key": 0.0656,
+        "mem_used_bytes": 656
       },
       {
         "workload": "Sparse CAN-Bus 29-bit Identifiers",

@@ -30,8 +30,39 @@ use std::collections::{BTreeMap, BTreeSet};
 enum Op {
     Insert(u32),
     Remove(u32),
+    FillBlock(u32),
+    RemoveRange(u32, u32),
     Get(u32),
     Audit,
+}
+
+/// Level-1 256-key block bases aligned to `0x..00`, shared across [`Op::FillBlock`]
+/// and [`Op::RemoveRange`] so proptest routinely promotes level-1 set leaves to
+/// `T_FULL` (`256` keys, `0 B` heap) and demotes them across all four survivor
+/// hysteresis bands (`0`, `1..=7`, `8..=48`, `49..=255`).
+fn block_base_strategy() -> impl Strategy<Value = u32> {
+    prop_oneof![
+        Just(0x0000_0000u32),
+        Just(0x0102_0300u32),
+        Just(0xAABB_0000u32),
+        Just(0x1122_0000u32),
+        Just(0x7777_0100u32),
+        Just(0xC0DE_0000u32),
+        Just(0xFFFF_FF00u32),
+    ]
+}
+
+fn range_strategy() -> impl Strategy<Value = (u32, u32)> {
+    prop_oneof![
+        (block_base_strategy(), 0u32..=255, 0u32..=255).prop_map(|(base, a, b)| {
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            (base | lo, base | hi)
+        }),
+        (block_base_strategy(), 0u32..=768, 0u32..=768).prop_map(|(base, a, b)| {
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            (base.saturating_add(lo), base.saturating_add(hi))
+        }),
+    ]
 }
 
 /// Keys biased toward the 32-bit structure's interesting regions, mirroring the
@@ -54,6 +85,8 @@ fn op_strategy() -> impl Strategy<Value = Op> {
     prop_oneof![
         4 => key_strategy().prop_map(Op::Insert),
         3 => key_strategy().prop_map(Op::Remove),
+        1 => block_base_strategy().prop_map(Op::FillBlock),
+        1 => range_strategy().prop_map(|(lo, hi)| Op::RemoveRange(lo, hi)),
         2 => key_strategy().prop_map(Op::Get),
         1 => Just(Op::Audit),
     ]
@@ -66,6 +99,24 @@ fn run_set(ops: &[Op]) {
         match *op {
             Op::Insert(k) => assert_eq!(set.insert(k), model.insert(k), "insert {k:#x}"),
             Op::Remove(k) => assert_eq!(set.remove(k), model.remove(&k), "remove {k:#x}"),
+            Op::FillBlock(prefix) => {
+                let base = prefix & !0xFF;
+                for b in 0u32..=255 {
+                    let k = base | b;
+                    assert_eq!(set.insert(k), model.insert(k), "fill insert {k:#x}");
+                }
+            }
+            Op::RemoveRange(a, b) => {
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                let expected: Vec<u32> = model.range(lo..=hi).copied().collect();
+                for &k in &expected {
+                    model.remove(&k);
+                }
+                let mut got = Vec::new();
+                let n = set.remove_range(lo..=hi, |k| got.push(k));
+                assert_eq!(n, expected.len(), "remove_range count {lo:#x}..={hi:#x}");
+                assert_eq!(got, expected, "remove_range keys {lo:#x}..={hi:#x}");
+            }
             Op::Get(k) => assert_eq!(set.contains(k), model.contains(&k), "contains {k:#x}"),
             Op::Audit => {
                 assert_eq!(set.len(), model.len(), "len");
@@ -76,8 +127,20 @@ fn run_set(ops: &[Op]) {
                 );
                 assert_eq!(set.first(), model.iter().next().copied(), "first");
                 assert_eq!(set.last(), model.iter().next_back().copied(), "last");
-                // Cursor navigation, which the fuzz targets do not reach.
-                for &probe in &[0u32, 1, 0x7FFF_FFFF, u32::MAX] {
+                // Cursor navigation + stateful `advance_to` skip-scan (`RawIter32::seek_forward`).
+                let probes = [
+                    0u32,
+                    1,
+                    0x0102_0300,
+                    0x0102_0380,
+                    0x7777_0123,
+                    0x7FFF_FFFF,
+                    0xAABB_002A,
+                    0xC0DE_00FE,
+                    u32::MAX,
+                ];
+                let mut cur = set.cursor();
+                for &probe in &probes {
                     // `next_after` is strict, so at u32::MAX there is no
                     // successor: `saturating_add` would make the model include
                     // the probe itself and disagree with a correct engine.
@@ -93,6 +156,11 @@ fn run_set(ops: &[Op]) {
                         set.prev_before(probe),
                         model.range(..probe).next_back().copied(),
                         "prev_before {probe:#x}"
+                    );
+                    assert_eq!(
+                        cur.advance_to(probe),
+                        model.range(probe..).next().copied(),
+                        "cursor advance_to {probe:#x}"
                     );
                 }
             }
@@ -125,6 +193,29 @@ fn run_map(ops: &[Op]) {
                 )
             }
             Op::Remove(k) => assert_eq!(map.remove(k), model.remove(&k), "remove {k:#x}"),
+            Op::FillBlock(prefix) => {
+                let base = prefix & !0xFF;
+                for b in 0u32..=255 {
+                    let k = base | b;
+                    assert_eq!(
+                        map.insert(k, val(k)),
+                        model.insert(k, val(k)),
+                        "fill insert {k:#x}"
+                    );
+                }
+            }
+            Op::RemoveRange(a, b) => {
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                let expected: Vec<(u32, u32)> =
+                    model.range(lo..=hi).map(|(&k, &v)| (k, v)).collect();
+                for &(k, _) in &expected {
+                    model.remove(&k);
+                }
+                let mut got = Vec::new();
+                let n = map.remove_range(lo..=hi, |k, v| got.push((k, v)));
+                assert_eq!(n, expected.len(), "remove_range count {lo:#x}..={hi:#x}");
+                assert_eq!(got, expected, "remove_range entries {lo:#x}..={hi:#x}");
+            }
             Op::Get(k) => assert_eq!(map.get(k), model.get(&k).copied(), "get {k:#x}"),
             Op::Audit => {
                 assert_eq!(map.len(), model.len(), "len");
@@ -138,6 +229,24 @@ fn run_map(ops: &[Op]) {
                 );
                 for (k, v) in &model {
                     assert_eq!(map.get(*k), Some(*v), "value for {k:#x}");
+                }
+                let mut cur = map.cursor();
+                for &probe in &[
+                    0u32,
+                    1,
+                    0x0102_0300,
+                    0x0102_0380,
+                    0x7777_0123,
+                    0x7FFF_FFFF,
+                    0xAABB_002A,
+                    0xC0DE_00FE,
+                    u32::MAX,
+                ] {
+                    assert_eq!(
+                        cur.advance_to(probe),
+                        model.range(probe..).next().map(|(&k, &v)| (k, v)),
+                        "map cursor advance_to {probe:#x}"
+                    );
                 }
             }
         }
@@ -179,9 +288,16 @@ proptest! {
     }
 
     #[test]
-    fn set32_from_sorted_iter_matches_insert_and_model(keys in prop::collection::vec(key_strategy(), 0..500)) {
-        let model: BTreeSet<u32> = keys.iter().copied().collect();
-        let built = ExpanseSet32::from_sorted_iter(keys.iter().copied());
+    fn set32_from_sorted_iter_matches_insert_and_model(
+        keys in prop::collection::vec(key_strategy(), 0..500),
+        full_blocks in prop::collection::vec(block_base_strategy(), 0..3),
+    ) {
+        let mut model: BTreeSet<u32> = keys.iter().copied().collect();
+        for base in full_blocks {
+            let aligned = base & !0xFF;
+            model.extend((0u32..=255).map(|b| aligned | b));
+        }
+        let built = ExpanseSet32::from_sorted_iter(model.iter().copied());
         assert_eq!(built.len(), model.len());
         assert!(built.iter().eq(model.iter().copied()));
         assert_eq!(built.live_allocs(), built.total_node_allocs());
@@ -231,6 +347,8 @@ fn shared_op_strategy() -> impl Strategy<Value = Op> {
     prop_oneof![
         5 => shared_key_strategy().prop_map(Op::Insert),
         3 => shared_key_strategy().prop_map(Op::Remove),
+        1 => prop_oneof![Just(0x0102_0300u32), Just(0xC0DE_0000u32)].prop_map(Op::FillBlock),
+        1 => range_strategy().prop_map(|(lo, hi)| Op::RemoveRange(lo, hi)),
         1 => shared_key_strategy().prop_map(Op::Get),
         1 => Just(Op::Audit),
     ]
@@ -258,6 +376,23 @@ fn run_shared_map(ops: &[Op]) {
             Op::Remove(k) => {
                 let got = w.try_remove(k).expect("remove");
                 assert_eq!(got, plain.remove(k), "remove {k:#x}");
+            }
+            Op::FillBlock(prefix) => {
+                let base = prefix & !0xFF;
+                for b in 0u32..=255 {
+                    let k = base | b;
+                    let v = val(k) ^ (i as u32 & 1);
+                    let got = w.try_insert(k, v).expect("fill insert");
+                    assert_eq!(got, plain.insert(k, v), "fill insert {k:#x}");
+                }
+            }
+            Op::RemoveRange(a, b) => {
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                let doomed: Vec<u32> = plain.range(lo..=hi).map(|(k, _)| k).collect();
+                for k in doomed {
+                    let got = w.try_remove(k).expect("range remove");
+                    assert_eq!(got, plain.remove(k), "range remove {k:#x}");
+                }
             }
             Op::Get(k) => {
                 let got = r.try_get(k).expect("no writer runs");
@@ -303,6 +438,22 @@ fn run_shared_set(ops: &[Op]) {
             Op::Remove(k) => {
                 let got = w.try_remove(k).expect("remove");
                 assert_eq!(got, plain.remove(k), "remove {k:#x}");
+            }
+            Op::FillBlock(prefix) => {
+                let base = prefix & !0xFF;
+                for b in 0u32..=255 {
+                    let k = base | b;
+                    let got = w.try_insert(k).expect("fill insert");
+                    assert_eq!(got, plain.insert(k), "fill insert {k:#x}");
+                }
+            }
+            Op::RemoveRange(a, b) => {
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                let doomed: Vec<u32> = plain.range(lo..=hi).collect();
+                for k in doomed {
+                    let got = w.try_remove(k).expect("range remove");
+                    assert_eq!(got, plain.remove(k), "range remove {k:#x}");
+                }
             }
             Op::Get(k) => {
                 let got = r.try_contains(k).expect("no writer runs");

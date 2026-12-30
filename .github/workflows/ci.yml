@@ -799,6 +799,23 @@ jobs:
               || { echo "::error::iter_batch::tests:: ran zero tests under --features $feat"; exit 1; }
           done
 
+      # Runtime execution of 32-bit FullExpanse and cursor seek_forward inverse
+      # ablations individually and combined (Refs #1962), kept on Linux
+      # `ablation-clippy` so `windows-latest` in `test` stays within budget.
+      - name: Test 32-bit FullExpanse and cursor seek_forward inverse ablations
+        run: |
+          for pair in \
+            "ablation-no-full-expanse32:trie32::tests::ablation_" \
+            "ablation-root-seek-cursor32:cursor32::tests::ablation_" \
+            "ablation-no-full-expanse32,ablation-root-seek-cursor32:ablation_"; do
+            feat="${pair%%:*}"
+            filt="${pair#*:}"
+            echo "=== testing --features $feat -- $filt ==="
+            cargo test -p expanse-trie --lib --features "$feat" -- "$filt" 2>&1 | tee trie32-ablation.log
+            grep -Eq 'test result: ok\. [1-9][0-9]* passed' trie32-ablation.log \
+              || { echo "::error::$filt ran zero tests under --features $feat"; exit 1; }
+          done
+
   man-examples:
     name: Docs / Man Page Examples Compile and Match
     needs: [detect-changes, fast-lane]

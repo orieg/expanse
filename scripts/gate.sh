@@ -136,6 +136,18 @@ if [ "$QUICK" -eq 0 ]; then
     grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-iter-ablation.log" \
       || { echo "iter_batch::tests:: ran zero tests under $ITER_ABL" >&2; exit 1; }
   done
+  echo "  + 32-bit FullExpanse and cursor seek_forward inverse ablations (Refs #1962)"
+  for PAIR32 in \
+    "ablation-no-full-expanse32:trie32::tests::ablation_" \
+    "ablation-root-seek-cursor32:cursor32::tests::ablation_" \
+    "ablation-no-full-expanse32,ablation-root-seek-cursor32:ablation_"; do
+    FEAT32="${PAIR32%%:*}"
+    FILT32="${PAIR32#*:}"
+    cargo test -p expanse-trie --lib --features "$FEAT32" -- "$FILT32" 2>&1 \
+      | tee "${TMPDIR:-/tmp}/gate-trie32-ablation.log"
+    grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-trie32-ablation.log" \
+      || { echo "$FILT32 ran zero tests under $FEAT32" >&2; exit 1; }
+  done
 else
   step "3/6 cargo test — skipped (--quick)"
 fi
