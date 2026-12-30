@@ -3318,6 +3318,26 @@ A frozen record (§8.8 commit 2), never reconciled in place with what the runs m
 
 **Verdict.** `PASS` iff T1, T2, and G1 all hold on the pull request's CI run. Otherwise `FAIL`: the `search_common` change is reverted and the failing arm counts are recorded on #1871 with no bound moved (§8.19).
 
+**Outcome: FAIL** ([#1958](https://github.com/orieg/expanse/pull/1958), measured at `33b2aad59` against merge base `a79882785` in CI [run 52707694490](https://github.com/orieg/expanse/actions/runs/52707694490), job `163126546591`, x86-64 Callgrind; workload: `domain_search_instructions`). T1 and G1 held, T2 failed on all eight cells, and `crates/expanse/benches/search_common/mod.rs` (together with `docs/benchmarks/search_inverted_index/README.md`) is reverted to `ExpanseSet::iter()` with no bound moved (§8.19):
+
+| gate | arm (`domain_search_instructions`) | `main` (`a79882785`) Ir | `33b2aad59` Ir | Δ Ir (%) | `main` → `33b2aad59` Total R+W (%) | bound | holds |
+|---|---|---:|---:|---:|---:|---|---|
+| T1 | `boolean_or/expanse_composed_or/dense` | 4,940,544 | 2,653,473 | −46.29% | 7,575,736 → 3,755,439 (−50.43%) | ≤ −25.0% | yes |
+| T1 | `boolean_or/expanse_composed_or/clustered` | 4,610,015 | 2,788,053 | −39.52% | 6,823,665 → 3,760,505 (−44.89%) | ≤ −25.0% | yes |
+| T1 | `boolean_or/expanse_composed_or/sparse` | 4,867,452 | 3,090,765 | −36.50% | 7,095,475 → 4,084,017 (−42.44%) | ≤ −25.0% | yes |
+| T1 | `boolean_or/expanse_composed_or/zipfian` | 2,086,821 | 1,488,571 | −28.67% | 3,042,450 → 1,984,740 (−34.77%) | ≤ −25.0% | yes |
+| T2 | `boolean/expanse_composed_and/dense` | 1,303,809 | 1,382,112 | +6.01% | 1,836,432 → 1,758,500 (−4.24%) | < 0.0% | **no** |
+| T2 | `boolean/expanse_composed_and/clustered` | 1,911,460 | 2,192,073 | +14.68% | 2,513,062 → 2,630,000 (+4.65%) | < 0.0% | **no** |
+| T2 | `boolean/expanse_composed_and/sparse` | 2,173,081 | 2,501,810 | +15.13% | 2,808,042 → 2,966,573 (+5.65%) | < 0.0% | **no** |
+| T2 | `boolean/expanse_composed_and/zipfian` | 1,024,862 | 1,256,949 | +22.65% | 1,348,152 → 1,544,139 (+14.54%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/dense` | 6,121,567 | 6,165,105 | +0.71% | 7,927,808 → 7,891,820 (−0.45%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/clustered` | 5,473,949 | 5,494,747 | +0.38% | 7,034,966 → 6,977,983 (−0.81%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/sparse` | 5,714,482 | 5,745,826 | +0.55% | 7,253,218 → 7,202,950 (−0.69%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/zipfian` | 2,594,251 | 2,658,972 | +2.49% | 3,264,315 → 3,309,756 (+1.39%) | < 0.0% | **no** |
+
+- **G1:** 0.00% delta across `instructions`, untargeted `search_instructions` arms (`expanse_native_*`, `expanse_materialize/*`, `expanse_wand/*`, `roaring_*`), `vs_stock`, `callgrind-smoke`, and `wasm-fuel` ([run 52707694490](https://github.com/orieg/expanse/actions/runs/52707694490)).
+- **Model gap and attribution (§6, §8.9):** `scripts/iter_batched_composed_bounds.py` plugged in an outdated `set_iterate/sequential` per-step delta (`−1.6127` vs `−0.6792` Ir/key on `main`, `569,139 → 535,180`, workload: `core_instructions`) and lacked a `LeafBitmap1` (`BitmapSet`) baseline because `set_iterate` in `benches/instructions.rs` omits `clustered`. Cause unknown for the T2 instruction increase pending a base-vs-head `callgrind_annotate` attribution and follow-up under [#1871](https://github.com/orieg/expanse/issues/1871).
+
 #### Pre-registration: lookup-only branchless leaf band ([#1685](https://github.com/orieg/expanse/issues/1685))
 
 A frozen record (§8.8 commit 2), never reconciled in place with what the fresh runs measure. The change under test is the lookup-only branchless lower bound for linear leaves of 5 to 24 keys (`lower_bound_lookup` in `crates/expanse/src/leaf.rs`). It trades instructions and some cache-resident latency for 1M random lookup latency.
