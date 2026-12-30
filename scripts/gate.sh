@@ -248,6 +248,7 @@ python3 scripts/slab_pooling_bounds.py --self-test
 python3 scripts/root_skip_bounds.py --self-test
 python3 scripts/iter_batched_composed_bounds.py --self-test
 python3 scripts/iter_batched_bitmap_union_bounds.py --self-test
+python3 scripts/full_expanse32_bounds.py --self-test
 python3 scripts/ycsb_concurrent_bounds.py --self-test
 python3 scripts/branchu_band_bounds.py --self-test
 python3 scripts/branchb_line_bounds.py --self-test
