@@ -251,6 +251,37 @@ fn or_count<I: Iterator<Item = u64>>(a: I, b: I) -> u64 {
     count
 }
 
+/// Intersection cardinality by a sorted lockstep merge, matching
+/// `expanse_and_merge` in `benches/search_common/mod.rs`.
+fn and_merge<I: Iterator<Item = u64>>(mut ia: I, mut ib: I) -> u64 {
+    let mut count = 0u64;
+    let (mut x, mut y) = (ia.next(), ib.next());
+    while let (Some(xv), Some(yv)) = (x, y) {
+        match xv.cmp(&yv) {
+            core::cmp::Ordering::Equal => {
+                count += 1;
+                x = ia.next();
+                y = ib.next();
+            }
+            core::cmp::Ordering::Less => x = ia.next(),
+            core::cmp::Ordering::Greater => y = ib.next(),
+        }
+    }
+    count
+}
+
+/// Difference cardinality (`|a \ b|`) by walking `a` and probing `b.contains`,
+/// matching `expanse_andnot_count` in `benches/search_common/mod.rs`.
+fn andnot_count<I: Iterator<Item = u64>>(ia: I, b: &ExpanseSet) -> u64 {
+    let mut count = 0u64;
+    for x in ia {
+        if !b.contains(x) {
+            count += 1;
+        }
+    }
+    count
+}
+
 /// The composed union over two batched iterators matches the composed union
 /// over the existing ones and the native kernel.
 #[test]
@@ -264,6 +295,28 @@ fn composed_or_over_batched_matches_existing_and_native() {
             let batched = or_count(a.iter_batched(), b.iter_batched());
             assert_eq!(batched, plain, "{na} | {nb}");
             assert_eq!(batched, a.union_len(&b), "{na} | {nb}: native");
+        }
+    }
+}
+
+/// The composed intersection and difference over batched iterators match
+/// both the `iter()` composed forms and the native structural kernels.
+#[test]
+fn composed_and_and_andnot_over_batched_match_existing_and_native() {
+    let fx = fixtures();
+    for (na, ka) in &fx {
+        for (nb, kb) in fx.iter().step_by(3) {
+            let a: ExpanseSet = ka.iter().copied().collect();
+            let b: ExpanseSet = kb.iter().copied().collect();
+            let plain_and = and_merge(a.iter(), b.iter());
+            let batched_and = and_merge(a.iter_batched(), b.iter_batched());
+            assert_eq!(batched_and, plain_and, "{na} & {nb}");
+            assert_eq!(batched_and, a.intersection_len(&b), "{na} & {nb}: native");
+
+            let plain_diff = andnot_count(a.iter(), &b);
+            let batched_diff = andnot_count(a.iter_batched(), &b);
+            assert_eq!(batched_diff, plain_diff, "{na} \\ {nb}");
+            assert_eq!(batched_diff, a.difference_len(&b), "{na} \\ {nb}: native");
         }
     }
 }
@@ -324,5 +377,21 @@ proptest! {
         let batched = or_count(a.iter_batched(), b.iter_batched());
         prop_assert_eq!(batched, or_count(a.iter(), b.iter()));
         prop_assert_eq!(batched, a.union_len(&b));
+    }
+
+    #[test]
+    fn prop_composed_and_andnot_over_batched_match_native(
+        ka in prop::collection::vec(key_strategy(), 0..1500),
+        kb in prop::collection::vec(key_strategy(), 0..1500),
+    ) {
+        let a: ExpanseSet = ka.iter().copied().collect();
+        let b: ExpanseSet = kb.iter().copied().collect();
+        let batched_and = and_merge(a.iter_batched(), b.iter_batched());
+        prop_assert_eq!(batched_and, and_merge(a.iter(), b.iter()));
+        prop_assert_eq!(batched_and, a.intersection_len(&b));
+
+        let batched_diff = andnot_count(a.iter_batched(), &b);
+        prop_assert_eq!(batched_diff, andnot_count(a.iter(), &b));
+        prop_assert_eq!(batched_diff, a.difference_len(&b));
     }
 }

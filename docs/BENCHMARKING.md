@@ -2299,7 +2299,7 @@ The deterministic Callgrind matrix evaluates instructions retired and cache line
 | `map_churn/*` | Steady-state upsert/insert/delete mix | Crosses capacity-class boundaries in steady state (`k ^ 1` fresh neighbor insertion and removal). |
 | `map_remove/*` | Key removal and tree condensation | Evaluates 1-index hysteresis and node compaction back down the compression ladder. |
 | `map_iterate/*` | Full-order traversal | Measures iterator state machine and stackless trie traversal. |
-| `map_iterate_batched/*` · `set_iterate_batched/*` | The same walks through `iter_batched()` (#1871, a candidate) | A 16-entry inline buffer read by `next()` and an out-of-line `refill`; compared cell by cell with `map_iterate` / `set_iterate`. |
+| `map_iterate_batched/*` · `set_iterate_batched/*` | The same walks through `iter_batched()` (#1871, #1923) | A 64-entry inline buffer (`iter_batch::DEFAULT_BATCH`; split key and value arrays on `MapIterBatched`) read by `next()` and an out-of-line `refill`; compared cell by cell with `map_iterate` / `set_iterate`. |
 | `set_or_count/*` · `set_or_count_batched/*` | Union cardinality by a `Peekable` merge of two sets' ascending iterators | The composed-operation shape #1871 needs `next()` to stay small for; the first arm drives `iter()`, the second `iter_batched()`, over the same pair. |
 | `map_clone/*` · `set_clone/*` | Deep-copy snapshot (`Clone`, #1103) of a prebuilt 50k-key map or set | Ordered iteration plus an ascending rebuild (the map through the sequential-run insert bypass, the set through `from_sorted_iter`); the cost of a checkpoint snapshot per key. |
 | `set_rebuild_drained/*` · `map_rebuild_drained/*` | `clone()` of the `*_remove_partial` tree after its removes (200k grown, 62.5k kept), then drop of the drained tree | The rebuild arm of the remove-retention census ([`remove_retention/README.md`](benchmarks/remove_retention/README.md), "Allocator census and rebuild"): the copy's iteration and build plus the old tree's free, per surviving key. |
@@ -3277,6 +3277,66 @@ Both scalings put the sequential, clustered and sparse 10k targets above 1, so t
 **Reported, not gated.** `expanse_batched` ÷ `expanse` in every `map_iter` group, the paired effect of the iterator within one run; every other `compare` cell.
 
 **Verdict.** PASS only if every target and every guard holds. Otherwise FAIL, recorded on #1871 with each cell that broke its bound; no bound is moved (§8.19). Adopting `iter_batched` in `iter()` or in the composed operations is a separate change.
+
+**Outcome: PASS** ([#1923](https://github.com/orieg/expanse/pull/1923), third attempt at `474bebdf3`, merged as `26554c53e`). The pre-registration text above is frozen as committed at `5f51c36b9` (§8.7). Two earlier attempts failed against the unchanged bounds before `474bebdf3` met every target and guard:
+- **Attempt 1 (`5f51c36b9`, 16-entry `(key, value)` pair buffer): FAIL.** Runs [49133250226](https://github.com/orieg/expanse/actions/runs/49133250226) and [49171630347](https://github.com/orieg/expanse/actions/runs/49171630347) broke the bounds on `map_iter/sequential/10000` ([1.026, 1.061]), `map_iter/clustered/10000` ([0.998, 1.024]) and `map_iter/sparse/10000` ([1.148, 1.162]) (workload: `core_compare`).
+- **Attempt 2 (`14b8d6264`, 64-entry `DEFAULT_BATCH` and split key/value arrays on `MapIterBatched`): FAIL.** Runs [49243048467](https://github.com/orieg/expanse/actions/runs/49243048467) and [49252940934](https://github.com/orieg/expanse/actions/runs/49252940934) met seven of the eight `map_iter` bounds and failed `map_iter/sequential/10000` at [1.112, 1.134] (worst foreign load 0.03 and 0.02 core-equivalents; workload: `core_compare`).
+- **Attempt 3 (`474bebdf3`, adding out-of-line `drain_bitmap_map` with fixed-length-32 full-subexpanse drains, single-bound `BranchU` immediate-run loops, and unchecked buffer writes): PASS.** Runs [49478288705](https://github.com/orieg/expanse/actions/runs/49478288705) and [49486956522](https://github.com/orieg/expanse/actions/runs/49486956522) (measured: 12th Gen Intel Core i9-12900F, Linux 6.8.0, `performance` governor, pinned to CPUs 0-15, `474bebdf3`, 10 samples per arm, worst foreign load in any `map_iter` arm window 0.02 core-equivalents in both runs; two-sample BCa 95% intervals recomputed from each run's `baseline-compare.json` with `scripts/bca_bootstrap.py`; workload: `core_compare`):
+
+| cell | bound | run 1 `expanse_batched` ÷ `btree` | run 2 `expanse_batched` ÷ `btree` | union | holds |
+|---|---|---|---|---|---|
+| `map_iter/sequential/10000` | upper < 1 | 0.688 [0.686, 0.688] | 0.682 [0.682, 0.683] | [0.682, 0.688] | yes |
+| `map_iter/clustered/10000` | upper < 1 | 0.726 [0.724, 0.727] | 0.734 [0.733, 0.734] | [0.724, 0.734] | yes |
+| `map_iter/sparse/10000` | upper < 1 | 0.902 [0.899, 0.905] | 0.903 [0.902, 0.904] | [0.899, 0.905] | yes |
+| `map_iter/sparse/1000000` | upper < 1 | 0.326 [0.325, 0.327] | 0.323 [0.321, 0.324] | [0.321, 0.327] | yes |
+| `map_iter/random/10000` | upper ≤ 3.20 | 2.146 [2.141, 2.151] | 2.151 [2.145, 2.155] | [2.141, 2.155] | yes |
+| `map_iter/sequential/1000000` (guard) | upper < 1 | 0.571 [0.567, 0.574] | 0.573 [0.570, 0.576] | [0.567, 0.576] | yes |
+| `map_iter/clustered/1000000` (guard) | upper < 1 | 0.394 [0.392, 0.398] | 0.397 [0.395, 0.399] | [0.392, 0.399] | yes |
+| `map_iter/random/1000000` (guard) | upper < 1 | 0.509 [0.507, 0.510] | 0.514 [0.513, 0.516] | [0.507, 0.516] | yes |
+
+- **Paired within-run ratio (`expanse_batched` ÷ `expanse`, reported):** below 1 in all eight `map_iter` cells of both runs; closest to 1 is `map_iter/random/1000000` at union [0.906, 0.922], and `map_iter/sequential/10000` is [0.576, 0.580] (workload: `core_compare`).
+- **Instruction counts (`instruction-counts` guard and new arms):** CI run [49332152296](https://github.com/orieg/expanse/actions/runs/49332152296) (job `151873075671`, x86-64 Callgrind at `474bebdf3`; workload: `core_instructions`) reported 0 regressions across all 325 arms with a `main` baseline (including `map_iterate/*`, `set_iterate/*`, `set_count_range/*`, `set_range/*`, and the `domain_search_instructions` composed Boolean arms). Per-key instructions retired (`iter()` control vs `iter_batched()`, workload: `core_instructions`): `map_iterate` 50k random 106.2 vs 70.7, sequential 28.8 vs 18.4, clustered 29.1 vs 22.7, sparse 106.4 vs 25.6, 10k random 121.6 vs 63.7, 10k sparse 106.3 vs 25.8; `set_iterate` 50k random 130.2 vs 112.0, sequential 11.4 vs 10.7, sparse 95.4 vs 21.2, 10k random 129.5 vs 73.8, 10k sparse 95.3 vs 21.4; `set_or_count` vs `set_or_count_batched` (33,333 union keys) random 215.1 vs 134.4, sequential 78.2 vs 47.9, clustered 79.2 vs 49.2, sparse 209.3 vs 67.2.
+- **Scope:** the PASS holds for `DEFAULT_BATCH = 64` at `474bebdf3` on `core_compare` on the reference host, not for the frozen 16-entry specification; any later change to the refill path re-opens the gate.
+
+#### Pre-registration: adopting the buffered-batch iterator in composed Boolean operations ([#1871](https://github.com/orieg/expanse/issues/1871))
+
+A frozen record (§8.8 commit 2), never reconciled in place with what the runs measure. With `ExpanseSet::iter_batched()` (`DEFAULT_BATCH = 64`) having passed its iteration gate in [#1923](https://github.com/orieg/expanse/pull/1923), this record gates switching the composed Boolean posting-list operations in `crates/expanse/benches/search_common/mod.rs` (`expanse_or_count`, `expanse_and_merge` behind `expanse_and_count`, `expanse_andnot_count`, and the pre-#348 ordered-merge builders `expanse_{and,or,andnot}_build_v1`) from `ExpanseSet::iter()` to `ExpanseSet::iter_batched()`. `ExpanseSet::iter()` itself and the native structural trie-algebra kernels (`intersection_len`, `union_len`, `difference_len`, `intersection`, `union`, `difference`, `symmetric_difference`) are unchanged.
+
+**Math-first derivation (§8.8 commit 1: `scripts/iter_batched_composed_bounds.py`).** From the deterministic x86-64 Callgrind counts on `main` at `4095cd9bc` ([run 52034053717](https://github.com/orieg/expanse/actions/runs/52034053717), job `160898821893`; workloads `core_instructions` and `domain_search_instructions`):
+1. *Leaf-density regime in `search_instructions`:* `POP = 50,000` draws from `universe = 100,000` yield an expected deduplicated cardinality of `100,000 × (1 − (1 − 1/100,000)^50,000) ≈ 39,347.1` keys (`~39.3%` leaf density) on `sparse`, so all four `search_instructions` distributions (`dense`, `clustered`, `sparse`, `zipfian`) operate primarily on bitmap leaves rather than wide 64-bit sparse-immediate leaves.
+2. *`Peekable` union merge (`expanse_composed_or/*`):* shrinking `next()` to an inline buffer check removes two inlined `RawIter::next` state machines from the `Peekable` merge loop. Scaling the `main` `expanse_composed_or` baselines (`4,940,544` dense, `4,610,015` clustered, `4,867,452` sparse, `2,086,821` zipfian) by the measured `set_or_count_batched ÷ set_or_count` bitmap-leaf ratios (`0.5890` sequential, `0.5976` clustered) projects `−40.2%` to `−41.1%` instructions across all four distributions (workload: `domain_search_instructions`).
+3. *Non-`Peekable` intersection merge (`expanse_composed_and/*`) and membership difference (`expanse_composed_andnot/*`):* additive step-cost subtraction using the conservative bitmap-leaf `set_iterate` saving (`11.3813 → 9.7686` instructions per key, `−1.6127` per step) projects `−3.5%` to `−9.3%` on `expanse_composed_and/*` and `−0.9%` to `−1.3%` on `expanse_composed_andnot/*` (where invariant `b.contains(x)` point lookups dominate total instructions) (workload: `domain_search_instructions`).
+
+**Instrument.** The `instruction-counts` x86-64 deterministic Callgrind job (plus `callgrind-smoke`, `test-aarch64`, and `wasm-fuel`) comparing the pull request head against its `main` merge base.
+
+**Targets and guards, all of which must hold.**
+- **T1 (`Peekable` composed union):** in `search_instructions`, all four `boolean_or/expanse_composed_or/{dense,clustered,sparse,zipfian}` arms change by **at most `−25.0%`** (a reduction of at least `25.0%`) against `main` (workload: `domain_search_instructions`).
+- **T2 (composed intersection and difference):** all four `boolean/expanse_composed_and/{dense,clustered,sparse,zipfian}` arms and all four `boolean_andnot/expanse_composed_andnot/{dense,clustered,sparse,zipfian}` arms retire **strictly fewer instructions (`< 0.0%`)** than `main` (workload: `domain_search_instructions`).
+- **G1 (untargeted arms):** every other Callgrind arm across `instructions`, `search_instructions` (`expanse_native_{and,or,andnot}/*`, `expanse_materialize/*`, `expanse_wand/*`, `roaring_*`), `vs_stock`, `smoke_instructions` (x86-64 and AArch64), and every `wasm-fuel` arm stays within **`+0.1%`** of `main`, with no `allow-regression:` override.
+
+**Wall-clock scope.** Changing `search_common` modifies the `composed` helper functions timed by `search_boolean` (`docs/benchmarks/search_inverted_index/README.md`, Pillar 1). Per §8.7 and §8.10, that suite's README records an explicit disclosure that its published `composed` wall-clock column at `9c0026c8` measured `ExpanseSet::iter()` prior to `iter_batched()` adoption and that re-measuring the wall-clock `composed` column is deferred pending a reference-host `search_boolean` run (#1871).
+
+**Verdict.** `PASS` iff T1, T2, and G1 all hold on the pull request's CI run. Otherwise `FAIL`: the `search_common` change is reverted and the failing arm counts are recorded on #1871 with no bound moved (§8.19).
+
+**Outcome: FAIL** ([#1958](https://github.com/orieg/expanse/pull/1958), measured at `33b2aad59` against merge base `a79882785` in CI [run 52707694490](https://github.com/orieg/expanse/actions/runs/52707694490), job `163126546591`, x86-64 Callgrind; workload: `domain_search_instructions`). T1 and G1 held, T2 failed on all eight cells, and `crates/expanse/benches/search_common/mod.rs` (together with `docs/benchmarks/search_inverted_index/README.md`) is reverted to `ExpanseSet::iter()` with no bound moved (§8.19):
+
+| gate | arm (`domain_search_instructions`) | `main` (`a79882785`) Ir | `33b2aad59` Ir | Δ Ir (%) | `main` → `33b2aad59` Total R+W (%) | bound | holds |
+|---|---|---:|---:|---:|---:|---|---|
+| T1 | `boolean_or/expanse_composed_or/dense` | 4,940,544 | 2,653,473 | −46.29% | 7,575,736 → 3,755,439 (−50.43%) | ≤ −25.0% | yes |
+| T1 | `boolean_or/expanse_composed_or/clustered` | 4,610,015 | 2,788,053 | −39.52% | 6,823,665 → 3,760,505 (−44.89%) | ≤ −25.0% | yes |
+| T1 | `boolean_or/expanse_composed_or/sparse` | 4,867,452 | 3,090,765 | −36.50% | 7,095,475 → 4,084,017 (−42.44%) | ≤ −25.0% | yes |
+| T1 | `boolean_or/expanse_composed_or/zipfian` | 2,086,821 | 1,488,571 | −28.67% | 3,042,450 → 1,984,740 (−34.77%) | ≤ −25.0% | yes |
+| T2 | `boolean/expanse_composed_and/dense` | 1,303,809 | 1,382,112 | +6.01% | 1,836,432 → 1,758,500 (−4.24%) | < 0.0% | **no** |
+| T2 | `boolean/expanse_composed_and/clustered` | 1,911,460 | 2,192,073 | +14.68% | 2,513,062 → 2,630,000 (+4.65%) | < 0.0% | **no** |
+| T2 | `boolean/expanse_composed_and/sparse` | 2,173,081 | 2,501,810 | +15.13% | 2,808,042 → 2,966,573 (+5.65%) | < 0.0% | **no** |
+| T2 | `boolean/expanse_composed_and/zipfian` | 1,024,862 | 1,256,949 | +22.65% | 1,348,152 → 1,544,139 (+14.54%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/dense` | 6,121,567 | 6,165,105 | +0.71% | 7,927,808 → 7,891,820 (−0.45%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/clustered` | 5,473,949 | 5,494,747 | +0.38% | 7,034,966 → 6,977,983 (−0.81%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/sparse` | 5,714,482 | 5,745,826 | +0.55% | 7,253,218 → 7,202,950 (−0.69%) | < 0.0% | **no** |
+| T2 | `boolean_andnot/expanse_composed_andnot/zipfian` | 2,594,251 | 2,658,972 | +2.49% | 3,264,315 → 3,309,756 (+1.39%) | < 0.0% | **no** |
+
+- **G1:** 0.00% delta across `instructions`, untargeted `search_instructions` arms (`expanse_native_*`, `expanse_materialize/*`, `expanse_wand/*`, `roaring_*`), `vs_stock`, `callgrind-smoke`, and `wasm-fuel` ([run 52707694490](https://github.com/orieg/expanse/actions/runs/52707694490)).
+- **Model gap and attribution (§6, §8.9):** `scripts/iter_batched_composed_bounds.py` plugged in an outdated `set_iterate/sequential` per-step delta (`−1.6127` vs `−0.6792` Ir/key on `main`, `569,139 → 535,180`, workload: `core_instructions`) and lacked a `LeafBitmap1` (`BitmapSet`) baseline because `set_iterate` in `benches/instructions.rs` omits `clustered`. Cause unknown for the T2 instruction increase pending a base-vs-head `callgrind_annotate` attribution and follow-up under [#1871](https://github.com/orieg/expanse/issues/1871).
 
 #### Pre-registration: lookup-only branchless leaf band ([#1685](https://github.com/orieg/expanse/issues/1685))
 

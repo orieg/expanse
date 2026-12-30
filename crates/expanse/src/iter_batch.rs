@@ -1,4 +1,4 @@
-//! Buffered-batch ascending iterators (issue #1871, a candidate).
+//! Buffered-batch ascending iterators (issue #1871, shipped in #1923).
 //!
 //! [`SetIterBatched`] and [`MapIterBatched`] hold an inline buffer of up to
 //! `N` entries. `next()` reads `buf[cur]` while `cur < len`; when the buffer
@@ -19,12 +19,13 @@
 //! `iter_batched_n::<N>()` forms that fix another batch size, which is the
 //! ablation axis for the buffer size.
 //!
-//! Whether the buffer and the refill call cost less than they save is
-//! decided by the Callgrind arms in `benches/instructions.rs`
+//! Measured by the Callgrind arms in `benches/instructions.rs`
 //! (`*_iterate_batched`, `set_or_count_batched`) and the wall-clock
-//! pre-registration on #1871. The first version (a batch of 16 `(key, value)`
-//! pairs) failed that gate on the 10k sequential, clustered and sparse cells;
-//! the record is on #1871.
+//! pre-registration in `docs/BENCHMARKING.md` ("Pre-registration: the
+//! buffered-batch iterator"). The first attempt (a 16-entry buffer of
+//! `(key, value)` pairs) and the second attempt failed that gate; the
+//! 64-entry split-buffer design with in-place bitmap and immediate-run
+//! drains passed on the third attempt (#1923).
 //!
 //! [`ExpanseSet::iter_batched`]: crate::set::ExpanseSet::iter_batched
 //! [`ExpanseMap::iter_batched`]: crate::map::ExpanseMap::iter_batched
