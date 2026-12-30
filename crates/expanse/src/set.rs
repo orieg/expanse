@@ -497,14 +497,45 @@ impl ExpanseSet {
     /// flags into `out`. Returns the number of found keys.
     ///
     /// Results are identical to calling [`ExpanseSet::contains`] on each key.
-    /// When the root is a multi-level digital trie the descents are advanced
-    /// one level at a time, [`get::BATCH_WIDTH`] of them interleaved, so their
-    /// dependent misses can be outstanding together instead of serialising —
-    /// see the batched-descent notes on `get`. Nothing in that path is shared
-    /// with the single-key walk.
+    /// When the root is a multi-level digital trie, slices shorter than
+    /// [`get::LOCKSTEP_MIN_KEYS`] advance [`get::BATCH_WIDTH`] round-robin
+    /// lanes, while slices of [`get::LOCKSTEP_MIN_KEYS`] or more keys run the
+    /// level-synchronous [`ExpanseSet::contains_batch_lockstep`] descent so
+    /// large batches overlap dependent DRAM misses without paying the 64-lane
+    /// group setup on tiny slices. Nothing in either path is shared with the
+    /// single-key walk.
     #[inline]
     pub fn contains_batch(&self, keys: &[Key], out: &mut [bool]) -> usize {
-        self.contains_batch_width::<{ get::BATCH_WIDTH }>(keys, out)
+        assert_eq!(
+            keys.len(),
+            out.len(),
+            "keys and out slices must have equal length"
+        );
+        if keys.is_empty() {
+            return 0;
+        }
+        match &self.root {
+            Root::Empty => {
+                out.fill(false);
+                0
+            }
+            Root::Leaf { .. } => {
+                let mut count = 0;
+                for (k, o) in keys.iter().zip(out.iter_mut()) {
+                    let hit = self.contains(*k);
+                    *o = hit;
+                    count += usize::from(hit);
+                }
+                count
+            }
+            Root::Tree { top, .. } => {
+                // SAFETY: tree satisfies lookup invariants.
+                unsafe {
+                    get::test_set_batch(top, keys, out, 8);
+                }
+                out.iter().filter(|&&b| b).count()
+            }
+        }
     }
 
     /// [`ExpanseSet::contains_batch`] at an explicit interleave width.
@@ -550,15 +581,36 @@ impl ExpanseSet {
         }
     }
 
+    /// Test membership for a batch of `keys` unconditionally through the
+    /// no-hint level-synchronous driver (groups of [`get::LOCKSTEP_GROUP`]
+    /// keys; groups whose first and last keys share their upper six bytes
+    /// short-circuit to the single-key walk). Returns the count of present
+    /// keys.
+    ///
+    /// Results are identical to [`ExpanseSet::contains_batch`], which
+    /// dispatches to this driver automatically when
+    /// `keys.len() >= get::LOCKSTEP_MIN_KEYS`. On short slices (for example 8
+    /// keys per call, where `switch_calls_8` measured `1.111–1.113×` the
+    /// latency of `batch/8` on the reference host; `docs/BENCHMARKING.md`,
+    /// *Result: switching the shipped batch entries*), prefer
+    /// [`ExpanseSet::contains_batch`].
+    #[inline]
+    pub fn contains_batch_lockstep(&self, keys: &[Key], out: &mut [bool]) -> usize {
+        self.contains_batch_lockstep_with::<{ get::LOCKSTEP_GROUP }, { get::PF_SCALAR_NOHINT }>(
+            keys, out,
+        )
+    }
+
     /// [`ExpanseSet::contains_batch`] through the level-synchronous driver at
     /// an explicit group size `G` and read-hint mode `PF` (`get::PF_*`).
     ///
     /// Exists so `benches/batch_lookup.rs` can sweep the driver against the
     /// round-robin one in one build. Not a stable API: use
-    /// [`ExpanseSet::contains_batch`].
+    /// [`ExpanseSet::contains_batch`] or
+    /// [`ExpanseSet::contains_batch_lockstep`].
     #[doc(hidden)]
     #[inline]
-    pub fn contains_batch_lockstep<const G: usize, const PF: u8>(
+    pub fn contains_batch_lockstep_with<const G: usize, const PF: u8>(
         &self,
         keys: &[Key],
         out: &mut [bool],

@@ -829,6 +829,8 @@ impl<'a> !core::panic::unwind_safe::RefUnwindSafe for expanse_trie::domain::Reso
 impl<'a> !core::panic::unwind_safe::UnwindSafe for expanse_trie::domain::ResolveIter<'a>
 pub mod expanse_trie::get
 pub const expanse_trie::get::BATCH_WIDTH: usize
+pub const expanse_trie::get::LOCKSTEP_GROUP: usize
+pub const expanse_trie::get::LOCKSTEP_MIN_KEYS: usize
 pub unsafe fn expanse_trie::get::get_map(&expanse_trie::node::Edge, expanse_trie::types::Key, u8) -> core::option::Option<u64>
 pub unsafe fn expanse_trie::get::get_map_batch(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
 pub unsafe fn expanse_trie::get::get_map_batch_w<const W: usize>(&expanse_trie::node::Edge, &[expanse_trie::types::Key], &mut [core::option::Option<u64>], u8)
@@ -908,6 +910,7 @@ pub fn expanse_trie::map::ExpanseMap::from_sorted_iter<I: core::iter::traits::co
 pub fn expanse_trie::map::ExpanseMap::get(&self, expanse_trie::types::Key) -> core::option::Option<u64>
 pub fn expanse_trie::map::ExpanseMap::get_batch(&self, &[expanse_trie::types::Key], &mut [core::option::Option<u64>])
 pub fn expanse_trie::map::ExpanseMap::get_batch_into(&self, &[expanse_trie::types::Key], &mut [u64], core::option::Option<&mut [bool]>) -> usize
+pub fn expanse_trie::map::ExpanseMap::get_batch_lockstep(&self, &[expanse_trie::types::Key], &mut [core::option::Option<u64>])
 pub fn expanse_trie::map::ExpanseMap::get_slot_ptr(&self, expanse_trie::types::Key) -> core::option::Option<core::ptr::non_null::NonNull<u64>>
 pub fn expanse_trie::map::ExpanseMap::get_value_slot(&mut self, expanse_trie::types::Key) -> core::option::Option<core::ptr::non_null::NonNull<u64>>
 pub fn expanse_trie::map::ExpanseMap::ins_slot(&mut self, expanse_trie::types::Key) -> core::ptr::non_null::NonNull<u64>
@@ -1862,6 +1865,7 @@ pub fn expanse_trie::set::ExpanseSet::clear(&mut self)
 pub fn expanse_trie::set::ExpanseSet::compact(&mut self)
 pub fn expanse_trie::set::ExpanseSet::contains(&self, expanse_trie::types::Key) -> bool
 pub fn expanse_trie::set::ExpanseSet::contains_batch(&self, &[expanse_trie::types::Key], &mut [bool]) -> usize
+pub fn expanse_trie::set::ExpanseSet::contains_batch_lockstep(&self, &[expanse_trie::types::Key], &mut [bool]) -> usize
 pub fn expanse_trie::set::ExpanseSet::contains_c_int(&self, expanse_trie::types::Key) -> core::ffi::primitives::c_int
 pub fn expanse_trie::set::ExpanseSet::insert(&mut self, expanse_trie::types::Key) -> bool
 pub fn expanse_trie::set::ExpanseSet::insert_c_int(&mut self, expanse_trie::types::Key) -> core::ffi::primitives::c_int
@@ -4291,6 +4295,7 @@ pub fn expanse_trie::map::ExpanseMap::from_sorted_iter<I: core::iter::traits::co
 pub fn expanse_trie::map::ExpanseMap::get(&self, expanse_trie::types::Key) -> core::option::Option<u64>
 pub fn expanse_trie::map::ExpanseMap::get_batch(&self, &[expanse_trie::types::Key], &mut [core::option::Option<u64>])
 pub fn expanse_trie::map::ExpanseMap::get_batch_into(&self, &[expanse_trie::types::Key], &mut [u64], core::option::Option<&mut [bool]>) -> usize
+pub fn expanse_trie::map::ExpanseMap::get_batch_lockstep(&self, &[expanse_trie::types::Key], &mut [core::option::Option<u64>])
 pub fn expanse_trie::map::ExpanseMap::get_slot_ptr(&self, expanse_trie::types::Key) -> core::option::Option<core::ptr::non_null::NonNull<u64>>
 pub fn expanse_trie::map::ExpanseMap::get_value_slot(&mut self, expanse_trie::types::Key) -> core::option::Option<core::ptr::non_null::NonNull<u64>>
 pub fn expanse_trie::map::ExpanseMap::ins_slot(&mut self, expanse_trie::types::Key) -> core::ptr::non_null::NonNull<u64>
@@ -4499,6 +4504,7 @@ pub fn expanse_trie::set::ExpanseSet::clear(&mut self)
 pub fn expanse_trie::set::ExpanseSet::compact(&mut self)
 pub fn expanse_trie::set::ExpanseSet::contains(&self, expanse_trie::types::Key) -> bool
 pub fn expanse_trie::set::ExpanseSet::contains_batch(&self, &[expanse_trie::types::Key], &mut [bool]) -> usize
+pub fn expanse_trie::set::ExpanseSet::contains_batch_lockstep(&self, &[expanse_trie::types::Key], &mut [bool]) -> usize
 pub fn expanse_trie::set::ExpanseSet::contains_c_int(&self, expanse_trie::types::Key) -> core::ffi::primitives::c_int
 pub fn expanse_trie::set::ExpanseSet::insert(&mut self, expanse_trie::types::Key) -> bool
 pub fn expanse_trie::set::ExpanseSet::insert_c_int(&mut self, expanse_trie::types::Key) -> core::ffi::primitives::c_int

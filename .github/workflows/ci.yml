@@ -1178,6 +1178,16 @@ jobs:
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' locked-acct.log \
             || { echo "::error::test_plain_acct_values ran zero tests under ablation-locked-plain-acct"; exit 1; }
 
+      # `ablation-roundrobin-batch` (Refs #1920, #1929) restores unconditional
+      # round-robin batch descent at all slice lengths (AGENTS.md §2.7).
+      - name: Test batch lookup dispatch under round-robin inverse
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test -p expanse-trie --lib --features ablation-roundrobin-batch -- ablation_roundrobin_batch_parity 2>&1 | tee roundrobin-batch.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' roundrobin-batch.log \
+            || { echo "::error::ablation_roundrobin_batch_parity ran zero tests under ablation-roundrobin-batch"; exit 1; }
+
       # `ablation-branchu-header-count` (Refs #1202) keeps a child count in
       # every BranchU header; the default build compiles its maintenance to
       # nothing. The validator and the debug cross-check after every null
