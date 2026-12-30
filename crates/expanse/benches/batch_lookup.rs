@@ -33,7 +33,7 @@
 //!   and loses here is a trade to state, not a win.
 //! * `switch_*` — the regimes a switch of the shipped entries has to survive
 //!   that the three populations above do not cover: sorted-but-sparse probes,
-//!   all hits, short calls of 8, 32 and 64 keys, and groups that alternate
+//!   all hits, short calls of 8, 16, 32 and 64 keys, and groups that alternate
 //!   between clustered and scattered (`regime_probes`,
 //!   `half_clustered_probes`). These groups carry only `scalar`, `batch/8`
 //!   and `shipped`.
@@ -59,7 +59,7 @@
 //! | `group` | 2 |
 //! | `population` | 100k, 4M random; about 4M dense (`dense_sorted` and `switch_half_clustered`: each key of `0..8,000,000` kept on one generator draw); the `switch_*` groups other than `switch_half_clustered` use the 4M random population |
 //! | `insertion_order` | generator draw order — the population is inserted as drawn, neither sorted nor shuffled; the shuffle in this file is applied to the probe stream, not to the build |
-//! | `probes_and_reuse` | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks; `switch_sorted_sparse` is the 2M random stream sorted; `switch_all_hit` is 2M present keys drawn with replacement; `switch_calls_{8,32,64}` read the 2M random stream in calls of that many keys; `switch_half_clustered` is 2M probes in 64-key groups alternating between an ascending run of the span and 64 uniform draws over it |
+//! | `probes_and_reuse` | 2M random probes (CHUNK 1024 rolling); `dense_sorted` probes the whole 8M span in ascending order, one pass per 7,812 chunks; `switch_sorted_sparse` is the 2M random stream sorted; `switch_all_hit` is 2M present keys drawn with replacement; `switch_calls_{8,16,32,64}` read the 2M random stream in calls of that many keys; `switch_half_clustered` is 2M probes in 64-key groups alternating between an ascending run of the span and 64 uniform draws over it |
 //! | `hit_rate` | 50% (`dense_sorted` and `switch_half_clustered`: 50% in expectation, the generator's keep rate; `switch_all_hit`: 100%) |
 //! | `miss_gen_method` | Same uniform-random generator as the population under a different seed, rejected on membership, bounded budget that panics on exhaustion (`generate_miss_keys`); `dense_sorted` and `switch_half_clustered`: the span keys the population's own draws rejected; `switch_all_hit` draws no misses |
 //! | `value_dereference` | `black_box(&out[..CHUNK])` |
@@ -504,8 +504,8 @@ fn set_regime(c: &mut Criterion, label: &str, set: &ExpanseSet, probes: &[u64], 
 ///   neighbouring lanes share upper nodes, yet no 64-key group falls under
 ///   one level-2 subtree (the census prints this).
 /// * `all_hit` — 2M present keys drawn with replacement, shuffled by the draw.
-/// * `calls_8`, `calls_32`, `calls_64` — the `cold_dram` stream passed to the
-///   batched arms 8, 32 or 64 keys per call.
+/// * `calls_8`, `calls_16`, `calls_32`, `calls_64` — the `cold_dram` stream passed to the
+///   batched arms 8, 16, 32 or 64 keys per call.
 /// * `half_clustered` — over the `dense_sorted` population: 64-key groups that
 ///   alternate between an ascending run of the span (passes the group test)
 ///   and 64 uniform draws over the span (fails it). Misses are the span keys
@@ -522,6 +522,7 @@ fn regime_probes(ks: &[u64]) -> Vec<(&'static str, Vec<u64>, usize)> {
         ("switch_sorted_sparse", sorted, CHUNK),
         ("switch_all_hit", all_hit, CHUNK),
         ("switch_calls_8", cold.clone(), 8),
+        ("switch_calls_16", cold.clone(), 16),
         ("switch_calls_32", cold.clone(), 32),
         ("switch_calls_64", cold, 64),
     ]
