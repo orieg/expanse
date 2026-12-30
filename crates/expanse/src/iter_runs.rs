@@ -722,17 +722,15 @@ impl<const MAP: bool> RunIter<MAP> {
                     word_idx,
                     prefix,
                 } => {
-                    if !MAP {
-                        while *word_idx < 4 {
-                            let w = words[*word_idx as usize];
-                            if w != 0 {
-                                let bit = w.trailing_zeros();
-                                words[*word_idx as usize] = w & (w - 1);
-                                let d = (u64::from(*word_idx) << 6) | u64::from(bit);
-                                return Some((*prefix | d, 0));
-                            }
-                            *word_idx += 1;
+                    while *word_idx < 4 {
+                        let w = words[*word_idx as usize];
+                        if w != 0 {
+                            let bit = w.trailing_zeros();
+                            words[*word_idx as usize] = w & (w - 1);
+                            let d = (u64::from(*word_idx) << 6) | u64::from(bit);
+                            return Some((*prefix | d, 0));
                         }
+                        *word_idx += 1;
                     }
                 }
 
@@ -742,30 +740,26 @@ impl<const MAP: bool> RunIter<MAP> {
                     base,
                     bits,
                     sub,
-                } => {
-                    if MAP {
-                        loop {
-                            if *bits != 0 {
-                                let d = bits.trailing_zeros();
-                                *bits &= *bits - 1;
-                                // SAFETY: digit `d` is set, so `value` addresses its slot.
-                                let v = unsafe { **value };
-                                // SAFETY: at most one past the subexpanse's value array.
-                                *value = unsafe { value.add(1) };
-                                return Some((*base | u64::from(d), v));
-                            }
-                            *sub += 1;
-                            if *sub == 8 {
-                                break;
-                            }
-                            // SAFETY: `node` is the live leaf this cursor walks.
-                            let b = unsafe { &**node };
-                            *bits = Self::subexpanse_word(&b.bitmap, *sub);
-                            *value = b.values[*sub as usize];
-                            *base = (*base & !0xE0) | (u64::from(*sub) << 5);
-                        }
+                } => loop {
+                    if *bits != 0 {
+                        let d = bits.trailing_zeros();
+                        *bits &= *bits - 1;
+                        // SAFETY: digit `d` is set, so `value` addresses its slot.
+                        let v = unsafe { **value };
+                        // SAFETY: at most one past the subexpanse's value array.
+                        *value = unsafe { value.add(1) };
+                        return Some((*base | u64::from(d), v));
                     }
-                }
+                    *sub += 1;
+                    if *sub == 8 {
+                        break;
+                    }
+                    // SAFETY: `node` is the live leaf this cursor walks.
+                    let b = unsafe { &**node };
+                    *bits = Self::subexpanse_word(&b.bitmap, *sub);
+                    *value = b.values[*sub as usize];
+                    *base = (*base & !0xE0) | (u64::from(*sub) << 5);
+                },
 
                 LeafCursor::ImmedSingle { key, value, done } => {
                     if !*done {
@@ -1025,7 +1019,7 @@ impl<const MAP: bool> RunIter<MAP> {
                     base,
                     bits,
                     sub,
-                } if MAP => {
+                } => {
                     n = Self::drain_bitmap_map(node, value, base, bits, sub, n, cap, &mut put);
                 }
                 LeafCursor::ImmedRunU {
@@ -1145,10 +1139,68 @@ impl<const MAP: bool> RunIter<MAP> {
                     words,
                     word_idx,
                     prefix,
-                } if !MAP => {
+                } => {
                     #[cfg(not(feature = "ablation-naive-bitmap-set"))]
-                    {
-                        n = Self::drain_bitmap_set(words, word_idx, *prefix, n, cap, &mut put);
+                    if !MAP {
+                        let mut wi = usize::from(*word_idx);
+                        while wi < 4 && n < cap {
+                            let mut w = words[wi];
+                            if w == 0 {
+                                wi += 1;
+                                continue;
+                            }
+                            let base = *prefix | ((wi as u64) << 6);
+                            let avail = cap - n;
+                            if w == u64::MAX && avail >= 64 {
+                                Self::drain_bitmap_set_word64(base, n, &mut put);
+                                words[wi] = 0;
+                                n += 64;
+                                wi += 1;
+                            } else if avail >= 64
+                                || (avail == 63 && w != u64::MAX)
+                                || (avail >= 32
+                                    && ((w >> 32) == 0 || (w as u32) == 0 || (w & (w >> 1)) == 0))
+                                || (avail == 31 && (w >> 32) == 0 && (w & 1) == 0)
+                            {
+                                while w != 0 {
+                                    let bit = w.trailing_zeros();
+                                    w &= w - 1;
+                                    put(n, base | u64::from(bit), 0);
+                                    n += 1;
+                                }
+                                words[wi] = 0;
+                                wi += 1;
+                            } else {
+                                while w != 0 && n < cap {
+                                    let bit = w.trailing_zeros();
+                                    w &= w - 1;
+                                    put(n, base | u64::from(bit), 0);
+                                    n += 1;
+                                }
+                                words[wi] = w;
+                                if w == 0 {
+                                    wi += 1;
+                                }
+                            }
+                        }
+                        *word_idx = wi as u8;
+                    } else {
+                        while *word_idx < 4 && n < cap {
+                            let wi = *word_idx as usize;
+                            let mut w = words[wi];
+                            let hi = (*word_idx as u64) << 6;
+                            while w != 0 && n < cap {
+                                let bit = w.trailing_zeros();
+                                w &= w - 1;
+                                put(n, *prefix | hi | u64::from(bit), 0);
+                                n += 1;
+                            }
+                            words[wi] = w;
+                            if w != 0 {
+                                break;
+                            }
+                            *word_idx += 1;
+                        }
                     }
                     #[cfg(feature = "ablation-naive-bitmap-set")]
                     {
@@ -1248,78 +1300,21 @@ impl<const MAP: bool> RunIter<MAP> {
         n
     }
 
-    /// Drains a forward set bitmap leaf (`LeafBitmap1`) into `put` from
-    /// position `n` until `cap` or the leaf's end, and returns the new
-    /// position.
+    /// Drains a full 64-key word (`w == u64::MAX`, `cap - n >= 64`) of a
+    /// forward set bitmap leaf (`LeafBitmap1`) into `put` at `n..n + 64`.
     ///
-    /// Uses zero `u64::count_ones()` calls so baseline `x86-64-v1` builds
-    /// (without `+popcnt`) never emit a SWAR popcount sequence per word:
-    /// - Full 64-key words (`w == u64::MAX && avail >= 64`) copy in a
-    ///   fixed-length `0..64` loop with zero data-dependent bit guards.
-    /// - Guaranteed-fit partial words
-    ///   (`avail >= 64 || (64 - (w.leading_zeros() + w.trailing_zeros()) as usize) <= avail`)
-    ///   run a single-condition `while w != 0` loop without testing `n < cap`
-    ///   per bit (`avail >= 64` holds at `n == 0` on every 64-key refill in
-    ///   one compare, and `64 - leading_zeros(w) - trailing_zeros(w)` bounds
-    ///   the bit span `[tz, 63 - lz]` using only `BSR` + `BSF`).
-    /// - Boundary words fall back to `while w != 0 && n < cap`, advancing
-    ///   `wi` iff `w` drains to zero.
-    ///
-    /// Only instantiated for `RunIter<false>` (`if !MAP`), so inlining avoids
-    /// per-leaf call overhead and caller-saved register spills across `fill`
-    /// without affecting `MapIterBatched`.
+    /// Kept out of line (matching [`drain_bitmap_map`](Self::drain_bitmap_map))
+    /// so LLVM vectorizes the fixed-length `0..64` copy with SSE2/AVX2 inside
+    /// its own frame without hoisting 14 `%xmm` vector-constant loads into the
+    /// prologue of [`fill`](Self::fill) callers on non-bitmap walks, while
+    /// partial words drain inline in `fill` with zero SWAR `count_ones()` calls
+    /// and zero per-leaf call overhead.
     #[cfg(not(feature = "ablation-naive-bitmap-set"))]
-    #[inline(always)]
-    fn drain_bitmap_set(
-        words: &mut [u64; 4],
-        word_idx: &mut u8,
-        prefix: Key,
-        mut n: usize,
-        cap: usize,
-        put: &mut impl FnMut(usize, Key, u64),
-    ) -> usize {
-        let mut wi = usize::from(*word_idx);
-        while wi < 4 && n < cap {
-            let mut w = words[wi];
-            if w == 0 {
-                wi += 1;
-                continue;
-            }
-            let base = prefix | ((wi as u64) << 6);
-            let avail = cap - n;
-            if w == u64::MAX && avail >= 64 {
-                for b in 0..64 {
-                    put(n + b, base | b as u64, 0);
-                }
-                words[wi] = 0;
-                n += 64;
-                wi += 1;
-            } else if avail >= 64
-                || (64 - (w.leading_zeros() + w.trailing_zeros()) as usize) <= avail
-            {
-                while w != 0 {
-                    let bit = w.trailing_zeros();
-                    w &= w - 1;
-                    put(n, base | u64::from(bit), 0);
-                    n += 1;
-                }
-                words[wi] = 0;
-                wi += 1;
-            } else {
-                while w != 0 && n < cap {
-                    let bit = w.trailing_zeros();
-                    w &= w - 1;
-                    put(n, base | u64::from(bit), 0);
-                    n += 1;
-                }
-                words[wi] = w;
-                if w == 0 {
-                    wi += 1;
-                }
-            }
+    #[inline(never)]
+    fn drain_bitmap_set_word64(base: Key, n: usize, put: &mut impl FnMut(usize, Key, u64)) {
+        for b in 0..64 {
+            put(n + b, base | b as u64, 0);
         }
-        *word_idx = wi as u8;
-        n
     }
 
     /// Reads the little-endian `u32` subexpanse word `sub` (0..8) of a 256-bit

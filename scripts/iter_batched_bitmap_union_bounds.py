@@ -101,6 +101,45 @@ def leading_zeros_u64(w: int) -> int:
     return 64 if w == 0 else 64 - w.bit_length()
 
 
+def alu_guaranteed_fit_u64(w: int, avail: int) -> bool:
+    """Pure-ALU sufficient condition for `w.bit_count() <= avail` (`w != 0`),
+    requiring zero `POPCNT`, `BSR`, or `BSF` instructions on `x86-64-v1`.
+
+    Scope-of-validity note (AGENTS.md §8.9 / §8.22.5 empirical residual from #1961 Attempt 2):
+    `RunIter::fill` enters a fresh `LeafBitmap1` via `RunIter::next()`, which
+    consumes bit 0 and sets `n = 1` (`avail = 63`, `w != U64_MAX`), and strided
+    bitmaps (`0x5555_5555_5555_5555` for `step_by(2)`, `0x9249_2492_4924_9249`
+    for `step_by(3)`) span bit 62/63 (`64 - leading_zeros(w) >= 63 > 32`) while
+    paying ~15 `x86-64-v1` `BSR`/`BSF`/`CMOVE` instructions on every `avail < 64`
+    word. Partitioning the 64 bit positions into 32 adjacent pairs `(2k, 2k+1)`
+    proves `(w & (w >> 1)) == 0 => popcount(w) <= 32` in 3 ALU ops:
+      1. `avail >= 64`: any `u64` has `<= 64` set bits.
+      2. `avail == 63 and w != U64_MAX`: any non-`U64_MAX` word has `<= 63` bits.
+      3. `avail >= 32 and ((w >> 32) == 0 or (w & 0xFFFF_FFFF) == 0 or (w & (w >> 1)) == 0)`:
+         all set bits lie in one 32-bit half-word, or at most 1 bit is set in
+         each of the 32 disjoint pairs `(2k, 2k+1)`.
+      4. `avail == 31 and (w >> 32) == 0 and (w & 1) == 0`: all set bits lie in
+         positions `1..=31` (`<= 31` bits, covering `0xFFFF_FFFE` after `next()`).
+
+    Reference: D. E. Knuth, *The Art of Computer Programming*, Vol. 4A,
+    Addison-Wesley, 2011, §7.1.3 (Bitwise Tricks and Techniques, pairwise
+    population bounds).
+    """
+    if w <= 0 or w > U64_MAX:
+        raise ValueError(f"w must be in 1..=U64_MAX, got {w}")
+    if avail < 0:
+        raise ValueError(f"avail must be >= 0, got {avail}")
+    return (
+        avail >= 64
+        or (avail == 63 and w != U64_MAX)
+        or (
+            avail >= 32
+            and ((w >> 32) == 0 or (w & 0xFFFF_FFFF) == 0 or (w & (w >> 1)) == 0)
+        )
+        or (avail == 31 and (w >> 32) == 0 and (w & 1) == 0)
+    )
+
+
 def bitmap_set_per_bit_guard_checks_zero_swar(
     words: Sequence[int],
     cap: int = DEFAULT_BATCH,
@@ -243,6 +282,39 @@ class TestIterBatchedBitmapUnionBounds(unittest.TestCase):
         self.assertAlmostEqual(deltas["clustered"], -39.5218, places=3)
         self.assertAlmostEqual(deltas["sparse"], -36.5014, places=3)
         self.assertAlmostEqual(deltas["zipfian"], -28.6680, places=3)
+
+    def test_alu_guaranteed_fit_soundness_and_strided_coverage(self) -> None:
+        # Must reject boundary counterexamples where popcount(w) == avail + 1.
+        self.assertFalse(alu_guaranteed_fit_u64(U64_MAX, 63))
+        self.assertTrue(alu_guaranteed_fit_u64(U64_MAX - 1, 63))
+        self.assertFalse(alu_guaranteed_fit_u64(0x5555_5555_5555_5557, 32))
+        self.assertTrue(alu_guaranteed_fit_u64(0x5555_5555_5555_5555, 32))
+        self.assertTrue(alu_guaranteed_fit_u64(0x9249_2492_4924_9249, 32))
+        self.assertTrue(alu_guaranteed_fit_u64(0xFFFF_FFFF_0000_0000, 32))
+        self.assertFalse(alu_guaranteed_fit_u64(0x0000_0000_FFFF_FFFF, 31))
+        self.assertTrue(alu_guaranteed_fit_u64(0x0000_0000_FFFF_FFFE, 31))
+        # Exhaustive soundness check across structured edge patterns and all avail in 0..=65.
+        samples = [
+            1,
+            U64_MAX,
+            U64_MAX - 1,
+            U64_MAX >> 1,
+            0x0000_0000_FFFF_FFFF,
+            0x0000_0000_FFFF_FFFE,
+            0x0000_0001_FFFF_FFFE,
+            0xFFFF_FFFF_0000_0000,
+            0xFFFF_FFFF_0000_0001,
+            0x5555_5555_5555_5555,
+            0x5555_5555_5555_5557,
+            0xAAAA_AAAA_AAAA_AAAA,
+            0x9249_2492_4924_9249,
+            (1 << 63) | 1,
+        ]
+        for w in samples:
+            pop = w.bit_count()
+            for avail in range(0, 66):
+                if alu_guaranteed_fit_u64(w, avail):
+                    self.assertLessEqual(pop, avail, f"unsound for w={w:#x}, avail={avail}")
 
     def test_invalid_inputs_raise(self) -> None:
         with self.assertRaises(ValueError):
