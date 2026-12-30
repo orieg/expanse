@@ -2367,7 +2367,7 @@ jobs:
           # AGENTS.md §8.1: a missing artifact means the benchmark never ran —
           # that must fail loudly, not skip the guard and exit 0.
           missing=()
-          for f in instruction-counts.txt bytes-per-key.txt vs-stock.txt rmw-instruction-counts.txt; do
+          for f in instruction-counts.txt bytes-per-key.txt vs-stock.txt rmw-instruction-counts.txt search-instruction-counts.txt; do
             [ -f "$f" ] || missing+=("$f")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -2412,6 +2412,26 @@ jobs:
                 echo
                 echo '### rmw_instructions'
                 cat pr-report-rmw.md
+              } >> pr-report.md
+            fi
+            # The `search_instructions` binary (#374) is likewise gated in its
+            # own pass (`roaring_*` baseline arms are excluded by
+            # `.github/bench-suites.json` twin declarations).
+            SEARCH_BASE_ARGS=""
+            if [ -f search-base-counts.txt ]; then
+              SEARCH_BASE_ARGS="--base search-base-counts.txt --base-ref origin/${{ github.base_ref }}"
+            fi
+            python3 scripts/perf_report.py \
+              --head search-instruction-counts.txt \
+              $SEARCH_BASE_ARGS \
+              --pr-body-file pr-body.txt \
+              --fail-on-regression \
+              --max-regression-pct 5.0 > pr-report-search.md || status=$?
+            if [ -f pr-report-search.md ]; then
+              {
+                echo
+                echo '### search_instructions'
+                cat pr-report-search.md
               } >> pr-report.md
             fi
             if [ -f pr-report.md ]; then

@@ -2587,8 +2587,8 @@ Every deterministic Callgrind arm, and the ops count `perf_report.py` divides it
 | `cost` | `set_count_below` | `random`, `sequential`, `one_top_byte` | 50,000 |
 | `cost` | `set_count_range` | `random_short`, `random_pair`, `random_whole`, `sequential_pair`, `clustered_short` | 50,000 |
 | `cost` | `set_insert` | `sequential`, `random`, `clustered`, `dense_leaf`, `linear_leaf`, `sparse` | 50,000 |
-| `cost` | `set_iterate` | `random`, `sequential`, `sparse`, `random_10k`, `sparse_10k` | `random` 50,000, `sequential` 50,000, `sparse` 50,000, `random_10k` 10,000, `sparse_10k` 10,000 |
-| `cost` | `set_iterate_batched` | `random`, `sequential`, `sparse`, `random_10k`, `sparse_10k` | `random` 50,000, `sequential` 50,000, `sparse` 50,000, `random_10k` 10,000, `sparse_10k` 10,000 |
+| `cost` | `set_iterate` | `random`, `sequential`, `clustered`, `dense_leaf`, `sparse`, `random_10k`, `sparse_10k` | `random` 50,000, `sequential` 50,000, `clustered` 50,000, `dense_leaf` 49,984, `sparse` 50,000, `random_10k` 10,000, `sparse_10k` 10,000 |
+| `cost` | `set_iterate_batched` | `random`, `sequential`, `clustered`, `dense_leaf`, `sparse`, `random_10k`, `sparse_10k` | `random` 50,000, `sequential` 50,000, `clustered` 50,000, `dense_leaf` 49,984, `sparse` 50,000, `random_10k` 10,000, `sparse_10k` 10,000 |
 | `cost` | `set_nav` | `random`, `sequential`, `clustered` | 50,000 |
 | `cost` | `set_or_count` | `random`, `sequential`, `clustered`, `sparse` | 33,333 |
 | `cost` | `set_or_count_batched` | `random`, `sequential`, `clustered`, `sparse` | 33,333 |
