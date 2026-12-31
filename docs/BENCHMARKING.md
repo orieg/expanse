@@ -3415,6 +3415,19 @@ The projections come from `scripts/insert_popcnt_bounds.py` (change A): an exact
 
 **Verdict.** `PASS` iff P1 and P2 both hold. If either fails, the change is reverted and recorded here with no bound moved (§8.19). No wall-clock claim is made.
 
+**Result: `PASS`** at `9fdb4b0fc` against merge base `61fa5cb8e` (measured: GitHub Actions `ubuntu` Callgrind and wasmtime fuel, [run 52992479223](https://github.com/orieg/expanse/actions/runs/52992479223); workload: `core_instructions`). No bound was moved and no `allow-regression:` line was used.
+
+| P1 arm | projected | measured | share realised |
+|---|---:|---:|---:|
+| `map_insert/random` | −4.29% | −4.38% | 1.02 |
+| `map_clear_refill/random` | −3.97% | −4.10% | 1.03 |
+| `blobmap_insert/random` | −3.41% | −3.47% | 1.02 |
+| `blobmap_insert_inline/random` | −3.69% | −3.76% | 1.02 |
+| `short_bytesmap_insert/zmap` | −3.08% | −2.84% | 0.92 |
+| `map_refill/random` | −2.37% | −2.43% | 1.03 |
+
+P2: no arm rose in the 424 x86-64 Callgrind arms (362 `instructions`, 50 `search_instructions`, 12 `rmw_instructions`) or the 34 x86-64 smoke arms; the largest rise in the 34 AArch64 smoke arms is +0.005% (`strmap_insert/routes`). No `vs_stock` arm rose: that job has no base pass, so its 195 counts were compared with those of [run 52914840114](https://github.com/orieg/expanse/actions/runs/52914840114), whose source tree is identical to the merge base. The largest `wasm-fuel` difference over 66 rows is +0.090% (`set_remove/sequential`), against the committed baseline and present before this change. These are instruction counts; the wall-clock effect is unmeasured.
+
 #### Pre-registration: lookup-only branchless leaf band ([#1685](https://github.com/orieg/expanse/issues/1685))
 
 A frozen record (§8.8 commit 2), never reconciled in place with what the fresh runs measure. The change under test is the lookup-only branchless lower bound for linear leaves of 5 to 24 keys (`lower_bound_lookup` in `crates/expanse/src/leaf.rs`). It trades instructions and some cache-resident latency for 1M random lookup latency.
