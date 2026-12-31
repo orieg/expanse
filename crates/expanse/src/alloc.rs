@@ -312,9 +312,9 @@ pub struct SlabClassCensus {
 pub struct AllocCensus {
     /// Slab classes holding at least one page or nursery block, in class-table order.
     pub slab: core_alloc::vec::Vec<SlabClassCensus>,
-    /// Bytes held in shared multi-class nursery pages (`0` or `NURSERY_PAGE_SIZE`).
+    /// Bytes held in shared multi-class nursery pages (multiples of `NURSERY_PAGE_SIZE`; `0` or `NURSERY_PAGE_SIZE` under monotonic growth).
     pub nursery_bytes: usize,
-    /// Bytes of shared nursery pages holding no live block (`0` or `NURSERY_PAGE_SIZE`).
+    /// Bytes of shared nursery pages holding no live block (multiples of `NURSERY_PAGE_SIZE`).
     pub nursery_free_bytes: usize,
     /// Live bytes not on a slab page: blocks of the classes above the slab
     /// ceiling, and requests no class serves.
