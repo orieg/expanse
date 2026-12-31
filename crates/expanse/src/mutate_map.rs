@@ -18,12 +18,12 @@
 use crate::alloc::NodeAlloc;
 use crate::leaf;
 use crate::mutate::{
-    BRANCHB_UP, LEAF_CAP, LEAF1_CAP, LEAFB1_DOWN, branch_form_level, bump_pop0, bump_pop0_dispatch,
-    decode_value, divergence_level, downgrade_b_to_l7, downgrade_l7_to_l3, downgrade_u_to_b,
-    free_branch_node, key_low, linear_insert_slot, linear_insert_slot_l3, linear_remove_slot,
-    map_immed_max, read_packed, restore_decode, split_skip, sub_edges_size, sub_vals_size,
-    upgrade_b_to_u, upgrade_l3_to_l7, upgrade_l7_to_b, valid_ancestors, wrap_skip_level,
-    write_decode, write_packed, write_packed_fixed,
+    BRANCHB_UP, LEAF_CAP, LEAF1_CAP, LEAFB1_DOWN, branch_b_child_count, branch_form_level,
+    bump_pop0, bump_pop0_dispatch, decode_value, divergence_level, downgrade_b_to_l7,
+    downgrade_l7_to_l3, downgrade_u_to_b, free_branch_node, key_low, linear_insert_slot,
+    linear_insert_slot_l3, linear_remove_slot, map_immed_max, read_packed, restore_decode,
+    split_skip, sub_edges_size, sub_vals_size, upgrade_b_to_u, upgrade_l3_to_l7, upgrade_l7_to_b,
+    valid_ancestors, wrap_skip_level, write_decode, write_packed, write_packed_fixed,
 };
 use crate::node::{BranchB, BranchL3, BranchL7, BranchU, Edge, LeafBitmapL};
 use crate::occ::Cover;
@@ -567,7 +567,8 @@ unsafe fn map_insert_with_path_flat<const KEEP: bool>(
                     level = bl - 1;
                     continue;
                 }
-                if b.bitmap.count() as usize + 1 > BRANCHB_UP {
+                // SAFETY: `b` is a live BranchB this single-threaded walk owns.
+                if unsafe { branch_b_child_count(b) } + 1 > BRANCHB_UP {
                     if bl < slot_level {
                         // SAFETY: edge is a live BranchB node.
                         let pop = unsafe { (*edge).pop0(bl) + 1 };
