@@ -3381,6 +3381,21 @@ A frozen record (§8.8 commit 2), never reconciled in place with what the runs m
   2. *Unreachable `LeafCursor::BitmapMapAsc` in `RunIter<false>::fill`:* without `if MAP` on `BitmapMapAsc`, `SetIterBatched::<64>::refill_next` compiled an unreachable `call drain_bitmap_map(&0x148, &mut 0x150, &mut 0x158, &mut 0x144, …)` inside `while n < cap`, causing LLVM LICM to pin three callee-saved registers (`%rbp`, `%r12`, `%r15`) to cursor field addresses and spill `n` (`%r11` → `0x68(%rsp)`, `47,406` spill/reload instructions on `set_iterate_batched/random`). Guarding `BitmapMapAsc` with `if MAP` leaves `RunIter<true>::fill` unchanged (`−80` Ir across all 6 `map_iterate_batched/*` arms) while freeing those callee-saved registers in `RunIter<false>::fill` (`set_iterate_batched/random` `5,558,805 → 5,537,570`, `−0.38%`; `set_or_count_batched/random` `−1.01%`; `set_or_count_batched/sparse` `−3.44%`).
   3. *Out-of-line 64-key `FullExpanse` drain (`#[inline(never)] fn drain_full_expanse_word64`):* draining contiguous 64-key `FullExpanse` slices (`(*hi).wrapping_sub(k) >= 64 && cap - n >= 64`) out of line under `if !MAP` vectorizes full sequential batches without hoisting `%xmm` constants into `refill_next`'s prologue (`set_iterate_batched/sequential` `535,167 → 522,340`, `−2.40%`), yielding strictly negative deltas across all 17 `U2` arms locally under `rustc 1.101.0`; Attempt 4 re-evaluates the unchanged U1–U3 gates on CI.
 
+#### Pre-registration: the map insert walk reads the cached `BranchB` child count ([#1679](https://github.com/orieg/expanse/issues/1679))
+
+A frozen record (§8.8 commit 2), written before the change was built. The change under test: `map_insert_with_path_flat` (`crates/expanse/src/mutate_map.rs`) decides the `BranchB` to `BranchU` upgrade with `mutate::branch_b_child_count`, the sum of the cached `pop_counts` that the set walk has used since #1865, instead of `bitmap.count()`. Nothing else changes; the OCC walk keeps the atomic bitmap count, for the reason #1865 records.
+
+The projections come from `scripts/insert_popcnt_bounds.py` (change A): an exact census of the counts each arm runs at `a3735c33a`, times the 32 instructions between the two sequences in the default x86-64 build. Instrument: CI's `instruction-counts` table on the pull request's head against its merge base (workload: `core_instructions`).
+
+| gate | arms | bound |
+|---|---|---|
+| P1 | `map_insert/random` (projected −4.29%), `map_clear_refill/random` (−3.97%), `blobmap_insert/random` (−3.41%), `blobmap_insert_inline/random` (−3.69%), `short_bytesmap_insert/zmap` (−3.08%), `map_refill/random` (−2.37%) | each realises at least 80% of its projected percentage |
+| P2 | every other arm of the x86-64, AArch64, smoke and `vs_stock` Callgrind jobs, and every `wasm-fuel` arm against main | ≤ +0.1%, with no `allow-regression:` override |
+
+**Expected losses:** none by the arithmetic. The residual is register allocation in the walk, which #1900 measured at +420,083 instructions on `map_insert/dense_leaf` for a larger edit; the arms with the least room are the map-walk arms that count nothing, such as `map_small_tree/hashjudy` and `map_churn/random`.
+
+**Verdict.** `PASS` iff P1 and P2 both hold. If either fails, the change is reverted and recorded here with no bound moved (§8.19). No wall-clock claim is made.
+
 #### Pre-registration: lookup-only branchless leaf band ([#1685](https://github.com/orieg/expanse/issues/1685))
 
 A frozen record (§8.8 commit 2), never reconciled in place with what the fresh runs measure. The change under test is the lookup-only branchless lower bound for linear leaves of 5 to 24 keys (`lower_bound_lookup` in `crates/expanse/src/leaf.rs`). It trades instructions and some cache-resident latency for 1M random lookup latency.
