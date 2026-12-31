@@ -290,3 +290,37 @@ Handing out several blocks per lock would reach the take side only (unmeasured).
 The change is not landed: the bounds script and these artifacts are, the engine code is not.
 
 The B2 line of §15 carries a `docs-lint: allow` comment (its "one quarter" is a ratio); it is the only byte added to the record above.
+
+## 16. Pre-registration: per-tree `512 B` shared multi-class root-leaf nursery `SlabPage` ([#1742](https://github.com/orieg/expanse/issues/1742))
+
+A frozen record (AGENTS.md §8.8 commit 2), never reconciled in place with what the runs measure. Committed after the math-first bounds (`scripts/root_leaf_nursery_bounds.py`, commit 1) and before any engine code of the change.
+
+- **Novelty tier claimed:** `Engineering` — integrates a per-tree `512 B` shared multi-class nursery `SlabPage` (`NURSERY_PAGE_SIZE = 512`, `NURSERY_CLASS = usize::MAX`, inverse diagnostic feature `ablation-no-slab-nursery`) dedicated to plain-tree (`OCC = false`) root-leaf allocations (`alloc_root_leaf*` in `crates/expanse/src/{alloc,map,set}.rs`).
+- **Mechanism and codegen isolation (`#1675`):**
+  - `alloc_raw_body!`, `free_raw`, all trie node/leaf walks (`mutate.rs`, `mutate_map.rs`), all shared (`Sync*`) root-leaf and OLC monomorphs, and `size_of::<ExpanseMap>()` (`712 B`) stay untouched; nursery metadata (`nursery_bump`, `nursery_count`, `nursery_classes`) fits inside `SlabPage`'s existing `64 B` (`CACHE_LINE`) header (`size_of::<SlabPage>() <= 64`).
+  - No thread-local storage (`0` `%fs:` reads) and no cross-tree locks: outgrown root-leaf nursery blocks recycle on the tree's own `freelists[class]` (preserving 2-instruction inline pops on `0 <-> 1` oscillation), and `Drop` / `clear` / `shrink_to_fit` deallocate the `512 B` page directly to the global allocator with zero retained process memory.
+  - For `ExpanseSet`, prefix reclamation reuses `[64..280)` (`216 B >= 192 B`) at `pop = 16 -> 17` while `[280..408)` (`128 B`) is the sole live block, keeping all `1..=31`-key `ExpanseSet` root-leaf classes inside one `512 B` nursery page.
+  - At `pop = 31 -> 32` (`promote_leaf` to `Root::Tree`), when the system-allocated 31-key root leaf (`512 B` on `ExpanseMap`, `256 B` on `ExpanseSet`) is the handle's sole live allocation (`0` live nursery blocks), `retire_nursery_if_sole_live` unlinks the nursery blocks from `freelists` and frees the `512 B` nursery page before trie construction, leaving every standalone `N >= 32` tree with `0` nursery bytes and `mem_held()` identical to `main`.
+- **Substitution-twin winning regime (`ablation-no-slab-nursery`):** on a single standalone plain tree that grows monotonically from empty past `31` keys into a large population (`N >= 10,000`, e.g. `map_insert/random`) and subsequently touches all five raw root-leaf classes (`16, 32, 64, 128, 192 B`) as trie leaves, the `4 KiB`-only twin avoids the transient `512 B` nursery `alloc_zeroed` + `dealloc` across `pop = 31 -> 32` (`~1` allocator round-trip per tree, bounded within `<= +0.10%` under `N4`).
+
+**Derived predictions** (`python3 scripts/root_leaf_nursery_bounds.py`):
+
+| `JudyL` keys | `main` total B (blocks) | nursery total B (blocks) | total ratio | `main` `mem_held` B | nursery `mem_held` B | carve link stores | zeroed slab B |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 4,808 (2) | 1,224 (2) | 3.928× | 4,096 | 512 | 251 → 0 | 4,112 → 512 |
+| 10 | 21,192 (6) | 1,224 (2) | 17.314× | 20,480 | 512 | 488 → 0 | 20,912 → 512 |
+| 20 | 21,576 (7) | 1,608 (3) | 13.418× | 20,864 | 896 | 488 → 0 | 20,912 → 512 |
+| 31 | 21,704 (7) | 1,736 (3) | 12.502× | 20,992 | 1,024 | 488 → 0 | 20,912 → 512 |
+
+**Deterministic gates, every one of which must hold (`PASS` iff `N1` through `N4` all hold on the PR's full CI run):**
+- **N1, exact byte & block census.**
+  - `crates/expanse-capi/tests/test_judyl_small_array_bytes.rs` pins `(1, 1_224, 2)`, `(10, 1_224, 2)`, `(20, 1_608, 3)`, `(31, 1_736, 3)` on the default build and `(1, 4_808, 2)`, `(10, 21_192, 6)`, `(20, 21_576, 7)`, `(31, 21_704, 7)` under `ablation-no-slab-nursery`, with `live() == (0, 0)` after both `JudyLFreeArray` and key-by-key `JudyLDel`.
+  - `crates/expanse/examples/bytes_per_key.rs` (`memory-budget` CI job) enforces `(1, 16, 512)` and `(20, 384, 896)` on the small-array rows, with `0.00 B/key` delta on every `1k..2M` distribution row.
+  - `size_of::<ExpanseMap>() == 712`, and a standalone `ExpanseMap` or `ExpanseSet` promoted to `>= 32` keys holds `nursery_bytes == 0`.
+- **N2, reclamation & fail-first discrimination.** `test_intmap_drain_release`, `test_strmap_drain_release`, `test_mem_held`, `no_heap_churn`, and Tier-1 Miri (`with_pooling()`) pass with `c.used() == bytes_in_use()` and `c.held() == bytes_held()`; fail-first discrimination (§2.3) is demonstrated and recorded in the PR body.
+- **N3, targeted small-array Callgrind reductions.**
+  - `map_small_tree/hashjudy` (`benches/instructions.rs`, workload: `core_instructions`) retires **`<= 0.35 ×`** `main`'s instructions (`>= 65.0%` reduction).
+  - `judyl_small_array_expanse` and `judyl_small_array_expanse_dl` at `k1`, `k10`, `k20`, and `k31` (`benches/vs_stock.rs`, workload: `capi_vs_stock`) each retire **strictly fewer instructions than `main` (`< 0.0%`)**, and `map_oscillate/random` and `set_oscillate/random` each retire **`<= 0.0%`** vs `main`.
+- **N4, one-sided `<= +0.10%` untargeted upper bound.** Every other arm across `instructions`, `vs_stock` (including `k32` and `k64`), `search_instructions`, `rmw_instructions`, `smoke_instructions` (x86-64 and AArch64), and `wasm-fuel` (`wasm32` and `wasm64`) stays within **`<= +0.10%`** of `main`, with **zero `allow-regression:` overrides**.
+
+**Wall-clock follow-up.** Reference-host `stressng_comparison` (`sng_sm_hashjudy_default`, `sng_sm_hashjudy_big`, and `L1b`/`L2` on `sng_judy_*`) and reference-host `vs_stock` re-measurement remain gated on a separate reference-host run; `docs/BENCHMARKING.md` notes that the reference-host `vs_stock` small-array rows (`efc59aed`) predate this change (§8.7). If any of `N1`–`N4` fails, the change is not merged and no bound is moved (§8.19).
