@@ -1773,7 +1773,7 @@ impl NodeAlloc {
     ) -> NonNull<u8> {
         #[cfg(feature = "ablation-no-slab-nursery")]
         {
-            return self.alloc_raw::<OCC>(bytes, RAW_ALIGN);
+            self.alloc_raw::<OCC>(bytes, RAW_ALIGN)
         }
         #[cfg(not(feature = "ablation-no-slab-nursery"))]
         {
@@ -1866,14 +1866,13 @@ impl NodeAlloc {
                         }
 
                         // Prefix reclamation for `ExpanseSet` root-leaf growth (`pop = 16 -> 17`,
-                        // `step = 192`): reuse `[SLAB_HEADER .. last_off)` when all earlier
-                        // carved blocks sit alone on their freelists and the sole other live
-                        // allocation is the trailing block on `top`. Compiled out for `ExpanseMap`
-                        // (`PREFIX_RECLAIM = false`), whose five slab classes fit sequentially.
-                        // SAFETY: `top` is live and single-writer under `_bookkeeping`.
-                        let sole_page = unsafe { (*top).next.is_null() };
+                        // `step = 192`) and `ExpanseMap` under `ablation-leaf-class-10`: reuse
+                        // `[SLAB_HEADER .. last_off)` when all earlier carved blocks on `top` sit
+                        // alone on their freelists (`(*h).next.is_null()`) and the sole other live
+                        // allocation (`live_allocs == 2`, `freelists[last_cls]` empty) is the
+                        // trailing block at `[last_off .. bump)` on `top`. Compiled out on default
+                        // `ExpanseMap` (`PREFIX_RECLAIM = false`), whose five slab classes fit in 496 B.
                         if PREFIX_RECLAIM
-                            && sole_page
                             && count >= 2
                             && self.live_allocs.load(Ordering::Relaxed) == 2
                         {

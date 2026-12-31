@@ -1401,7 +1401,9 @@ impl ExpanseSet {
                     }
                     self.root = Root::Leaf { keys, pop: pop - 1 };
                 } else {
-                    let new = self.alloc.alloc_bytes(root_leaf_size(pop - 1));
+                    let new = self
+                        .alloc
+                        .alloc_root_leaf_checked::<true>(root_leaf_size(pop - 1));
                     // SAFETY: copy the surviving keys into the smaller
                     // allocation.
                     unsafe {
@@ -1562,7 +1564,7 @@ impl ExpanseSet {
                 } else {
                     let new = self
                         .alloc
-                        .alloc_bytes_dispatch::<OCC>(root_leaf_size(pop - 1));
+                        .alloc_root_leaf_dispatch::<OCC, true>(root_leaf_size(pop - 1));
                     // SAFETY: copy the surviving keys into the smaller
                     // allocation.
                     unsafe {
@@ -2442,7 +2444,9 @@ impl ExpanseSet {
         };
         let n = self.tree_pop as usize;
         debug_assert!((1..ROOT_LEAF_CAP).contains(&n));
-        let leaf = self.alloc.alloc_bytes_dispatch::<OCC>(root_leaf_size(n));
+        let leaf = self
+            .alloc
+            .alloc_root_leaf_dispatch::<OCC, true>(root_leaf_size(n));
         let mut written = 0usize;
         let mut from = Some(0u64);
         // SAFETY: engine-maintained trie per this type's invariants.
@@ -2888,7 +2892,7 @@ impl ExpanseSet {
             self.root = Root::Empty;
             return;
         }
-        let leaf = self.alloc.alloc_bytes_plain(root_leaf_size(n));
+        let leaf = self.alloc.alloc_root_leaf_plain::<true>(root_leaf_size(n));
         let mut written = 0usize;
         let mut from = Some(0u64);
         // SAFETY: `top` is a live, engine-maintained level-8 trie.
