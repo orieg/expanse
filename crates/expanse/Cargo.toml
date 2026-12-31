@@ -156,6 +156,16 @@ ablation-unlocked-plain-acct = []
 # promotion, so the default can itself be ablated. A deferred tree's sharded
 # accounting is the same in both builds.
 ablation-locked-plain-acct = []
+# Diagnostic-only inverse of `MaybeUninit` buffer storage in `SetIterBatched`
+# and `MapIterBatched` (Refs #1871, AGENTS.md §2.7): restores eager zero-init
+# (`[MaybeUninit::new(0); N]`) on iterator construction so the dead-store
+# elimination axis can be ablated independently of `drain_bitmap_set`.
+ablation-zeroinit-iter-batch = []
+# Diagnostic-only inverse of out-of-line zero-SWAR `drain_bitmap_set` in
+# `RunIter::fill` (Refs #1871, AGENTS.md §2.7): restores the inline two-guard
+# `while w != 0 && n < cap` loop on `LeafCursor::BitmapSet` so the bitmap-leaf
+# drain axis can be ablated independently of `MaybeUninit` buffer storage.
+ablation-naive-bitmap-set = []
 
 
 [dependencies]

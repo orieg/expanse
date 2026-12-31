@@ -781,6 +781,24 @@ jobs:
           cargo clippy -p expanse-trie --all-targets --features collector-census -- -D warnings
           cargo clippy -p expanse-trie --all-targets --features collector-census,ablation-unstriped-freelist -- -D warnings
 
+      # Runtime execution of each individual batched-iterator inverse feature
+      # and their combination (Refs #1871): `ablation-naive-bitmap-set` alone
+      # exercises the naive bitmap drain against uninitialised `MaybeUninit`
+      # slots (`default A × inverse B`), which the combined `test`-job step
+      # masks by zero-initialising (`inverse A × inverse B`). Kept on Linux
+      # `ablation-clippy` so `windows-latest` in `test` stays within its budget.
+      - name: Test batched-iterator inverse ablations individually and combined
+        run: |
+          for feat in \
+            ablation-zeroinit-iter-batch \
+            ablation-naive-bitmap-set \
+            ablation-zeroinit-iter-batch,ablation-naive-bitmap-set; do
+            echo "=== testing --features $feat ==="
+            cargo test -p expanse-trie --lib --features "$feat" -- iter_batch::tests:: 2>&1 | tee iter-ablation-matrix.log
+            grep -Eq 'test result: ok\. [1-9][0-9]* passed' iter-ablation-matrix.log \
+              || { echo "::error::iter_batch::tests:: ran zero tests under --features $feat"; exit 1; }
+          done
+
   man-examples:
     name: Docs / Man Page Examples Compile and Match
     needs: [detect-changes, fast-lane]
@@ -1177,6 +1195,18 @@ jobs:
           cargo test -p expanse-trie --features ablation-locked-plain-acct --test test_plain_acct_values 2>&1 | tee locked-acct.log
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' locked-acct.log \
             || { echo "::error::test_plain_acct_values ran zero tests under ablation-locked-plain-acct"; exit 1; }
+
+      # `ablation-zeroinit-iter-batch` and `ablation-naive-bitmap-set` (Refs #1871)
+      # restore eager buffer zero-init and the inline two-guard `BitmapSet`
+      # drain; exercise both inverse paths (`ablation-clippy` checks each
+      # single feature and their combination).
+      - name: Test batched-iterator inverse ablations
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test -p expanse-trie --lib --features ablation-zeroinit-iter-batch,ablation-naive-bitmap-set -- ablation_iter_batch_inverses_parity 2>&1 | tee iter-ablation.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' iter-ablation.log \
+            || { echo "::error::ablation_iter_batch_inverses_parity ran zero tests under batched-iterator inverse ablations"; exit 1; }
 
       # `ablation-branchu-header-count` (Refs #1202) keeps a child count in
       # every BranchU header; the default build compiles its maintenance to

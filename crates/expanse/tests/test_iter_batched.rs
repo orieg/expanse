@@ -282,6 +282,55 @@ fn andnot_count<I: Iterator<Item = u64>>(ia: I, b: &ExpanseSet) -> u64 {
     count
 }
 
+/// Union cardinality driving `SetIterBatched::peek`, `fill_buf`, and `consume`
+/// directly (matching `expanse_or_count` in `benches/search_common/mod.rs`).
+fn or_count_direct_peek(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
+    let mut ia = a.iter_batched();
+    let mut ib = b.iter_batched();
+    let mut count = 0u64;
+    loop {
+        match (ia.peek(), ib.peek()) {
+            (Some(x), Some(y)) => {
+                if x == y {
+                    let _ = ia.next();
+                    let _ = ib.next();
+                } else if x < y {
+                    let _ = ia.next();
+                } else {
+                    let _ = ib.next();
+                }
+                count += 1;
+            }
+            (Some(_), None) => {
+                loop {
+                    let s = ia.fill_buf();
+                    if s.is_empty() {
+                        break;
+                    }
+                    let n = s.len();
+                    count += n as u64;
+                    ia.consume(n);
+                }
+                break;
+            }
+            (None, Some(_)) => {
+                loop {
+                    let s = ib.fill_buf();
+                    if s.is_empty() {
+                        break;
+                    }
+                    let n = s.len();
+                    count += n as u64;
+                    ib.consume(n);
+                }
+                break;
+            }
+            (None, None) => break,
+        }
+    }
+    count
+}
+
 /// The composed union over two batched iterators matches the composed union
 /// over the existing ones and the native kernel.
 #[test]
@@ -293,7 +342,9 @@ fn composed_or_over_batched_matches_existing_and_native() {
             let b: ExpanseSet = kb.iter().copied().collect();
             let plain = or_count(a.iter(), b.iter());
             let batched = or_count(a.iter_batched(), b.iter_batched());
+            let direct = or_count_direct_peek(&a, &b);
             assert_eq!(batched, plain, "{na} | {nb}");
+            assert_eq!(direct, plain, "{na} | {nb}: direct peek");
             assert_eq!(batched, a.union_len(&b), "{na} | {nb}: native");
         }
     }
@@ -375,7 +426,9 @@ proptest! {
         let a: ExpanseSet = ka.iter().copied().collect();
         let b: ExpanseSet = kb.iter().copied().collect();
         let batched = or_count(a.iter_batched(), b.iter_batched());
+        let direct = or_count_direct_peek(&a, &b);
         prop_assert_eq!(batched, or_count(a.iter(), b.iter()));
+        prop_assert_eq!(direct, a.union_len(&b));
         prop_assert_eq!(batched, a.union_len(&b));
     }
 

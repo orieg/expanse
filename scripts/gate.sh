@@ -122,6 +122,20 @@ if [ "$QUICK" -eq 0 ]; then
     | tee "${TMPDIR:-/tmp}/gate-locked-acct.log"
   grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-locked-acct.log" \
     || { echo "test_plain_acct_values ran zero tests under ablation-locked-plain-acct" >&2; exit 1; }
+  # Same as the CI `test` + `ablation-clippy` jobs' batched-iterator ablation
+  # steps (Refs #1871): verify each single inverse feature and their
+  # combination at runtime (`ablation-naive-bitmap-set` alone exercises the
+  # naive drain against uninitialised `MaybeUninit` storage).
+  echo "  + batched-iterator inverse ablations (Refs #1871)"
+  for ITER_ABL in \
+    ablation-zeroinit-iter-batch \
+    ablation-naive-bitmap-set \
+    ablation-zeroinit-iter-batch,ablation-naive-bitmap-set; do
+    cargo test -p expanse-trie --lib --features "$ITER_ABL" -- iter_batch::tests:: 2>&1 \
+      | tee "${TMPDIR:-/tmp}/gate-iter-ablation.log"
+    grep -Eq 'test result: ok\. [1-9][0-9]* passed' "${TMPDIR:-/tmp}/gate-iter-ablation.log" \
+      || { echo "iter_batch::tests:: ran zero tests under $ITER_ABL" >&2; exit 1; }
+  done
 else
   step "3/6 cargo test — skipped (--quick)"
 fi
@@ -233,6 +247,7 @@ python3 scripts/trim_remedy_bounds.py --self-test
 python3 scripts/slab_pooling_bounds.py --self-test
 python3 scripts/root_skip_bounds.py --self-test
 python3 scripts/iter_batched_composed_bounds.py --self-test
+python3 scripts/iter_batched_bitmap_union_bounds.py --self-test
 python3 scripts/ycsb_concurrent_bounds.py --self-test
 python3 scripts/branchu_band_bounds.py --self-test
 python3 scripts/branchb_line_bounds.py --self-test

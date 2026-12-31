@@ -176,31 +176,50 @@ pub fn expanse_and_count(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
     }
 }
 
-/// Union cardinality via a sorted merge of both ascending iterators.
+/// Union cardinality via a sorted merge of both ascending batched iterators,
+/// driving [`SetIterBatched::peek`](expanse_trie::iter_batch::SetIterBatched::peek)
+/// directly without `Peekable` wrapper state and draining remaining buffered
+/// tails per batch (#1871).
 pub fn expanse_or_count(a: &ExpanseSet, b: &ExpanseSet) -> u64 {
-    let mut ia = a.iter().peekable();
-    let mut ib = b.iter().peekable();
+    let mut ia = a.iter_batched();
+    let mut ib = b.iter_batched();
     let mut count = 0u64;
     loop {
         match (ia.peek(), ib.peek()) {
-            (Some(&x), Some(&y)) => {
+            (Some(x), Some(y)) => {
                 if x == y {
-                    ia.next();
-                    ib.next();
+                    let _ = ia.next();
+                    let _ = ib.next();
                 } else if x < y {
-                    ia.next();
+                    let _ = ia.next();
                 } else {
-                    ib.next();
+                    let _ = ib.next();
                 }
                 count += 1;
             }
             (Some(_), None) => {
-                ia.next();
-                count += 1;
+                loop {
+                    let s = ia.fill_buf();
+                    if s.is_empty() {
+                        break;
+                    }
+                    let n = s.len();
+                    count += n as u64;
+                    ia.consume(n);
+                }
+                break;
             }
             (None, Some(_)) => {
-                ib.next();
-                count += 1;
+                loop {
+                    let s = ib.fill_buf();
+                    if s.is_empty() {
+                        break;
+                    }
+                    let n = s.len();
+                    count += n as u64;
+                    ib.consume(n);
+                }
+                break;
             }
             (None, None) => break,
         }
