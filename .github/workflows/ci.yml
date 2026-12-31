@@ -1012,6 +1012,9 @@ jobs:
           # without pop_counts: line-1 touches per op of the stress-ng judy
           # phases under three field orders (AGENTS.md section 8.8 commit 1).
           python3 scripts/branchb_line_bounds.py --self-test
+          # insert_popcnt_bounds.py holds the #1679 bounds for cheaper population
+          # counts on the plain insert walks (AGENTS.md section 8.8 commit 1).
+          python3 scripts/insert_popcnt_bounds.py --self-test
           # blob_mixed_bounds.py holds the #1280 bounds: the repaired mixed
           # harness's arena ceiling under its compaction trigger, the mixed
           # workload's equilibrium occupancy and remove-hit share, and the

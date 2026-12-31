@@ -264,6 +264,7 @@ python3 scripts/full_expanse32_bounds.py --self-test
 python3 scripts/ycsb_concurrent_bounds.py --self-test
 python3 scripts/branchu_band_bounds.py --self-test
 python3 scripts/branchb_line_bounds.py --self-test
+python3 scripts/insert_popcnt_bounds.py --self-test
 python3 scripts/blob_mixed_bounds.py --self-test
 python3 scripts/blob_reclaim_bounds.py --self-test
 python3 scripts/strmap_stall_bounds.py --self-test

@@ -6961,6 +6961,30 @@ mod tests {
         assert_eq!(map.len(), 2000);
     }
 
+    /// A plain insert upgrades a full `BranchB` on the child that crosses
+    /// `BRANCHB_UP`: not one child early, not one late. `validate` cannot see
+    /// either error, because it admits a `BranchB` of `BRANCHB_UP` children and
+    /// a `BranchU` well below that, so the switch point is pinned here.
+    #[test]
+    fn plain_insert_upgrades_branchb_exactly_at_the_threshold() {
+        let up = crate::mutate::BRANCHB_UP as u64;
+        // One key per root digit: the root branch gains one child per insert.
+        let key = |i: u64| (i << 56) | 0x5A;
+        let mut map = ExpanseMap::new();
+        for i in 0..up {
+            assert_eq!(map.insert(key(i), i), None);
+        }
+        let n = map.stats().node_counts;
+        assert_eq!((n.branch_b, n.branch_u), (1, 0), "upgraded early");
+        assert_eq!(map.insert(key(up), up), None);
+        let n = map.stats().node_counts;
+        assert_eq!((n.branch_b, n.branch_u), (0, 1), "upgraded late");
+        map.validate();
+        for i in 0..=up {
+            assert_eq!(map.get(key(i)), Some(i));
+        }
+    }
+
     #[test]
     fn test_sequential_linear_leaf_cursor_bypass_and_upgrade() {
         let mut map = ExpanseMap::new();
