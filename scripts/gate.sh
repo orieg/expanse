@@ -257,6 +257,7 @@ python3 scripts/olc_bounds.py --self-test
 python3 scripts/reader_scaling_bounds.py --self-test
 python3 scripts/trim_remedy_bounds.py --self-test
 python3 scripts/slab_pooling_bounds.py --self-test
+python3 scripts/root_leaf_nursery_bounds.py --self-test
 python3 scripts/root_skip_bounds.py --self-test
 python3 scripts/iter_batched_composed_bounds.py --self-test
 python3 scripts/iter_batched_bitmap_union_bounds.py --self-test
