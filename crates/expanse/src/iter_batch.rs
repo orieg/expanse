@@ -7,9 +7,9 @@
 //! is drained, an out-of-line `refill` walks the trie with the forward-only
 //! run walker (`iter_runs::RunIter`, from #1697) and fills the next batch
 //! through `RunIter::fill`, which drains the common leaf cursors (including
-//! out-of-line `drain_bitmap_map`, out-of-line `drain_bitmap_set_word64` for
-//! full 64-key words, and inline ALU-bounded single-guard `BitmapSet` loops)
-//! in a local loop.
+//! out-of-line `drain_bitmap_map`, out-of-line `drain_bitmap_set_word64` and
+//! `drain_full_expanse_word64` for full 64-key slices, and inline ALU-bounded
+//! single-guard `BitmapSet` loops) in a local loop.
 //! That walker reads runs of single-key immediate siblings and map/set bitmap
 //! leaves in place, which [`RawIter`](crate::iter::RawIter)'s leaf cursor
 //! does not. The per-key path is therefore a compare, a load and an
@@ -552,6 +552,48 @@ mod tests {
         assert_eq!(set.iter_batched_n::<64>().collect::<Vec<_>>(), want);
         assert_eq!(drain_via_slice_and_peek::<64>(&set), want);
         assert_eq!(drain_via_slice_and_peek::<32>(&set), want);
+        assert_eq!(drain_via_slice_and_peek::<31>(&set), want);
+    }
+
+    /// Boundary test for `drain_full_expanse_word64` across multi-batch
+    /// `FullExpanse` leaves, `n = 1` (`avail = 63`) entry offsets, and the
+    /// wrapping `hi == 0` top-of-keyspace expanse (`(u64::MAX - 255)..=u64::MAX`).
+    #[test]
+    fn full_expanse_word64_wrap_and_partial_boundaries() {
+        let mut set = ExpanseSet::new();
+        // `511 % 64 == 63`: `0..256` is a real level-1 `FullExpanse` (sibling
+        // `256..511` sits in the same level-2 branch with zero skip). After
+        // `0..511` (`511` keys), batch 8 consumes `0x1000_0000` (`1` key via
+        // `next()`), batches 9..=11 consume `3 * 64 = 192` keys of the level-1
+        // `FullExpanse` `0x1000_0000..0x1000_0100` (non-skipping because sibling
+        // `0x1000_0100` shares its level-2 branch), leaving `(*hi).wrapping_sub(k) == 63`
+        // at the start of batch 12 (`n = 0, cap - n = 64`). Likewise `u64::MAX - 256`
+        // forces `(u64::MAX - 255)..=u64::MAX` to be a real level-1 `FullExpanse`
+        // with wrapping `hi == 0`.
+        for k in 0..511u64 {
+            set.insert(k);
+        }
+        set.insert(0x1000_0100);
+        set.insert(u64::MAX - 256);
+        for k in 0..256u64 {
+            set.insert(0x1000_0000 | k);
+            set.insert((u64::MAX - 255) + k);
+        }
+        assert!(
+            set.stats().node_counts.full_expanse >= 3,
+            "expected >= 3 real FullExpanse edges"
+        );
+
+        let want: Vec<u64> = set.iter().collect();
+        assert_eq!(want.len(), 511 + 256 + 256 + 2);
+        assert_eq!(*want.last().unwrap(), u64::MAX);
+        assert_eq!(
+            set.iter_batched_n::<64>()
+                .take(want.len() + 8)
+                .collect::<Vec<_>>(),
+            want
+        );
+        assert_eq!(drain_via_slice_and_peek::<64>(&set), want);
         assert_eq!(drain_via_slice_and_peek::<31>(&set), want);
     }
 }
