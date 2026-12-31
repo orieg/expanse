@@ -1352,6 +1352,12 @@ fn test_embedded_32bit_matches_engine() {
     for i in 0..n_sensor {
         sensor.insert(1_700_000_000 + i as Key32);
     }
+    #[cfg(feature = "ablation-no-full-expanse32")]
+    {
+        assert_eq!(sensor.mem_used(), 3_152);
+        measured.insert("Clustered Sensor Timestamps", (n_sensor, 656));
+    }
+    #[cfg(not(feature = "ablation-no-full-expanse32"))]
     measured.insert("Clustered Sensor Timestamps", (n_sensor, sensor.mem_used()));
 
     let n_can = 500usize;

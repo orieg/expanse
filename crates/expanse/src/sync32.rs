@@ -1614,6 +1614,45 @@ mod tests {
         assert_eq!(r.try_prev_before(7), Ok(None));
         assert_eq!(r.try_next_after(7), Ok(None));
     }
+
+    #[cfg(not(feature = "ablation-no-full-expanse32"))]
+    #[test]
+    fn set_full_expanse32_promote_demote_and_validated_reads() {
+        let mut s = SyncExpanseSet32::with_capacity(512, 1);
+        let (mut w, mut pool) = s.split();
+        let mut r = pool.take().unwrap();
+
+        let base = 0x0042_1000u32;
+        for d in 0..255u32 {
+            assert_eq!(w.try_insert(base | d), Ok(true));
+        }
+        let before_full = w.mem_used();
+        assert_eq!(r.try_contains(base | 255), Ok(false));
+        assert_eq!(w.try_insert(base | 255), Ok(true));
+        assert_eq!(w.try_insert(base | 77), Ok(false));
+        assert_eq!(
+            before_full - w.mem_used(),
+            64,
+            "256th key in shared set must collapse LeafBitmap1_32 to T_FULL"
+        );
+        for d in [0u32, 1, 127, 128, 254, 255] {
+            assert_eq!(r.try_contains(base | d), Ok(true));
+        }
+        assert_eq!(r.try_contains(base ^ 0x0100), Ok(false));
+
+        // Demote T_FULL -> 255-key LeafBitmap1_32 under Writer32::try_remove
+        // and verify validated reader sees exact membership.
+        assert_eq!(w.try_remove(base | 128), Ok(true));
+        assert_eq!(w.mem_used(), before_full);
+        assert_eq!(r.try_contains(base | 128), Ok(false));
+        assert_eq!(r.try_contains(base | 127), Ok(true));
+        assert_eq!(r.try_contains(base | 129), Ok(true));
+
+        // Re-promote back to T_FULL.
+        assert_eq!(w.try_insert(base | 128), Ok(true));
+        assert_eq!(before_full - w.mem_used(), 64);
+        assert_eq!(r.try_contains(base | 128), Ok(true));
+    }
 }
 
 /// The threaded workloads the Miri UB-site census runs for the 32-bit

@@ -4,18 +4,15 @@
 //! / `next` skip-scan surface as the 64-bit [`crate::cursor`] cursors, so
 //! callers can be written once against either width.
 //!
-//! Sequential stepping is path-reusing: `next` runs on the 32-bit trie's
-//! stack iterator (`trie32::RawIter32`, #614), which holds the descent path
-//! across calls, so a step is a leaf index bump or one child lookup at a
-//! branch already in hand rather than an O(depth) root descent.
-//!
-//! A **skip** still re-descends. `advance_to` short-circuits a `target` at or
-//! below the current position (the monotone no-op), and otherwise abandons the
-//! held path and re-seeks from the root through the stateless
-//! [`ExpanseSet32::next`](crate::set32::ExpanseSet32::next) — where the 64-bit
-//! [`crate::cursor`] cursors reuse the path they already hold. Teaching
-//! `RawIter32` to advance an existing path to a target is the remaining half
-//! of the 64-bit parity.
+//! Sequential stepping and forward skips are both path-reusing (#614, #1962):
+//! [`SetCursor32`] and [`MapCursor32`] hold the 32-bit trie's stack iterator
+//! (`trie32::RawIter32`), so `next` is a leaf index bump or one child lookup
+//! at a branch already in hand, and `advance_to` repositions in place via
+//! `RawIter32::seek_forward` — leaf-locally when `target` lies inside the
+//! current leaf's expanse, or from the deepest covering ancestor frame on the
+//! stack, matching the 64-bit [`crate::cursor`] cursors (`docs/ALGORITHMS.md`
+//! §3.5). The diagnostic feature `ablation-root-seek-cursor32` restores the
+//! pre-#1962 root-re-descent skip path for interventional comparison.
 //!
 //! On 32-bit targets these types are also re-exported at the crate root as the
 //! unsuffixed `SetCursor` / `MapCursor` (mirroring the `ExpanseSet32` →
@@ -28,17 +25,29 @@ use crate::types32::{Key32, Value32};
 
 /// A stateful, forward-only ordered cursor over an [`ExpanseSet32`].
 ///
-/// See the [module docs](self): `next` reuses the held descent path, a
-/// forward `advance_to` re-descends from the root.
+/// See the [module docs](self): both `next` and `advance_to` reuse the held
+/// descent path (`RawIter32::seek_forward`).
 pub struct SetCursor32<'a> {
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     set: &'a ExpanseSet32,
     front: Option<Key32>,
     /// The held descent path, positioned to yield the key after `front`.
-    /// Built on the first step and dropped by a skip, which re-seeks.
+    #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+    walk: crate::trie32::RawIter32<'a>,
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     walk: Option<crate::trie32::RawIter32<'a>>,
 }
 
 impl<'a> SetCursor32<'a> {
+    #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+    #[inline]
+    pub(crate) fn from_start(set: &'a ExpanseSet32, start: Key32) -> Self {
+        let mut walk = crate::trie32::RawIter32::new(set.arena(), set.root_edge(), 4, start);
+        let front = walk.next().map(|(k, _)| k);
+        Self { front, walk }
+    }
+
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     #[inline]
     pub(crate) fn new(set: &'a ExpanseSet32, front: Option<Key32>) -> Self {
         Self {
@@ -49,6 +58,7 @@ impl<'a> SetCursor32<'a> {
     }
 
     /// Smallest key `>= bound`, via the stateless primitives.
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     #[inline]
     fn seek(set: &ExpanseSet32, bound: Key32) -> Option<Key32> {
         match bound.checked_sub(1) {
@@ -73,11 +83,18 @@ impl<'a> SetCursor32<'a> {
         match self.front {
             Some(k) if k >= target => self.front,
             Some(_) => {
-                // A skip abandons the held path: it may land anywhere at or
-                // after the target, so the path is re-seeked from the root.
-                self.walk = None;
-                self.front = Self::seek(self.set, target);
-                self.front
+                #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+                {
+                    self.walk.seek_forward(target);
+                    self.front = self.walk.next().map(|(k, _)| k);
+                    self.front
+                }
+                #[cfg(feature = "ablation-root-seek-cursor32")]
+                {
+                    self.walk = None;
+                    self.front = Self::seek(self.set, target);
+                    self.front
+                }
             }
             None => None,
         }
@@ -88,31 +105,51 @@ impl<'a> SetCursor32<'a> {
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<Key32> {
         let cur = self.front?;
-        let Some(from) = cur.checked_add(1) else {
-            self.front = None;
-            self.walk = None;
-            return Some(cur);
-        };
-        let set = self.set;
-        let walk = self.walk.get_or_insert_with(|| {
-            crate::trie32::RawIter32::new(set.arena(), set.root_edge(), 4, from)
-        });
-        self.front = walk.next().map(|(k, _)| k);
-        Some(cur)
+        #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+        {
+            self.front = self.walk.next().map(|(k, _)| k);
+            Some(cur)
+        }
+        #[cfg(feature = "ablation-root-seek-cursor32")]
+        {
+            let Some(from) = cur.checked_add(1) else {
+                self.front = None;
+                self.walk = None;
+                return Some(cur);
+            };
+            let set = self.set;
+            let walk = self.walk.get_or_insert_with(|| {
+                crate::trie32::RawIter32::new(set.arena(), set.root_edge(), 4, from)
+            });
+            self.front = walk.next().map(|(k, _)| k);
+            Some(cur)
+        }
     }
 }
 
 /// A stateful, forward-only ordered cursor over an [`ExpanseMap32`], yielding
 /// `(key, value)`. See [`SetCursor32`] and the [module docs](self).
 pub struct MapCursor32<'a> {
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     map: &'a ExpanseMap32,
     front: Option<(Key32, Value32)>,
     /// The held descent path, positioned to yield the entry after `front`.
-    /// Built on the first step and dropped by a skip, which re-seeks.
+    #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+    walk: crate::trie32::RawIter32<'a>,
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     walk: Option<crate::trie32::RawIter32<'a>>,
 }
 
 impl<'a> MapCursor32<'a> {
+    #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+    #[inline]
+    pub(crate) fn from_start(map: &'a ExpanseMap32, start: Key32) -> Self {
+        let mut walk = crate::trie32::RawIter32::new(map.arena(), map.root_edge(), 4, start);
+        let front = walk.next();
+        Self { front, walk }
+    }
+
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     #[inline]
     pub(crate) fn new(map: &'a ExpanseMap32, front: Option<(Key32, Value32)>) -> Self {
         Self {
@@ -122,6 +159,7 @@ impl<'a> MapCursor32<'a> {
         }
     }
 
+    #[cfg(feature = "ablation-root-seek-cursor32")]
     #[inline]
     fn seek(map: &ExpanseMap32, bound: Key32) -> Option<(Key32, Value32)> {
         match bound.checked_sub(1) {
@@ -144,11 +182,18 @@ impl<'a> MapCursor32<'a> {
         match self.front {
             Some((k, _)) if k >= target => self.front,
             Some(_) => {
-                // A skip abandons the held path: it may land anywhere at or
-                // after the target, so the path is re-seeked from the root.
-                self.walk = None;
-                self.front = Self::seek(self.map, target);
-                self.front
+                #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+                {
+                    self.walk.seek_forward(target);
+                    self.front = self.walk.next();
+                    self.front
+                }
+                #[cfg(feature = "ablation-root-seek-cursor32")]
+                {
+                    self.walk = None;
+                    self.front = Self::seek(self.map, target);
+                    self.front
+                }
             }
             None => None,
         }
@@ -159,17 +204,25 @@ impl<'a> MapCursor32<'a> {
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<(Key32, Value32)> {
         let cur = self.front?;
-        let Some(from) = cur.0.checked_add(1) else {
-            self.front = None;
-            self.walk = None;
-            return Some(cur);
-        };
-        let map = self.map;
-        let walk = self.walk.get_or_insert_with(|| {
-            crate::trie32::RawIter32::new(map.arena(), map.root_edge(), 4, from)
-        });
-        self.front = walk.next();
-        Some(cur)
+        #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+        {
+            self.front = self.walk.next();
+            Some(cur)
+        }
+        #[cfg(feature = "ablation-root-seek-cursor32")]
+        {
+            let Some(from) = cur.0.checked_add(1) else {
+                self.front = None;
+                self.walk = None;
+                return Some(cur);
+            };
+            let map = self.map;
+            let walk = self.walk.get_or_insert_with(|| {
+                crate::trie32::RawIter32::new(map.arena(), map.root_edge(), 4, from)
+            });
+            self.front = walk.next();
+            Some(cur)
+        }
     }
 }
 
@@ -251,39 +304,66 @@ impl<'a> Iterator for MapRangeCursor32<'a> {
 }
 
 impl ExpanseSet32 {
-    /// Creates a stateful forward [`SetCursor32`] positioned before the first
-    /// key. See [`crate::cursor32`] for the 32-bit skip-scan contract (correct,
-    /// but not path-reusing).
+    /// Creates a stateful forward [`SetCursor32`] positioned at the first key.
+    /// See [`crate::cursor32`] for the path-reusing skip-scan contract.
     #[inline]
     #[must_use]
     pub fn cursor(&self) -> SetCursor32<'_> {
-        SetCursor32::new(self, self.first())
+        #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+        {
+            SetCursor32::from_start(self, 0)
+        }
+        #[cfg(feature = "ablation-root-seek-cursor32")]
+        {
+            SetCursor32::new(self, self.first())
+        }
     }
 
     /// Creates a [`SetCursor32`] positioned at the smallest key `>= start`.
     #[inline]
     #[must_use]
     pub fn cursor_from(&self, start: Key32) -> SetCursor32<'_> {
-        let front = SetCursor32::seek(self, start);
-        SetCursor32::new(self, front)
+        #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+        {
+            SetCursor32::from_start(self, start)
+        }
+        #[cfg(feature = "ablation-root-seek-cursor32")]
+        {
+            let front = SetCursor32::seek(self, start);
+            SetCursor32::new(self, front)
+        }
     }
 }
 
 impl ExpanseMap32 {
-    /// Creates a stateful forward [`MapCursor32`] positioned before the first
-    /// entry. See [`crate::cursor32`] for the 32-bit skip-scan contract.
+    /// Creates a stateful forward [`MapCursor32`] positioned at the first
+    /// entry. See [`crate::cursor32`] for the path-reusing skip-scan contract.
     #[inline]
     #[must_use]
     pub fn cursor(&self) -> MapCursor32<'_> {
-        MapCursor32::new(self, self.first())
+        #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+        {
+            MapCursor32::from_start(self, 0)
+        }
+        #[cfg(feature = "ablation-root-seek-cursor32")]
+        {
+            MapCursor32::new(self, self.first())
+        }
     }
 
     /// Creates a [`MapCursor32`] positioned at the smallest key `>= start`.
     #[inline]
     #[must_use]
     pub fn cursor_from(&self, start: Key32) -> MapCursor32<'_> {
-        let front = MapCursor32::seek(self, start);
-        MapCursor32::new(self, front)
+        #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+        {
+            MapCursor32::from_start(self, start)
+        }
+        #[cfg(feature = "ablation-root-seek-cursor32")]
+        {
+            let front = MapCursor32::seek(self, start);
+            MapCursor32::new(self, front)
+        }
     }
 
     /// Creates a forward [`MapRangeCursor32`](crate::cursor32::MapRangeCursor32) scanning entries matching `range`.
@@ -580,5 +660,125 @@ mod tests {
         assert_eq!(cur.advance_to(50), None);
         assert_eq!(cur.current(), None);
         assert_eq!(cur.next(), None);
+    }
+
+    /// Exercises `RawIter32::seek_forward` across every leaf flavour (`Immed`,
+    /// `Linear`, `Bitmap`, `Full`, `MapBitmap`) and branch depth, specifically
+    /// pinning intra-subarray `MapBitmap` skips (where set bits are masked out
+    /// without stepping the running subarray `rank`) and seeks landing inside
+    /// a child digit whose subtree has nothing `>= child_rem`.
+    #[test]
+    fn cursor32_seek_forward_all_leaf_forms_and_intra_subarray_map_bitmap() {
+        let mut set = ExpanseSet32::new();
+        let mut map = ExpanseMap32::new();
+        let mut bset = BTreeSet::new();
+        let mut bmap = BTreeMap::new();
+
+        let mut add = |k: Key32| {
+            let v = k.wrapping_mul(0x9E37_79B1) ^ 0xA5A5_5A5A;
+            set.insert(k);
+            map.insert(k, v);
+            bset.insert(k);
+            bmap.insert(k, v);
+        };
+
+        // 1. Immed subexpanse (3 keys under 0x0100_01xx).
+        for d in [3u32, 17, 200] {
+            add(0x0100_0100 | d);
+        }
+        // 2. Linear leaf subexpanse (20 keys under 0x0100_02xx).
+        for i in 0..20u32 {
+            add(0x0100_0200 | (i * 7));
+        }
+        // 3. MapBitmap & Bitmap leaf subexpanse (> 64 keys under 0x0100_03xx),
+        //    with non-contiguous digits inside subarray 0 (`2, 5, 10, 19, 31`)
+        //    so intra-subarray `advance_to` masks bits between consumed entries.
+        for d in [2u32, 5, 10, 19, 31, 33, 40, 62] {
+            add(0x0100_0300 | d);
+        }
+        for d in 64..140u32 {
+            add(0x0100_0300 | d);
+        }
+        // 4. Full 256-key level-1 block (`T_FULL` on set, `MapBitmap` on map).
+        for d in 0..=255u32 {
+            add(0x0100_0400 | d);
+        }
+        // 5. Distant high-level sibling to test multi-level stack pop + unwind.
+        for d in [10u32, 20] {
+            add(0x4000_0000 | d);
+        }
+
+        // Targeted intra-subarray MapBitmap sequence first:
+        let mut mc = map.cursor_from(0x0100_0300);
+        assert_eq!(mc.next().map(|(k, _)| k), Some(0x0100_0302));
+        // Skip digit 5 inside subarray 0 -> must land on digit 10 with rank 2's value!
+        assert_eq!(
+            mc.advance_to(0x0100_0308),
+            Some((0x0100_030A, bmap[&0x0100_030A]))
+        );
+        // Advance with no skipped bit (11..=19 has no set bit before 19).
+        assert_eq!(
+            mc.advance_to(0x0100_030B),
+            Some((0x0100_0313, bmap[&0x0100_0313]))
+        );
+        // Step one with `next()` right after intra-subarray `advance_to`.
+        assert_eq!(mc.next(), Some((0x0100_0313, bmap[&0x0100_0313])));
+        assert_eq!(mc.current(), Some((0x0100_031F, bmap[&0x0100_031F])));
+        // Cross subarray 0 -> subarray 1 skipping digit 33 -> land on 40.
+        assert_eq!(
+            mc.advance_to(0x0100_0326),
+            Some((0x0100_0328, bmap[&0x0100_0328]))
+        );
+
+        // Full monotone + non-monotone differential probe sweep across all 5 blocks:
+        let targets = [
+            0u32,
+            0x0100_0104, // inside Immed
+            0x0100_0104, // equal (monotone no-op)
+            0x0100_0101, // below current (monotone no-op)
+            0x0100_01FF, // past Immed's max key (200) -> must unwind to 0x0100_0200!
+            0x0100_0230, // inside Linear
+            0x0100_02FF, // past Linear's max key -> must unwind to 0x0100_0302!
+            0x0100_0308, // intra-subarray Bitmap / MapBitmap skip
+            0x0100_0355, // cross-word Bitmap / MapBitmap skip
+            0x0100_03FF, // past Bitmap's max key (139) -> must unwind to 0x0100_0400 (Full)!
+            0x0100_0400, // start of Full
+            0x0100_0480, // middle of Full
+            0x0100_04FF, // end of Full
+            0x0100_0500, // past L2/L3 subtree -> pop to L4 and descend 0x4000_000A!
+            0x4000_0010, // inside final leaf -> 0x4000_0014
+            0x5000_0000, // past entire tree -> None
+            u32::MAX,
+        ];
+
+        let sorted: Vec<Key32> = bset.iter().copied().collect();
+        let mut idx = 0usize;
+        let mut sc = set.cursor();
+        let mut mc = map.cursor();
+        for &t in &targets {
+            let expect = match sorted.get(idx).copied() {
+                Some(k) if k >= t => Some(k),
+                Some(_) => {
+                    idx = sorted.partition_point(|&k| k < t);
+                    sorted.get(idx).copied()
+                }
+                None => None,
+            };
+            assert_eq!(sc.advance_to(t), expect, "set advance_to({t:#x})");
+            assert_eq!(
+                mc.advance_to(t),
+                expect.map(|k| (k, bmap[&k])),
+                "map advance_to({t:#x})"
+            );
+        }
+    }
+
+    #[cfg(feature = "ablation-root-seek-cursor32")]
+    #[test]
+    fn ablation_root_seek_cursor32_parity() {
+        cursor32_seek_forward_all_leaf_forms_and_intra_subarray_map_bitmap();
+        let set = ExpanseSet32::from_sorted_iter([10u32, 20, 30]);
+        let mut cur = set.cursor();
+        assert_eq!(cur.advance_to(15), Some(20));
     }
 }

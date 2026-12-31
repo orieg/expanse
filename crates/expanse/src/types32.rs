@@ -91,6 +91,7 @@ pub const MAP_BITMAP_LEAVE_32: usize = MAP_BITMAP_ENTER_32 - 16;
 
 /// Tag discriminants for `Edge32`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 #[repr(u8)]
 pub enum Tag32 {
     /// Empty edge.
@@ -113,6 +114,8 @@ pub enum Tag32 {
     BranchU = 0x08,
     /// Level 1 Map Bitmap Leaf (256-bit mask + 8 value subarrays).
     LeafBitmapL = 0x09,
+    /// Full 256-key level-1 set subexpanse (zero heap allocation).
+    FullExpanse = 0x0A,
     /// In-edge immediate set (1..=7 keys packed in 7 bytes).
     ImmedSet = 0x10,
     /// In-edge immediate map (1 key + 1 value packed in edge).
@@ -142,6 +145,7 @@ impl Tag32 {
             0x07 => Tag32::BranchB,
             0x08 => Tag32::BranchU,
             0x09 => Tag32::LeafBitmapL,
+            0x0A => Tag32::FullExpanse,
             0x10 => Tag32::ImmedSet,
             0x11 => Tag32::ImmedMap,
             0x20 => Tag32::ValueSlotInline,
