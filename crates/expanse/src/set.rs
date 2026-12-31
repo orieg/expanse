@@ -164,6 +164,21 @@ fn promote_leaf<const OCC: bool, const NESTED: bool>(
     top
 }
 
+/// Cold root-leaf promotion wrapper for plain `ExpanseSet` inserts
+/// (`pop = 31 -> 32`, Refs #1742): retires the idle 512 B nursery page before
+/// constructing the trie, and stays out of line so the once-per-tree promotion
+/// loop does not bloat `insert_checked` / `insert_inner_plain`.
+#[inline(never)]
+fn promote_leaf_plain(
+    alloc: &NodeAlloc,
+    slice: &[u64],
+    key: Key,
+    path: &mut crate::mutate::InsertPath,
+) -> Edge {
+    alloc.retire_nursery_if_sole_live();
+    promote_leaf::<false, false>(alloc, slice, key, path)
+}
+
 impl ExpanseSet {
     /// Creates an empty set.
     #[must_use]
@@ -1060,7 +1075,7 @@ impl ExpanseSet {
     unsafe fn insert_root_leaf(&mut self, key: Key) -> bool {
         match &mut self.root {
             Root::Empty => {
-                let keys = self.alloc.alloc_bytes_plain(root_leaf_size(1));
+                let keys = self.alloc.alloc_root_leaf_plain::<true>(root_leaf_size(1));
                 // SAFETY: fresh 8-byte allocation, cache-line aligned.
                 unsafe { keys.as_ptr().cast::<u64>().write(key) };
                 self.root = Root::Leaf { keys, pop: 1 };
@@ -1104,7 +1119,9 @@ impl ExpanseSet {
                         self.root = Root::Leaf { keys, pop: pop + 1 };
                         return true;
                     }
-                    let new = self.alloc.alloc_bytes_plain(root_leaf_size(pop + 1));
+                    let new = self
+                        .alloc
+                        .alloc_root_leaf_plain::<true>(root_leaf_size(pop + 1));
                     // SAFETY: copy `pop` keys around the insertion point
                     // into the fresh (pop + 1)-slot allocation.
                     unsafe {
@@ -1120,8 +1137,7 @@ impl ExpanseSet {
                         pop: pop + 1,
                     };
                 } else {
-                    let top =
-                        promote_leaf::<false, false>(&self.alloc, slice, key, self.path.get_mut());
+                    let top = promote_leaf_plain(&self.alloc, slice, key, self.path.get_mut());
                     // SAFETY: old root leaf no longer referenced.
                     unsafe { self.alloc.free_bytes_plain(keys, root_leaf_size(pop)) };
                     self.tree_pop = pop as u64 + 1;
@@ -2376,7 +2392,9 @@ impl ExpanseSet {
             return out;
         }
         if n <= ROOT_LEAF_CAP {
-            let leaf = out.alloc.alloc_bytes_dispatch::<OCC>(root_leaf_size(n));
+            let leaf = out
+                .alloc
+                .alloc_root_leaf_dispatch::<OCC, true>(root_leaf_size(n));
             // SAFETY: `leaf` holds `n` u64 slots (class-sized); write each key.
             unsafe {
                 let dst = leaf.as_ptr().cast::<u64>();

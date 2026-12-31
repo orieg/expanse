@@ -35,6 +35,10 @@ embedded-panic-handler = []
 # Enables the differential-oracle tests against a dlopen'd stock
 # libjudy (Linux; CI installs libjudy-dev). See docs/COMPAT.md gate G1.
 oracle = []
+# Diagnostic-only inverse forwarded to `expanse-trie` so C ABI small-array
+# byte-census tests can verify both the default 512 B nursery and the 4 KiB
+# per-class baseline (Refs #1742, AGENTS.md §2.7).
+ablation-no-slab-nursery = ["expanse-trie/ablation-no-slab-nursery"]
 
 [dependencies]
 expanse-trie = { version = "0.21.0", path = "../expanse", default-features = false }

@@ -176,6 +176,10 @@ ablation-no-full-expanse32 = []
 # AGENTS.md §2.7): drops the held path and re-seeks from the root on every
 # forward skip, as before #1962.
 ablation-root-seek-cursor32 = []
+# Diagnostic-only inverse of the per-tree 512 B shared multi-class root-leaf
+# nursery `SlabPage` (Refs #1742, AGENTS.md §2.7): restores carving a dedicated
+# 4 KiB `SlabPage` per touched slab class on plain-tree root-leaf growth.
+ablation-no-slab-nursery = []
 
 
 [dependencies]

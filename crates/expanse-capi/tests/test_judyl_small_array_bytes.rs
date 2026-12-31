@@ -140,8 +140,20 @@ fn held(keys: usize) -> (usize, usize) {
 #[test]
 fn bytes_held_by_a_small_judyl_array() {
     // (keys, bytes held, blocks held). The 712-byte boxed handle is one
-    // block; each 4 KiB slab page a leaf size class has touched is another,
-    // and the 384-byte leaf of 17 to 31 keys is served outside the slabs.
+    // block. On the default build (#1742), all five root-leaf slab classes
+    // (`16, 32, 64, 128, 192 B`) share one 512 B nursery `SlabPage` (`64 +
+    // 432 = 496 <= 512 B`), while the 384 B (17..=24 keys) and 512 B
+    // (25..=31 keys) leaves are served outside the slabs. Under
+    // `ablation-no-slab-nursery`, each touched slab class carves its own
+    // 4 KiB `SlabPage`.
+    #[cfg(not(feature = "ablation-no-slab-nursery"))]
+    const EXPECTED: [(usize, usize, usize); 4] = [
+        (1, 1_224, 2),
+        (10, 1_224, 2),
+        (20, 1_608, 3),
+        (31, 1_736, 3),
+    ];
+    #[cfg(feature = "ablation-no-slab-nursery")]
     const EXPECTED: [(usize, usize, usize); 4] = [
         (1, 4_808, 2),
         (10, 21_192, 6),

@@ -323,7 +323,7 @@ Callgrind counts through the same C ABI, in millions of instructions, from `crat
 
 *(measured: Intel Core i9-12900F reference host, `efc59aed`, stock Ubuntu 24.04 `libjudydebian1` 1.0.5-5.1build1, [run 47161105242](https://github.com/orieg/expanse/actions/runs/47161105242); [`results/baseline_vs_stock.json`](../results/baseline_vs_stock.json), 195 arms, 65 operations.)*
 
-Seven operations retire more instructions than stock through the `.so`, and the other 58 retire fewer: the six `JudyL` small-array lifetimes, 1.637× to 9.517× (the many-small-arrays shape of [#1742](https://github.com/orieg/expanse/issues/1742)), and the 10,000-vertex `Judy1` colouring, 1.059×.
+Seven operations retire more instructions than stock through the `.so`, and the other 58 retire fewer: the six `JudyL` small-array lifetimes, 1.637× to 9.517× (the many-small-arrays shape of [#1742](https://github.com/orieg/expanse/issues/1742); note §8.7: these reference-host rows at `efc59aed` predate the per-tree 512 B shared root-leaf nursery `SlabPage` and are pending a reference-host `vs_stock` re-run), and the 10,000-vertex `Judy1` colouring, 1.059×.
 
 **The ratios depend on the stock build.** With one harness binary and one libc, exchanging only the stock `.so` (Ubuntu 24.04's package against 22.04's) moves every one of the 65 stock counts, median 7.8% and up to 38.8%; the 24.04 package reproduces CI's 65 counts within 0.02%, 43 of them exactly (local x86-64 containers, [`results/stock_library/vs_stock_library_swap.json`](../results/stock_library/vs_stock_library_swap.json); workload: `capi_vs_stock`). On the reference host the pinned package agrees with CI within 0.5% on 51 of 65 arms, worst 6.5%; what separates the remaining 14 is not established.
 

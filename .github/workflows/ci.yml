@@ -808,7 +808,8 @@ jobs:
           for pair in \
             "ablation-no-full-expanse32:trie32::tests::ablation_" \
             "ablation-root-seek-cursor32:cursor32::tests::ablation_" \
-            "ablation-no-full-expanse32,ablation-root-seek-cursor32:ablation_"; do
+            "ablation-no-full-expanse32,ablation-root-seek-cursor32:ablation_" \
+            "ablation-no-slab-nursery:alloc::tests::ablation_"; do
             feat="${pair%%:*}"
             filt="${pair#*:}"
             echo "=== testing --features $feat -- $filt ==="
