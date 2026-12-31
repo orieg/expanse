@@ -240,6 +240,11 @@ BENCH_N_MAP: Dict[str, int] = {
     "map32_range/random": 1_007,
     "map32_for_each_range/random": 1_007,
     "set32_range/random": 1_007,
+    # 32-bit skip-scan cursor arms (#1962): 500 ascending stride-4 targets.
+    "set32_cursor_advance": 500,
+    "set32_cursor_advance_stateless": 500,
+    "map32_cursor_advance": 500,
+    "map32_cursor_advance_stateless": 500,
     # String maps: one pass over `str_keys` (POP = 50,000); churn counts one
     # per key, as `map_churn` does.
     "strmap_insert": 50_000,
@@ -624,6 +629,10 @@ CATEGORIES: List[Tuple[str, str, set[str]]] = [
             "map32_for_each_range",
             "set32_iterate",
             "set32_range",
+            "set32_cursor_advance",
+            "set32_cursor_advance_stateless",
+            "map32_cursor_advance",
+            "map32_cursor_advance_stateless",
             "strmap_prefix_scan",
             "strmap_prefix_bounded",
             "strmap_prefix_seek",

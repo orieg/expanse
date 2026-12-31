@@ -166,6 +166,16 @@ ablation-zeroinit-iter-batch = []
 # `while w != 0 && n < cap` loop on `LeafCursor::BitmapSet` so the bitmap-leaf
 # drain axis can be ablated independently of `MaybeUninit` buffer storage.
 ablation-naive-bitmap-set = []
+# Diagnostic-only inverse of 32-bit level-1 `T_FULL` / `Tag32::FullExpanse`
+# collapse (Refs #1962, AGENTS.md §2.7): keeps full 256-key level-1 set blocks
+# as 64-byte `LeafBitmap1_32` allocations instead of zero-allocation `T_FULL`
+# edges, so the memory and instruction wins can be ablated independently.
+ablation-no-full-expanse32 = []
+# Diagnostic-only inverse of tightest-ancestor `RawIter32::seek_forward` on
+# `SetCursor32::advance_to` and `MapCursor32::advance_to` (Refs #1962,
+# AGENTS.md §2.7): drops the held path and re-seeks from the root on every
+# forward skip, as before #1962.
+ablation-root-seek-cursor32 = []
 
 
 [dependencies]

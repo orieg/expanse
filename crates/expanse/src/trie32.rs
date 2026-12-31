@@ -133,6 +133,7 @@ const T_SET_LEAF_BASE: u8 = 4;
 const T_MAP_LEAF_BASE: u8 = 8;
 const T_B: u8 = 13;
 const T_MAP_BITMAP: u8 = 14;
+const T_FULL: u8 = 15;
 // set immediate: 0x40 | ((kb-1) << 3) | (count-1)
 const T_SET_IMMED_BASE: u8 = 0x40;
 // map immediate (single entry): 0x60 | (kb-1), kb in 1..=3
@@ -169,6 +170,7 @@ enum Kind {
     MapLeaf(u8),
     SetImmed { kb: u8, count: u8 },
     MapImmed { kb: u8 },
+    Full,
 }
 
 /// The branch form an edge names (`"L2"`, `"L6"`, `"B"`, `"U"`), or `None`
@@ -201,6 +203,7 @@ pub(crate) fn terminal_form(a: &Arena, e: &Edge32, mut kb: u8, key: u32) -> &'st
                 e = c;
             }
             Kind::Bitmap => return "set bitmap leaf",
+            Kind::Full => return "set full expanse",
             Kind::MapBitmap => return "map bitmap leaf",
             Kind::Null => return "none",
             _ => return "other",
@@ -210,6 +213,40 @@ pub(crate) fn terminal_form(a: &Arena, e: &Edge32, mut kb: u8, key: u32) -> &'st
 
 #[inline]
 fn kind_of(tag: u8) -> Kind {
+    match tag {
+        T_NULL => Kind::Null,
+        T_L2 => Kind::BranchL2,
+        T_L6 => Kind::BranchL6,
+        T_B => Kind::BranchB,
+        T_U => Kind::BranchU,
+        T_BITMAP => Kind::Bitmap,
+        T_MAP_BITMAP => Kind::MapBitmap,
+        T_FULL => Kind::Full,
+        5..=8 => Kind::SetLeaf(tag - T_SET_LEAF_BASE),
+        9..=12 => Kind::MapLeaf(tag - T_MAP_LEAF_BASE),
+        0x40..=0x5F => Kind::SetImmed {
+            kb: ((tag >> 3) & 0x03) + 1,
+            count: (tag & 0x07) + 1,
+        },
+        0x60..=0x62 => Kind::MapImmed {
+            kb: (tag & 0x03) + 1,
+        },
+        _ => Kind::Null,
+    }
+}
+
+#[inline]
+fn kind(e: &Edge32) -> Kind {
+    kind_of(e.raw_tag())
+}
+
+/// Tag decode for map-only walks (`ExpanseMap32` / `SyncExpanseMap32`).
+///
+/// A map tree never stores `T_FULL` (`15`, a level-1 set leaf with no value
+/// slots), so its jump table stays within `0..=14` rather than widening every
+/// map dispatch to `0..=15`.
+#[inline]
+fn map_kind_of(tag: u8) -> Kind {
     match tag {
         T_NULL => Kind::Null,
         T_L2 => Kind::BranchL2,
@@ -232,8 +269,32 @@ fn kind_of(tag: u8) -> Kind {
 }
 
 #[inline]
-fn kind(e: &Edge32) -> Kind {
-    kind_of(e.raw_tag())
+fn map_kind(e: &Edge32) -> Kind {
+    map_kind_of(e.raw_tag())
+}
+
+/// Tag decode for set-only walks (`ExpanseSet32`), folding `T_FULL` (`15`) into
+/// `Kind::Null` so the `0..=13` switch has six discrete entries (`< 7`, keeping
+/// `wasm32` off a 17-entry `br_table` ahead of `SetImmed`) and omits map-only
+/// arms (`9..=12`, `14`, `0x60..=0x62`). Callers distinguish `T_FULL` inside
+/// `Kind::Null` via `e.raw_tag() == T_FULL`.
+#[inline]
+fn set_only_kind(e: &Edge32) -> Kind {
+    let tag = e.raw_tag();
+    match tag {
+        T_NULL => Kind::Null,
+        T_L2 => Kind::BranchL2,
+        T_L6 => Kind::BranchL6,
+        T_B => Kind::BranchB,
+        T_U => Kind::BranchU,
+        T_BITMAP => Kind::Bitmap,
+        5..=8 => Kind::SetLeaf(tag - T_SET_LEAF_BASE),
+        0x40..=0x5F => Kind::SetImmed {
+            kb: ((tag >> 3) & 0x03) + 1,
+            count: (tag & 0x07) + 1,
+        },
+        _ => Kind::Null,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -865,8 +926,8 @@ fn map_bitmap_remove_shared(a: &mut Arena, h: u32, digit: u8) -> Option<(u32, us
 
 /// A shared tree's key-set edit of a set bitmap leaf (#1233), in place: sets
 /// (or clears) `bit` in its bitmap word ([`bitmap_half`]) as one atomic word
-/// store. Returns whether the key set changed.
-fn set_bitmap_edit_shared(a: &Arena, h: u32, bit: u8, set: bool) -> bool {
+/// store. Returns the leaf's updated population when the key set changed.
+fn set_bitmap_edit_shared(a: &Arena, h: u32, bit: u8, set: bool) -> Option<u16> {
     let p = a.bitmap_ptr(h);
     // SAFETY: a live node this arena owns, reached through its owning
     // pointer; the bitmap is read and written only as `word`s.
@@ -876,10 +937,10 @@ fn set_bitmap_edit_shared(a: &Arena, h: u32, bit: u8, set: bool) -> bool {
     let prev = unsafe { word::load(hp) };
     let next = if set { prev | mask } else { prev & !mask };
     if next == prev {
-        return false;
+        return None;
     }
     // SAFETY: as above.
-    unsafe {
+    let pop = unsafe {
         word::store(hp, next);
         // A field no reader loads, written through its raw place.
         if set {
@@ -887,8 +948,9 @@ fn set_bitmap_edit_shared(a: &Arena, h: u32, bit: u8, set: bool) -> bool {
         } else {
             (*p).pop0 -= 1;
         }
-    }
-    true
+        (*p).pop0
+    };
+    Some(pop)
 }
 
 /// One arena-owned node. Each variant is an independent heap allocation
@@ -1902,6 +1964,12 @@ fn edge_pop(e: &Edge32) -> usize {
     (a[0] as usize) | ((a[1] as usize) << 8)
 }
 
+#[cfg(not(feature = "ablation-no-full-expanse32"))]
+#[inline]
+const fn full_edge() -> Edge32 {
+    Edge32::from_parts(0, [0, 0, 0], T_FULL)
+}
+
 #[inline]
 fn node_edge(handle: u32, tag: u8) -> Edge32 {
     Edge32::from_parts(handle, [0, 0, 0], tag)
@@ -1917,6 +1985,7 @@ fn leaf_edge(handle: u32, pop: usize, tag: u8) -> Edge32 {
 #[inline]
 fn set_immed_edge(kb: u8, keys: &[u32]) -> Edge32 {
     debug_assert!(keys.len() <= set_immed_cap(kb));
+    debug_assert!(keys.is_sorted());
     let mut p = [0u8; 7];
     let kbu = kb as usize;
     for (i, &k) in keys.iter().enumerate() {
@@ -2399,11 +2468,43 @@ fn alloc_zeroed_bytes(n: usize) -> LeafBytes {
 // Bitmap leaf helpers (level 1, key_bytes == 1; remainder is a byte)
 // ---------------------------------------------------------------------------
 
+#[inline(never)]
 fn bitmap_from_keys(a: &mut Arena, keys: &[u32]) -> Edge32 {
+    #[cfg(not(feature = "ablation-no-full-expanse32"))]
+    if keys.len() == 256 {
+        return full_edge();
+    }
     let mut leaf = LeafBitmap1_32::new();
     for &k in keys {
         leaf.set(k as u8);
     }
+    let h = a.alloc(NodeBox::Bitmap(Raw::new(Box::new(leaf))));
+    node_edge(h, T_BITMAP)
+}
+
+#[inline(never)]
+fn promote_set_leaf_to_bitmap(a: &mut Arena, old: u32, pop: usize, rem: u8) -> Edge32 {
+    let mut leaf = LeafBitmap1_32::new();
+    for &b in &a.leaf(old)[..pop] {
+        leaf.set(b);
+    }
+    leaf.set(rem);
+    let h = a.alloc(NodeBox::Bitmap(Raw::new(Box::new(leaf))));
+    a.free(old);
+    node_edge(h, T_BITMAP)
+}
+
+#[cold]
+#[inline(never)]
+fn bitmap_all_except(a: &mut Arena, excluded: u8) -> Edge32 {
+    let mut words = [u64::MAX; 4];
+    words[(excluded >> 6) as usize] &= !(1u64 << (excluded & 63));
+    let leaf = LeafBitmap1_32 {
+        bitmap: words,
+        pop0: 255,
+        level: 1,
+        _pad: 0,
+    };
     let h = a.alloc(NodeBox::Bitmap(Raw::new(Box::new(leaf))));
     node_edge(h, T_BITMAP)
 }
@@ -3883,6 +3984,7 @@ pub(crate) fn subtree_count(a: &Arena, e: &Edge32) -> usize {
         Kind::MapImmed { .. } => 1,
         Kind::SetLeaf(_) | Kind::MapLeaf(_) => edge_pop(e),
         Kind::Bitmap => bitmap_count(a, e),
+        Kind::Full => 256,
         Kind::MapBitmap => (a.map_bitmap(edge_handle(e)).header.pop0 + 1) as usize,
         Kind::BranchL2 | Kind::BranchL6 | Kind::BranchB | Kind::BranchU => {
             branch_total_keys(a, e) as usize
@@ -3893,8 +3995,8 @@ pub(crate) fn subtree_count(a: &Arena, e: &Edge32) -> usize {
 pub(crate) fn set_contains(a: &Arena, e: &Edge32, mut kb: u8, mut rem: u32) -> bool {
     let mut edge = *e;
     loop {
-        match kind(&edge) {
-            Kind::Null => return false,
+        match set_only_kind(&edge) {
+            Kind::Null => return edge.raw_tag() == T_FULL,
             Kind::SetImmed { kb: _, count } => {
                 let (keys, n) = set_immed_keys(&edge, kb, count);
                 return keys[..n].binary_search(&rem).is_ok();
@@ -3918,7 +4020,7 @@ pub(crate) fn set_contains(a: &Arena, e: &Edge32, mut kb: u8, mut rem: u32) -> b
                     None => return false,
                 }
             }
-            _ => return false,
+            _ => return edge.raw_tag() == T_FULL,
         }
     }
 }
@@ -3964,8 +4066,15 @@ pub(crate) fn set_insert_mode<const SHARED: bool>(
     kb: u8,
     rem: u32,
 ) -> bool {
-    match kind(e) {
+    // Decode through `map_kind` (`0..=14`) rather than `kind` (`0..=15`) so
+    // `T_FULL` (`15`) folds into `Kind::Null` and keeps the low-tag switch
+    // below LLVM `wasm32`'s 17-entry `br_table` emission threshold; `T_FULL`
+    // is distinguished inside `Kind::Null` via `e.raw_tag() == T_FULL`.
+    match map_kind(e) {
         Kind::Null => {
+            if e.raw_tag() == T_FULL {
+                return false;
+            }
             *e = set_immed_edge(kb, &[rem]);
             true
         }
@@ -3997,11 +4106,7 @@ pub(crate) fn set_insert_mode<const SHARED: bool>(
             }
             let new_pop = pop + 1;
             if kb == 1 && new_pop > SET_BITMAP_ENTER {
-                let mut keys = read_set_leaf(a, e, kb);
-                keys.insert(pos, rem);
-                let old = edge_handle(e);
-                *e = bitmap_from_keys(a, &keys);
-                a.free(old);
+                *e = promote_set_leaf_to_bitmap(a, edge_handle(e), pop, rem as u8);
             } else if kb >= 2 && new_pop > SET_LEAF_MAX {
                 // Convert to a branch: rebuild by descent.
                 let keys = read_set_leaf(a, e, kb);
@@ -4026,10 +4131,36 @@ pub(crate) fn set_insert_mode<const SHARED: bool>(
             true
         }
         Kind::Bitmap if SHARED => {
-            // In place through word stores (#1233); the handle is unchanged.
-            set_bitmap_edit_shared(a, edge_handle(e), rem as u8, true)
+            // In place through word stores (#1233); the handle is unchanged
+            // unless the 256th key collapses the bitmap to `T_FULL`.
+            let Some(pop) = set_bitmap_edit_shared(a, edge_handle(e), rem as u8, true) else {
+                return false;
+            };
+            #[cfg(not(feature = "ablation-no-full-expanse32"))]
+            if pop == 256 {
+                let old = edge_handle(e);
+                *e = full_edge();
+                a.free(old);
+            }
+            #[cfg(feature = "ablation-no-full-expanse32")]
+            let _ = pop;
+            true
         }
+        #[cfg(feature = "ablation-no-full-expanse32")]
         Kind::Bitmap => a.bitmap_mut(edge_handle(e)).set(rem as u8),
+        #[cfg(not(feature = "ablation-no-full-expanse32"))]
+        Kind::Bitmap => {
+            let leaf = a.bitmap_mut(edge_handle(e));
+            if !leaf.set(rem as u8) {
+                return false;
+            }
+            if leaf.pop0 == 256 {
+                let old = edge_handle(e);
+                *e = full_edge();
+                a.free(old);
+            }
+            true
+        }
         Kind::BranchL2 | Kind::BranchL6 | Kind::BranchB | Kind::BranchU => {
             let d = digit_at(rem, kb);
             let cr = child_rem(rem, kb);
@@ -4058,8 +4189,8 @@ pub(crate) fn set_insert_mode<const SHARED: bool>(
                 }
             }
         }
-        Kind::MapLeaf(_) | Kind::MapImmed { .. } | Kind::MapBitmap => {
-            unreachable!("set op on a map edge")
+        Kind::MapLeaf(_) | Kind::MapImmed { .. } | Kind::MapBitmap | Kind::Full => {
+            unreachable!("unexpected non-set edge in set_insert_mode")
         }
     }
 }
@@ -4122,30 +4253,36 @@ pub(crate) fn set_remove_mode<const SHARED: bool>(
             true
         }
         Kind::Bitmap => {
-            let removed = if SHARED {
+            let new_pop = if SHARED {
                 // In place through word stores (#1233).
                 set_bitmap_edit_shared(a, edge_handle(e), rem as u8, false)
             } else {
-                a.bitmap_mut(edge_handle(e)).unset(rem as u8)
+                let leaf = a.bitmap_mut(edge_handle(e));
+                leaf.unset(rem as u8).then_some(leaf.pop0)
             };
-            if removed {
-                let pop = a.bitmap(edge_handle(e)).pop0 as usize;
-                if pop == 0 {
-                    let old = edge_handle(e);
-                    a.free(old);
-                    *e = Edge32::null();
-                } else if pop <= SET_BITMAP_LEAVE {
-                    let keys = bitmap_keys(a, e);
-                    let old = edge_handle(e);
-                    *e = if keys.len() <= set_immed_cap(1) {
-                        set_immed_edge(1, &keys)
-                    } else {
-                        make_set_leaf(a, 1, &keys)
-                    };
-                    a.free(old);
-                }
+            let Some(pop) = new_pop else {
+                return false;
+            };
+            let pop = pop as usize;
+            if pop == 0 {
+                let old = edge_handle(e);
+                a.free(old);
+                *e = Edge32::null();
+            } else if pop <= SET_BITMAP_LEAVE {
+                let keys = bitmap_keys(a, e);
+                let old = edge_handle(e);
+                *e = if keys.len() <= set_immed_cap(1) {
+                    set_immed_edge(1, &keys)
+                } else {
+                    make_set_leaf(a, 1, &keys)
+                };
+                a.free(old);
             }
-            removed
+            true
+        }
+        Kind::Full => {
+            *e = bitmap_all_except(a, rem as u8);
+            true
         }
         Kind::BranchL2 | Kind::BranchL6 | Kind::BranchB | Kind::BranchU => {
             let d = digit_at(rem, kb);
@@ -4181,7 +4318,7 @@ pub(crate) fn set_remove_mode<const SHARED: bool>(
 pub(crate) fn map_get(a: &Arena, e: &Edge32, mut kb: u8, mut rem: u32) -> Option<u32> {
     let mut edge = *e;
     loop {
-        match kind(&edge) {
+        match map_kind(&edge) {
             Kind::Null => return None,
             Kind::MapImmed { kb: _ } => {
                 return if map_immed_rem(&edge, kb) == rem {
@@ -4395,7 +4532,7 @@ pub(crate) fn map_insert_f_mode<const SHARED: bool>(
     val: u32,
     f: &mut Finger32,
 ) -> Option<u32> {
-    match kind(e) {
+    match map_kind(e) {
         Kind::Null => {
             f.clear();
             *e = if kb <= 3 {
@@ -4565,7 +4702,7 @@ pub(crate) fn map_remove_mode<const SHARED: bool>(
     kb: u8,
     rem: u32,
 ) -> Option<u32> {
-    match kind(e) {
+    match map_kind(e) {
         Kind::Null => None,
         Kind::MapImmed { kb: _ } => {
             if map_immed_rem(e, kb) == rem {
@@ -4865,7 +5002,7 @@ pub(crate) fn map_get_validated<F: Fn() -> bool>(
     let mut kb: u8 = 4;
     let mut rem = key;
     for _ in 0..4 {
-        match kind(&edge) {
+        match map_kind(&edge) {
             Kind::Null => return Ok(None),
             Kind::MapImmed { .. } => {
                 return Ok(if map_immed_rem(&edge, kb) == rem {
@@ -5011,6 +5148,12 @@ pub(crate) fn set_contains_validated<F: Fn() -> bool>(
                 let pos = v.lower_bound(0, pop, kbz, rem);
                 let hit = pos < pop && v.rem(0, pos, kbz) == rem;
                 return seal(still_valid, hit);
+            }
+            Kind::Full => {
+                if kb != 1 {
+                    return Err(Torn);
+                }
+                return seal(still_valid, true);
             }
             Kind::Bitmap => {
                 let node = a.try_node(edge_handle(&edge))?;
@@ -5563,6 +5706,7 @@ pub(crate) fn first(a: &Arena, e: &Edge32, kb: u8) -> Option<u32> {
             Some(read_rem(&buf[4 * cap..], 0, kb as usize))
         }
         Kind::Bitmap => bitmap_first_ge(a.bitmap(edge_handle(e)), 0).map(u32::from),
+        Kind::Full => Some(0),
         Kind::MapBitmap => {
             bitmap_first_ge_raw(&a.map_bitmap(edge_handle(e)).header.bitmap, 0).map(u32::from)
         }
@@ -5601,7 +5745,7 @@ pub(crate) fn first_entry(a: &Arena, e: &Edge32, kb: u8) -> Option<(u32, u32)> {
             let (d, c) = branch_first_child(a, e)?;
             first_entry(a, &c, kb - 1).map(|(cr, v)| (combine(d, cr, kb), v))
         }
-        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap => {
+        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap | Kind::Full => {
             unreachable!("map op on a set edge")
         }
     }
@@ -5683,7 +5827,7 @@ pub(crate) fn next_entry(a: &Arena, e: &Edge32, kb: u8, after: u32) -> Option<(u
             });
             result
         }
-        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap => {
+        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap | Kind::Full => {
             unreachable!("map op on a set edge")
         }
     }
@@ -5716,7 +5860,7 @@ pub(crate) fn last_entry(a: &Arena, e: &Edge32, kb: u8) -> Option<(u32, u32)> {
             let (d, c) = branch_last_child(a, e)?;
             last_entry(a, &c, kb - 1).map(|(cr, v)| (combine(d, cr, kb), v))
         }
-        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap => {
+        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap | Kind::Full => {
             unreachable!("map op on a set edge")
         }
     }
@@ -5774,7 +5918,7 @@ pub(crate) fn prev_entry(a: &Arena, e: &Edge32, kb: u8, before: u32) -> Option<(
             });
             result
         }
-        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap => {
+        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap | Kind::Full => {
             unreachable!("map op on a set edge")
         }
     }
@@ -6153,7 +6297,7 @@ pub(crate) fn map_remove_range<F: FnMut(u32, u32)>(
             }
             total
         }
-        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap => {
+        Kind::SetImmed { .. } | Kind::SetLeaf(_) | Kind::Bitmap | Kind::Full => {
             unreachable!("map op on a set edge")
         }
     }
@@ -6229,6 +6373,46 @@ pub(crate) fn set_remove_range<F: FnMut(u32)>(
                 a.free(h);
             } else {
                 set_leaf_remove_span::<false>(a, e, kb, i0, i1);
+            }
+            removed
+        }
+        Kind::Full => {
+            if lo > 255 {
+                return 0;
+            }
+            let hi_c = hi.min(255);
+            for d in lo..=hi_c {
+                f(prefix | d);
+            }
+            let removed = (hi_c - lo + 1) as usize;
+            let survivors = 256 - removed;
+            if survivors == 0 {
+                *e = Edge32::null();
+            } else if survivors <= set_immed_cap(1) {
+                let mut v = [0u32; 7];
+                let mut m = 0;
+                for d in (0..lo).chain(hi_c + 1..=255) {
+                    v[m] = d;
+                    m += 1;
+                }
+                *e = set_immed_edge(1, &v[..m]);
+            } else if survivors <= SET_BITMAP_LEAVE {
+                let mut v = [0u32; SET_BITMAP_LEAVE];
+                let mut m = 0;
+                for d in (0..lo).chain(hi_c + 1..=255) {
+                    v[m] = d;
+                    m += 1;
+                }
+                *e = make_set_leaf(a, 1, &v[..m]);
+            } else {
+                let mut leaf = LeafBitmap1_32::new();
+                leaf.bitmap = [u64::MAX; 4];
+                leaf.pop0 = 256;
+                for d in lo..=hi_c {
+                    leaf.unset(d as u8);
+                }
+                let h = a.alloc(NodeBox::Bitmap(Raw::new(Box::new(leaf))));
+                *e = node_edge(h, T_BITMAP);
             }
             removed
         }
@@ -6342,6 +6526,7 @@ pub(crate) fn last(a: &Arena, e: &Edge32, kb: u8) -> Option<u32> {
             Some(read_rem(&buf[4 * cap..], pop - 1, kb as usize))
         }
         Kind::Bitmap => bitmap_last_le(a.bitmap(edge_handle(e)), 255).map(u32::from),
+        Kind::Full => Some(255),
         Kind::MapBitmap => {
             bitmap_last_le_raw(&a.map_bitmap(edge_handle(e)).header.bitmap, 255).map(u32::from)
         }
@@ -6385,6 +6570,7 @@ pub(crate) fn next(a: &Arena, e: &Edge32, kb: u8, after: u32) -> Option<u32> {
                 bitmap_first_ge(a.bitmap(edge_handle(e)), after as u16 + 1).map(u32::from)
             }
         }
+        Kind::Full => (after < 255).then(|| after + 1),
         Kind::MapBitmap => {
             if after >= 255 {
                 None
@@ -6455,6 +6641,7 @@ pub(crate) fn prev(a: &Arena, e: &Edge32, kb: u8, before: u32) -> Option<u32> {
                 bitmap_last_le(a.bitmap(edge_handle(e)), before as i32 - 1).map(u32::from)
             }
         }
+        Kind::Full => (before > 0).then(|| before.min(256) - 1),
         Kind::MapBitmap => {
             if before == 0 {
                 None
@@ -6525,6 +6712,13 @@ pub(crate) fn count_range(a: &Arena, e: &Edge32, kb: u8, lo: u32, hi: u32) -> us
                 .count()
         }
         Kind::Bitmap => bitmap_count_range(a.bitmap(edge_handle(e)), lo, hi),
+        Kind::Full => {
+            if lo > 255 {
+                0
+            } else {
+                (hi.min(255) - lo + 1) as usize
+            }
+        }
         Kind::MapBitmap => {
             bitmap_count_range_raw(&a.map_bitmap(edge_handle(e)).header.bitmap, lo, hi)
         }
@@ -6775,8 +6969,8 @@ enum LeafCur32 {
         prefix: u32,
         is_map: bool,
     },
-    /// A set bitmap leaf: the four mask words, low bits already cleared to
-    /// the start bound.
+    /// A set bitmap leaf (or `T_FULL` `[u64::MAX; 4]`): the four mask words,
+    /// low bits already cleared to the start bound.
     Bitmap {
         words: [u64; 4],
         w: u8,
@@ -6801,14 +6995,16 @@ enum LeafCur32 {
 }
 
 impl LeafCur32 {
-    /// Positions a cursor on the first entry of `e` whose remainder is
-    /// `>= from`, or `None` when the leaf holds nothing at or after it.
-    fn new(a: &Arena, e: &Edge32, kb: u8, prefix: u32, from: u32) -> Option<Self> {
-        match kind(e) {
+    /// Positions a cursor on the first entry of `e` (already decoded to `k`)
+    /// whose remainder is `>= from`, or `None` when the leaf holds nothing at
+    /// or after it.
+    #[inline(always)]
+    fn new(a: &Arena, e: &Edge32, k: Kind, kb: u8, prefix: u32, from: u32) -> Option<Self> {
+        match k {
             Kind::Null => None,
             Kind::SetImmed { kb: _, count } => {
-                let (mut keys, n) = set_immed_keys(e, kb, count);
-                keys[..n].sort_unstable();
+                let (keys, n) = set_immed_keys(e, kb, count);
+                debug_assert!(keys[..n].is_sorted());
                 let idx = keys[..n].partition_point(|&k| k < from);
                 (idx < n).then_some(LeafCur32::Immed {
                     keys,
@@ -6828,8 +7024,8 @@ impl LeafCur32 {
                     prefix,
                 })
             }
-            Kind::SetLeaf(_) | Kind::MapLeaf(_) => {
-                let is_map = matches!(kind(e), Kind::MapLeaf(_));
+            k @ (Kind::SetLeaf(_) | Kind::MapLeaf(_)) => {
+                let is_map = matches!(k, Kind::MapLeaf(_));
                 let pop = edge_pop(e);
                 let handle = edge_handle(e);
                 let buf = a.leaf(handle);
@@ -6848,35 +7044,34 @@ impl LeafCur32 {
                     is_map,
                 })
             }
-            Kind::Bitmap | Kind::MapBitmap => {
+            k @ (Kind::Full | Kind::Bitmap | Kind::MapBitmap) => {
                 if from > 255 {
                     return None;
                 }
-                let is_map = matches!(kind(e), Kind::MapBitmap);
+                let is_map = matches!(k, Kind::MapBitmap);
                 let handle = edge_handle(e);
-                let mut words = if is_map {
+                let mut words = if matches!(k, Kind::Full) {
+                    [u64::MAX; 4]
+                } else if is_map {
                     a.map_bitmap(handle).header.bitmap
                 } else {
                     a.bitmap(handle).bitmap
                 };
-                // Clear everything below the start bound so the walk can run
-                // on trailing_zeros alone from here on.
-                let from = from as usize;
-                for (w, word) in words.iter_mut().enumerate() {
-                    if w < from / 64 {
-                        *word = 0;
-                    } else if w == from / 64 {
-                        *word &= !0u64 << (from % 64);
-                    }
+                // Advance directly to `from`'s word, mask bits below `from`,
+                // and skip any empty words so `next` starts on a live word.
+                let mut fw = (from as usize) >> 6;
+                words[fw] &= !0u64 << (from & 63);
+                while fw < 4 && words[fw] == 0 {
+                    fw += 1;
                 }
-                if words.iter().all(|&w| w == 0) {
+                if fw >= 4 {
                     return None;
                 }
                 Some(if is_map {
                     LeafCur32::MapBitmap {
                         handle,
                         words,
-                        w: 0,
+                        w: fw as u8,
                         prefix,
                         sub: SUB_NONE,
                         rank: 0,
@@ -6884,7 +7079,7 @@ impl LeafCur32 {
                 } else {
                     LeafCur32::Bitmap {
                         words,
-                        w: 0,
+                        w: fw as u8,
                         prefix,
                     }
                 })
@@ -6995,6 +7190,145 @@ impl LeafCur32 {
             },
         }
     }
+
+    /// Leaf-local forward reposition for [`RawIter32::seek_forward`] (#1962):
+    /// advances to the smallest remaining entry `>= target` when `target` lies
+    /// inside (or below) this leaf's expanse, returning `true`. Returns `false`
+    /// when `target` lies beyond all remaining entries in this leaf so the
+    /// caller ascends the branch stack.
+    #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+    fn seek_forward(&mut self, a: &Arena, target: u32) -> bool {
+        match self {
+            LeafCur32::Done => false,
+            LeafCur32::Immed {
+                keys,
+                n,
+                idx,
+                prefix,
+                ..
+            } => {
+                let mut i = *idx as usize;
+                while i < *n as usize && (*prefix | keys[i]) < target {
+                    i += 1;
+                }
+                if i >= *n as usize {
+                    return false;
+                }
+                *idx = i as u8;
+                true
+            }
+            LeafCur32::Linear {
+                handle,
+                pop,
+                idx,
+                kb,
+                prefix,
+                is_map,
+            } => {
+                if *idx >= *pop {
+                    return false;
+                }
+                let mask = !rem_mask(*kb);
+                let t_high = target & mask;
+                if t_high < *prefix {
+                    return true;
+                }
+                if t_high > *prefix {
+                    return false;
+                }
+                let rem = target & !mask;
+                let buf = a.leaf(*handle);
+                let keys = if *is_map {
+                    &buf[4 * cap_class(*pop as usize)..]
+                } else {
+                    buf
+                };
+                let (mut lo, mut hi) = (*idx as usize, *pop as usize);
+                while lo < hi {
+                    let mid = (lo + hi) / 2;
+                    if read_rem(keys, mid, *kb as usize) < rem {
+                        lo = mid + 1;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                if lo >= *pop as usize {
+                    return false;
+                }
+                *idx = lo as u16;
+                true
+            }
+            LeafCur32::Bitmap { words, w, prefix } => {
+                if *w >= 4 {
+                    return false;
+                }
+                let t_high = target >> 8;
+                let p_high = *prefix >> 8;
+                if t_high < p_high {
+                    return true;
+                }
+                if t_high > p_high {
+                    return false;
+                }
+                let td = (target & 0xFF) as usize;
+                let nw = td / 64;
+                if nw < *w as usize {
+                    return true;
+                }
+                for word in words.iter_mut().take(nw).skip(*w as usize) {
+                    *word = 0;
+                }
+                words[nw] &= !0u64 << (td % 64);
+                let mut cur_w = nw;
+                while cur_w < 4 && words[cur_w] == 0 {
+                    cur_w += 1;
+                }
+                *w = cur_w as u8;
+                cur_w < 4
+            }
+            LeafCur32::MapBitmap {
+                words,
+                w,
+                prefix,
+                sub,
+                ..
+            } => {
+                if *w >= 4 {
+                    return false;
+                }
+                let t_high = target >> 8;
+                let p_high = *prefix >> 8;
+                if t_high < p_high {
+                    return true;
+                }
+                if t_high > p_high {
+                    return false;
+                }
+                let td = (target & 0xFF) as usize;
+                let nw = td / 64;
+                if nw < *w as usize {
+                    return true;
+                }
+                for word in words.iter_mut().take(nw).skip(*w as usize) {
+                    *word = 0;
+                }
+                let prev = words[nw];
+                let masked = prev & (!0u64 << (td % 64));
+                if nw > *w as usize || masked != prev {
+                    words[nw] = masked;
+                    // Masking skipped set bits without stepping `rank`; reset
+                    // `sub` so `LeafCur32::next` recomputes rank via popcount.
+                    *sub = SUB_NONE;
+                }
+                let mut cur_w = nw;
+                while cur_w < 4 && words[cur_w] == 0 {
+                    cur_w += 1;
+                }
+                *w = cur_w as u8;
+                cur_w < 4
+            }
+        }
+    }
 }
 
 /// A stack-based in-order iterator over a 32-bit trie subtree.
@@ -7039,6 +7373,29 @@ impl<'a> RawIter32<'a> {
     /// stack for [`Self::unwind`] to resume from.
     fn descend(&mut self, mut e: Edge32, mut kb: u8, mut prefix: u32, mut from: u32) -> bool {
         loop {
+            #[cfg(target_family = "wasm")]
+            {
+                let tag = e.raw_tag();
+                if tag >= T_SET_IMMED_BASE {
+                    let immed_k = if tag < T_MAP_IMMED_BASE {
+                        Kind::SetImmed {
+                            kb: ((tag >> 3) & 0x03) + 1,
+                            count: (tag & 0x07) + 1,
+                        }
+                    } else if tag <= T_MAP_IMMED_BASE + 2 {
+                        Kind::MapImmed {
+                            kb: (tag & 0x03) + 1,
+                        }
+                    } else {
+                        return false;
+                    };
+                    if let Some(cur) = LeafCur32::new(self.a, &e, immed_k, kb, prefix, from) {
+                        self.leaf = cur;
+                        return true;
+                    }
+                    return false;
+                }
+            }
             match kind(&e) {
                 Kind::Null => return false,
                 Kind::BranchL2 | Kind::BranchL6 | Kind::BranchB | Kind::BranchU => {
@@ -7059,8 +7416,8 @@ impl<'a> RawIter32<'a> {
                     kb -= 1;
                     from = child_from;
                 }
-                _ => {
-                    if let Some(cur) = LeafCur32::new(self.a, &e, kb, prefix, from) {
+                k => {
+                    if let Some(cur) = LeafCur32::new(self.a, &e, k, kb, prefix, from) {
                         self.leaf = cur;
                         return true;
                     }
@@ -7108,6 +7465,52 @@ impl<'a> RawIter32<'a> {
             }
             self.unwind();
         }
+    }
+
+    /// Repositions this forward iterator in place so the next [`Self::next`]
+    /// yields the smallest entry `>= target` (#1962).
+    ///
+    /// A `target` inside the current leaf's expanse repositions leaf-locally
+    /// with zero branch lookups; otherwise the walk pops only the exhausted
+    /// frames and re-descends from the deepest stack frame whose expanse still
+    /// covers `target`. Because `stack[0]` on any branch-rooted 32-bit trie has
+    /// `kb == 4` (covering `0..=u32::MAX`), emptying the stack proves no entry
+    /// `>= target` remains anywhere in the tree.
+    #[cfg(not(feature = "ablation-root-seek-cursor32"))]
+    pub(crate) fn seek_forward(&mut self, target: u32) {
+        if matches!(self.leaf, LeafCur32::Done) {
+            return;
+        }
+        if self.leaf.seek_forward(self.a, target) {
+            return;
+        }
+        while self.depth > 0 {
+            let f = self.stack[self.depth as usize - 1];
+            let covers = f.kb >= 4 || (target & !rem_mask(f.kb)) == f.prefix;
+            if !covers {
+                self.depth -= 1;
+                continue;
+            }
+            let d_target = digit_at(target, f.kb);
+            let search_from = u16::from(d_target).max(f.next_digit);
+            if search_from <= 255
+                && let Some((d, c)) = branch_child_at_or_after(self.a, &f.edge, search_from as u8)
+            {
+                self.stack[self.depth as usize - 1].next_digit = u16::from(d) + 1;
+                let child_prefix = f.prefix | (u32::from(d) << ((f.kb - 1) as u32 * 8));
+                let child_from = if d > d_target {
+                    0
+                } else {
+                    child_rem(target, f.kb)
+                };
+                if !self.descend(c, f.kb - 1, child_prefix, child_from) {
+                    self.unwind();
+                }
+                return;
+            }
+            self.depth -= 1;
+        }
+        self.leaf = LeafCur32::Done;
     }
 }
 
@@ -7633,6 +8036,7 @@ mod tests {
         assert!(matches!(kind_of(T_U), Kind::BranchU));
         assert!(matches!(kind_of(T_BITMAP), Kind::Bitmap));
         assert!(matches!(kind_of(T_MAP_BITMAP), Kind::MapBitmap));
+        assert!(matches!(kind_of(T_FULL), Kind::Full));
         for kb in 1..=4u8 {
             assert!(matches!(kind_of(t_set_leaf(kb)), Kind::SetLeaf(k) if k == kb));
             assert!(matches!(kind_of(t_map_leaf(kb)), Kind::MapLeaf(k) if k == kb));
@@ -7765,6 +8169,133 @@ mod tests {
         assert_eq!(edge_handle(&e), h, "overwrite moved the node");
         assert_eq!(a.bytes_in_use(), bytes, "overwrite changed bytes");
         assert_eq!(map_get(&a, &e, kb, 15), Some(999));
+    }
+
+    #[cfg(not(feature = "ablation-no-full-expanse32"))]
+    #[test]
+    fn full_expanse32_lifecycle_and_exact_density() {
+        use crate::set32::ExpanseSet32;
+
+        // 1. Incremental insert 0..255 stays Bitmap (64 B leaf + 3 * 32 B L2 = 160 B);
+        //    256th key collapses level-1 Bitmap to T_FULL (3 * 32 B = 96 B).
+        let mut set = ExpanseSet32::new();
+        for k in 0..255u32 {
+            assert!(set.insert(k));
+        }
+        assert_eq!(
+            terminal_form(set.arena(), &set.root_edge(), 4, 0),
+            "set bitmap leaf"
+        );
+        assert_eq!(set.mem_used(), 160);
+        assert!(set.insert(255));
+        assert!(!set.insert(42), "duplicate into T_FULL returns false");
+        assert_eq!(
+            terminal_form(set.arena(), &set.root_edge(), 4, 0),
+            "set full expanse"
+        );
+        assert_eq!(set.mem_used(), 96, "full 256-key block freed 64-byte leaf");
+        assert_eq!(set.len(), 256);
+
+        // 2. Navigation, count_range, and forward/reverse iteration over T_FULL.
+        assert_eq!(set.first(), Some(0));
+        assert_eq!(set.last(), Some(255));
+        assert_eq!(set.next(0), Some(1));
+        assert_eq!(set.next(254), Some(255));
+        assert_eq!(set.next(255), None);
+        assert_eq!(set.prev(255), Some(254));
+        assert_eq!(set.prev(1), Some(0));
+        assert_eq!(set.prev(0), None);
+        assert_eq!(set.count_range(0, 255), 256);
+        assert_eq!(set.count_range(10, 200), 191);
+        assert_eq!(set.count_range(250, 500), 6);
+        assert_eq!(set.count_range(256, 500), 0);
+        assert!(set.iter().eq(0..=255));
+        assert!(set.range(100..=150).eq(100..=150));
+        assert!(set.iter_rev().eq((0..=255).rev()));
+
+        // 3. Single-key removal demotes T_FULL -> 255-key LeafBitmap1_32 (+64 B);
+        //    re-inserting re-collapses back to T_FULL (-64 B).
+        assert!(set.remove(128));
+        assert!(!set.contains(128));
+        assert!(set.contains(127) && set.contains(129));
+        assert_eq!(
+            terminal_form(set.arena(), &set.root_edge(), 4, 0),
+            "set bitmap leaf"
+        );
+        assert_eq!(set.mem_used(), 160);
+        assert!(set.insert(128));
+        assert_eq!(
+            terminal_form(set.arena(), &set.root_edge(), 4, 0),
+            "set full expanse"
+        );
+        assert_eq!(set.mem_used(), 96);
+
+        // 4. `remove_range` across all four survivor bands on `Kind::Full`.
+        // Band a: > SET_BITMAP_LEAVE (245 survivors -> LeafBitmap1_32)
+        let mut s_bmap = set.clone();
+        let mut seen = Vec::new();
+        assert_eq!(s_bmap.remove_range(10..=20, |k| seen.push(k)), 11);
+        assert_eq!(seen, (10..=20).collect::<Vec<_>>());
+        assert_eq!(s_bmap.len(), 245);
+        assert_eq!(
+            terminal_form(s_bmap.arena(), &s_bmap.root_edge(), 4, 0),
+            "set bitmap leaf"
+        );
+
+        // Band b: 8..=SET_BITMAP_LEAVE (30 survivors -> SetLeaf(1))
+        let mut s_lin = set.clone();
+        assert_eq!(s_lin.remove_range(0..=225, |_| {}), 226);
+        assert_eq!(s_lin.len(), 30);
+        assert!(s_lin.iter().eq(226..=255));
+
+        // Band c: 1..=7 survivors (5 survivors -> SetImmed)
+        let mut s_imm = set.clone();
+        assert_eq!(s_imm.remove_range(0..=250, |_| {}), 251);
+        assert_eq!(s_imm.len(), 5);
+        assert!(s_imm.iter().eq(251..=255));
+
+        // Band d: 0 survivors (0..=255 -> Null, 0 bytes, 0 live allocs)
+        let mut s_nil = set.clone();
+        assert_eq!(s_nil.remove_range(0..=255, |_| {}), 256);
+        assert!(s_nil.is_empty());
+        assert_eq!(s_nil.mem_used(), 0);
+        assert_eq!(s_nil.live_allocs(), 0);
+
+        // 5. Exact deterministic density on Clustered Sensor Timestamps (N = 10,000):
+        //    39 full 256-key blocks collapse (3,152 -> 656 B), and direct emission
+        //    frees zero intermediate nodes (`live_allocs == total_node_allocs`).
+        let built = ExpanseSet32::from_sorted_iter(1_700_000_000..1_700_010_000);
+        assert_eq!(built.len(), 10_000);
+        assert_eq!(built.mem_used(), 656);
+        assert_eq!(built.live_allocs(), built.total_node_allocs());
+
+        let mut inc = ExpanseSet32::new();
+        for i in 0..10_000u32 {
+            inc.insert(1_700_000_000 + i);
+        }
+        assert_eq!(inc.mem_used(), 656);
+        inc.compact();
+        assert_eq!(inc.mem_used(), 656);
+
+        // 6. Exact deterministic density on `search_inverted_index` M5 `prefix` 50%
+        //    at 10^7 rows (0..5,000,000): 19,531 full blocks collapse (1,409,600 -> 159,616 B).
+        #[cfg(not(miri))]
+        {
+            let m5 = ExpanseSet32::from_sorted_iter(0..5_000_000u32);
+            assert_eq!(m5.len(), 5_000_000);
+            assert_eq!(m5.mem_used(), 159_616);
+            assert_eq!(m5.live_allocs(), m5.total_node_allocs());
+        }
+    }
+
+    #[cfg(feature = "ablation-no-full-expanse32")]
+    #[test]
+    fn ablation_no_full_expanse32_keeps_bitmap_allocation() {
+        use crate::set32::ExpanseSet32;
+
+        let built = ExpanseSet32::from_sorted_iter(1_700_000_000..1_700_010_000);
+        assert_eq!(built.len(), 10_000);
+        assert_eq!(built.mem_used(), 3_152);
     }
 }
 

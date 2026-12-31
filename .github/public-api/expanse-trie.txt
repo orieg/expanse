@@ -3524,12 +3524,13 @@ pub const fn expanse_trie::types::digit(expanse_trie::types::Key, u8) -> u8
 pub type expanse_trie::types::Key = u64
 pub type expanse_trie::types::Value = u64
 pub mod expanse_trie::types32
-#[repr(u8)] pub enum expanse_trie::types32::Tag32
+#[non_exhaustive] #[repr(u8)] pub enum expanse_trie::types32::Tag32
 pub expanse_trie::types32::Tag32::BranchB = 7
 pub expanse_trie::types32::Tag32::BranchL2 = 5
 pub expanse_trie::types32::Tag32::BranchL6 = 6
 pub expanse_trie::types32::Tag32::BranchU = 8
 pub expanse_trie::types32::Tag32::Custom = 255
+pub expanse_trie::types32::Tag32::FullExpanse = 10
 pub expanse_trie::types32::Tag32::ImmedMap = 17
 pub expanse_trie::types32::Tag32::ImmedSet = 16
 pub expanse_trie::types32::Tag32::LeafBitmap1 = 1
@@ -3990,12 +3991,13 @@ impl core::marker::Unpin for expanse_trie::slot32::SlotTag32
 impl core::marker::UnsafeUnpin for expanse_trie::slot32::SlotTag32
 impl core::panic::unwind_safe::RefUnwindSafe for expanse_trie::slot32::SlotTag32
 impl core::panic::unwind_safe::UnwindSafe for expanse_trie::slot32::SlotTag32
-#[repr(u8)] pub enum expanse_trie::Tag32
+#[non_exhaustive] #[repr(u8)] pub enum expanse_trie::Tag32
 pub expanse_trie::Tag32::BranchB = 7
 pub expanse_trie::Tag32::BranchL2 = 5
 pub expanse_trie::Tag32::BranchL6 = 6
 pub expanse_trie::Tag32::BranchU = 8
 pub expanse_trie::Tag32::Custom = 255
+pub expanse_trie::Tag32::FullExpanse = 10
 pub expanse_trie::Tag32::ImmedMap = 17
 pub expanse_trie::Tag32::ImmedSet = 16
 pub expanse_trie::Tag32::LeafBitmap1 = 1

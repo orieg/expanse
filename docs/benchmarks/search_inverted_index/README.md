@@ -397,6 +397,14 @@ artifacts; each statement holds in all three censuses):
   `prefix` 50% at 10⁷ rows, where its `mem_used()` is 1,409,600 B against
   `expanse_set`'s 323,968 B. Why the 32-bit trie does not approach the 64-bit
   trie's full-block floor on dense sets is not investigated here.
+  *Correction after these censuses:* `trie32` previously lacked a level-1
+  full-subexpanse tag, holding a 64-byte `LeafBitmap1_32` per 256-key block
+  (`19,531 × 64 = 1,249,984 B` on `prefix` 50% at 10⁷ rows). `T_FULL` /
+  `Tag32::FullExpanse` (#1962) now collapses full 256-key level-1 set blocks to
+  zero-allocation in-edge descriptors (`mem_used()` drops from 1,409,600 B to
+  159,616 B on `prefix` 50% at 10⁷ rows): every dense `expanse_set32` figure in
+  the table above predates the change and is pending re-run (#1962). The
+  figures are left as measured.
 - **M6 confirmed** (56 of 56).
 
 Not pre-registered, so reported as an observation only: on three of the four
