@@ -844,37 +844,41 @@ fn promote_leaf<const OCC: bool, const NESTED: bool>(
     top
 }
 
-/// Pre-allocates an empty level-8 [`crate::node::BranchB`] root edge when the
-/// 31 sorted root-leaf `keys` plus `key` span more than `BRANCH_L7_CAP` (`7`)
-/// distinct top bytes (`k >> 56`), avoiding transient `BranchL3` (`64 B`) and
-/// `BranchL7` (`128 B`) 4 KiB slab-page carves and `L3 -> L7 -> B` upgrades on
+/// Pre-allocates a level-8 [`crate::node::BranchB`] root edge with pre-sized
+/// child subarrays when the 31 sorted root-leaf `keys` plus `key` span more
+/// than `BRANCH_L7_CAP` (`7`) distinct top bytes (`k >> 56`). Pre-sizing both
+/// `BranchB` and its non-empty subexpanse arrays avoids transient `BranchL3`
+/// (`64 B`), `BranchL7` (`128 B`), and incremental subarray-growth allocations
+/// (`L3 -> L7 -> B` upgrades and `1 -> 2 -> 4 -> ...` subarray resizes) on wide
 /// 32-key root promotions. Returns `Edge::NULL` when `<= 7` top bytes appear.
 #[inline(always)]
 fn initial_promoted_root_plain(alloc: &NodeAlloc, keys: &[u64], key: Key) -> Edge {
-    let mut distinct_top = 0usize;
-    let mut prev_top = u16::MAX;
-    let key_top = (key >> 56) as u8;
-    let mut saw_key_top = false;
+    let mut bitmap = crate::bits::Bitmap256::new();
     for &k in keys {
-        let t = (k >> 56) as u8;
-        if u16::from(t) != prev_top {
-            distinct_top += 1;
-            prev_top = u16::from(t);
-            if t == key_top {
-                saw_key_top = true;
-            }
-            if distinct_top > crate::types::BRANCH_L7_CAP {
-                break;
+        bitmap.set((k >> 56) as u8);
+    }
+    bitmap.set((key >> 56) as u8);
+    if (bitmap.count() as usize) > crate::types::BRANCH_L7_CAP {
+        let b = alloc.alloc_node_zeroed_dispatch::<false, crate::node::BranchB>();
+        // SAFETY: `b` is a fresh zeroed `BranchB` owned by `alloc`. Every bit set in
+        // `bitmap` is the top byte of at least one distinct key in `keys` or `key`
+        // inserted immediately by the caller before `top` is exposed, so every zeroed
+        // `Edge::NULL` slot pre-allocated in `subarrays` is populated before return.
+        unsafe {
+            let b_ptr = b.as_ptr();
+            (*b_ptr).bitmap = bitmap;
+            (*b_ptr).level = 8;
+            for sub in 0..8 {
+                let n = bitmap.subexpanse_count(sub) as usize;
+                if n > 0 {
+                    (*b_ptr).pop_counts[sub] = n as u16;
+                    let bytes = crate::mutate::sub_edges_size(n);
+                    let arr = alloc.alloc_bytes_plain(bytes);
+                    core::ptr::write_bytes(arr.as_ptr(), 0, bytes);
+                    (*b_ptr).subarrays[sub] = arr.as_ptr().cast::<Edge>();
+                }
             }
         }
-    }
-    if !saw_key_top {
-        distinct_top += 1;
-    }
-    if distinct_top > crate::types::BRANCH_L7_CAP {
-        let b = alloc.alloc_node_zeroed_dispatch::<false, crate::node::BranchB>();
-        // SAFETY: fresh zeroed `BranchB` owned by `alloc`; all other fields are 0.
-        unsafe { (*b.as_ptr()).level = 8 };
         Edge::new_node(b.as_ptr().cast(), crate::types::EdgeType::BranchB.as_u8())
     } else {
         Edge::NULL
@@ -2315,6 +2319,8 @@ impl MapCore {
         unsafe { alloc.free_bytes_plain(ptr, leaf_size(pop)) };
         self.tree_pop = pop as u64 + 1;
         self.root = Root::Tree { top };
+        #[cfg(feature = "occ-stats")]
+        crate::occ_stats::note_root_rewrite();
         // SAFETY: `map_insert_with_path::<true, ...>` always returns a valid non-null slot.
         unsafe { core::ptr::NonNull::new_unchecked(slot) }
     }
@@ -8099,6 +8105,9 @@ mod tests {
                 };
                 for (idx, &k) in keys.iter().enumerate() {
                     let v = (idx as u64 + 1) * 17;
+                    #[cfg(feature = "occ-stats")]
+                    let rw_before =
+                        crate::occ_stats::snapshot()[crate::occ_stats::Stat::RootRewrites as usize];
                     if use_ins_slot {
                         let slot = m.ins_slot_plain(k);
                         // SAFETY: `ins_slot_plain` returns a valid slot in `m` until the next structural mutation.
@@ -8111,6 +8120,15 @@ mod tests {
                         assert_eq!(m.insert_plain(k, v), expected.insert(k, v));
                     }
                     if idx == 31 {
+                        #[cfg(feature = "occ-stats")]
+                        {
+                            let rw_after = crate::occ_stats::snapshot()
+                                [crate::occ_stats::Stat::RootRewrites as usize];
+                            assert!(
+                                rw_after > rw_before,
+                                "ins_slot={use_ins_slot} variant={variant} missed root_rewrite at 31->32"
+                            );
+                        }
                         m.validate();
                         let Root::Tree { top } = m.core.root else {
                             panic!("expected Root::Tree at pop=32");
