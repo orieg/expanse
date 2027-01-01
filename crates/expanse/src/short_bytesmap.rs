@@ -290,15 +290,7 @@ impl<S: BuildHasher> ExpanseShortBytesMap<S> {
     pub fn insert(&mut self, key: &[u8], val: u64) -> Option<u64> {
         if key.len() <= 8 {
             let (trie, w) = self.short_mut().route_mut(key);
-            let before = trie.len();
-            let slot = trie.ins_slot_plain(w);
-            // SAFETY: the live value slot `ins_slot_plain` returned, valid
-            // until the next structural mutation, which this call does not
-            // perform after it.
-            let prev = unsafe { *slot.as_ptr() };
-            // SAFETY: as above.
-            unsafe { *slot.as_ptr() = val };
-            return (trie.len() == before).then_some(prev);
+            return trie.insert_plain(w, val);
         }
         self.hashed.insert(key, val)
     }

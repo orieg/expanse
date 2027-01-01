@@ -205,17 +205,17 @@ pub struct ExpanseMap {
 // allocations; not `Sync`, shared access goes through `SyncExpanseMap`.
 unsafe impl Send for ExpanseMap {}
 
+/// Whether `ExpanseMap` root-leaf nursery allocations need prefix reclamation:
+/// `false` on the default class ladder (`64 + 16 + 32 + 64 + 128 + 192 = 496 <= 512 B`),
+/// and `true` under `ablation-leaf-class-10` (which adds a 10-slot `160 B` class).
+const MAP_NURSERY_RECLAIM: bool = cfg!(feature = "ablation-leaf-class-10");
+
 /// Allocation size of a root leaf holding `pop` entries: a class-sized
 /// key area followed by a class-sized value area. Class-sizing (as the
 /// trie's linear leaves already do) means consecutive inserts and
 /// deletes shift in place instead of reallocating on every operation —
 /// without it, every map a C caller keeps under 32 entries paid a
 /// malloc, a full copy and a free per insert (issue #1).
-/// Whether `ExpanseMap` root-leaf nursery allocations need prefix reclamation:
-/// `false` on the default class ladder (`64 + 16 + 32 + 64 + 128 + 192 = 496 <= 512 B`),
-/// and `true` under `ablation-leaf-class-10` (which adds a 10-slot `160 B` class).
-const MAP_NURSERY_RECLAIM: bool = cfg!(feature = "ablation-leaf-class-10");
-
 fn leaf_size(pop: usize) -> usize {
     16 * crate::leaf::cap_class(pop)
 }
@@ -3001,7 +3001,13 @@ impl MapCore {
                         // SAFETY: path holds valid live LeafBitmapL pointer.
                         let node = unsafe { leaf.as_mut() };
                         let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                        let sub_word = node.bitmap.subexpanse_word(sub);
+                        let bit_mask = 1u32 << (d & 31);
+                        let (rank, old_n) = if sub_word < bit_mask {
+                            let n = sub_word.count_ones() as usize;
+                            (n, n)
+                        } else if (sub_word & bit_mask) != 0 {
+                            let rank = (sub_word & (bit_mask - 1)).count_ones() as usize;
                             // SAFETY: value subarray holds subexpanse_count values; in-place swap.
                             unsafe {
                                 let slot = node.values[sub].add(rank);
@@ -3009,17 +3015,22 @@ impl MapCore {
                                 slot.write(val);
                                 return Some(old);
                             }
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                        } else {
+                            (
+                                (sub_word & (bit_mask - 1)).count_ones() as usize,
+                                sub_word.count_ones() as usize,
+                            )
+                        };
                         if old_n > 0
                             && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
                         {
-                            // Fast path: spare class capacity — shift in place.
+                            // Fast path: spare class capacity — shift in place (no-op on append).
                             // SAFETY: the subarray holds cap_class(old_n) slots.
                             unsafe {
                                 let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                if rank < old_n {
+                                    core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                }
                                 arr.add(rank).write(val);
                             }
                         } else {
@@ -3239,7 +3250,13 @@ impl MapCore {
                         // SAFETY: path holds valid live LeafBitmapL pointer.
                         let node = unsafe { leaf.as_mut() };
                         let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                        let sub_word = node.bitmap.subexpanse_word(sub);
+                        let bit_mask = 1u32 << (d & 31);
+                        let (rank, old_n) = if sub_word < bit_mask {
+                            let n = sub_word.count_ones() as usize;
+                            (n, n)
+                        } else if (sub_word & bit_mask) != 0 {
+                            let rank = (sub_word & (bit_mask - 1)).count_ones() as usize;
                             // SAFETY: value subarray holds subexpanse_count values; in-place swap.
                             unsafe {
                                 let slot = node.values[sub].add(rank);
@@ -3247,17 +3264,22 @@ impl MapCore {
                                 slot.write(val);
                                 return Some(old);
                             }
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                        } else {
+                            (
+                                (sub_word & (bit_mask - 1)).count_ones() as usize,
+                                sub_word.count_ones() as usize,
+                            )
+                        };
                         if old_n > 0
                             && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
                         {
-                            // Fast path: spare class capacity — shift in place.
+                            // Fast path: spare class capacity — shift in place (no-op on append).
                             // SAFETY: the subarray holds cap_class(old_n) slots.
                             unsafe {
                                 let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                if rank < old_n {
+                                    core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                }
                                 arr.add(rank).write(val);
                             }
                         } else {

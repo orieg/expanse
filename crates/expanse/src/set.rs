@@ -1345,12 +1345,19 @@ impl ExpanseSet {
     /// drain.
     #[inline(always)]
     pub fn remove(&mut self, key: Key) -> bool {
-        // As `insert`: the plain body alone on an unshared set.
-        #[cfg(feature = "std")]
-        if self.alloc.occ_enabled() {
-            return self.remove_deferred(key);
+        #[cfg(target_family = "wasm")]
+        {
+            noting_root_rewrite!(self, t => t.remove_inner(key))
         }
-        noting_root_rewrite!(self, t => t.remove_inner_plain(key))
+        #[cfg(not(target_family = "wasm"))]
+        {
+            // As `insert`: the plain body alone on an unshared set.
+            #[cfg(feature = "std")]
+            if self.alloc.occ_enabled() {
+                return self.remove_deferred(key);
+            }
+            noting_root_rewrite!(self, t => t.remove_inner_plain(key))
+        }
     }
 
     /// [`Self::remove`] on a set whose allocator defers to a collector.
@@ -1536,6 +1543,32 @@ impl ExpanseSet {
     #[inline(always)]
     fn remove_inner_dispatch<const OCC: bool, const NESTED: bool>(&mut self, key: Key) -> bool {
         self.path.get_mut().clear();
+        if let Root::Tree { top } = &mut self.root {
+            // One OCC check per operation, where the runtime dispatch
+            // always sat (see `insert_inner`).
+            let (removed, now) =
+                tree_remove::<OCC, NESTED>(&self.alloc, &mut self.tree_pop, top, key);
+            if removed {
+                if now == 0 {
+                    debug_assert!(top.is_null());
+                    // A root-state change: on a shared tree whose engine
+                    // covers the root, the tree word brackets it (a no-op
+                    // elsewhere; one load on this rare path).
+                    crate::occ::tree_begin_if::<OCC>(&self.alloc);
+                    self.root = Root::Empty;
+                    crate::occ::tree_end_if::<OCC>(&self.alloc);
+                } else if now < ROOT_LEAF_CAP as u64 {
+                    // Hysteresis: condense back to a root leaf one
+                    // index below the promotion boundary (promote at
+                    // CAP + 1, condense at CAP - 1; CAP is stable in
+                    // both forms). A root-state change, as above.
+                    crate::occ::tree_begin_if::<OCC>(&self.alloc);
+                    self.condense_to_root_leaf::<OCC>();
+                    crate::occ::tree_end_if::<OCC>(&self.alloc);
+                }
+            }
+            return removed;
+        }
         match &mut self.root {
             Root::Empty => false,
             Root::Leaf { keys, pop } => {
@@ -1582,32 +1615,8 @@ impl ExpanseSet {
                 }
                 true
             }
-            Root::Tree { top } => {
-                // One OCC check per operation, where the runtime dispatch
-                // always sat (see `insert_inner`).
-                let (removed, now) =
-                    tree_remove::<OCC, NESTED>(&self.alloc, &mut self.tree_pop, top, key);
-                if removed {
-                    if now == 0 {
-                        debug_assert!(top.is_null());
-                        // A root-state change: on a shared tree whose engine
-                        // covers the root, the tree word brackets it (a no-op
-                        // elsewhere; one load on this rare path).
-                        crate::occ::tree_begin_if::<OCC>(&self.alloc);
-                        self.root = Root::Empty;
-                        crate::occ::tree_end_if::<OCC>(&self.alloc);
-                    } else if now < ROOT_LEAF_CAP as u64 {
-                        // Hysteresis: condense back to a root leaf one
-                        // index below the promotion boundary (promote at
-                        // CAP + 1, condense at CAP - 1; CAP is stable in
-                        // both forms). A root-state change, as above.
-                        crate::occ::tree_begin_if::<OCC>(&self.alloc);
-                        self.condense_to_root_leaf::<OCC>();
-                        crate::occ::tree_end_if::<OCC>(&self.alloc);
-                    }
-                }
-                removed
-            }
+            // SAFETY: `self.root` was just tested not to be `Root::Tree`.
+            Root::Tree { .. } => unsafe { core::hint::unreachable_unchecked() },
         }
     }
 
