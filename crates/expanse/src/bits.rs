@@ -898,16 +898,6 @@ impl Bitmap256 {
         }
     }
 
-    /// Raw 32-bit subword for 32-digit subexpanse `sub` (`0..8`).
-    #[inline(always)]
-    #[must_use]
-    pub(crate) const fn subexpanse_word(&self, sub: usize) -> u32 {
-        debug_assert!(sub < 8);
-        // SAFETY: `self.words` contains 4 `u64`s (32 bytes), aligned to 8 bytes.
-        // `sub < 8` accesses a valid `u32` within the 8 contiguous `u32` subwords.
-        unsafe { *self.words.as_ptr().cast::<u32>().add(sub) }
-    }
-
     /// Number of members inside one 32-digit subexpanse (`sub` in 0..8) —
     /// the length of that subexpanse's packed child/value array.
     #[inline(always)]
@@ -1430,6 +1420,19 @@ pub(crate) mod shared_word {
             // SAFETY: `at <= i < i + 1 <= at + n`, inside the caller's range.
             unsafe { store::<true>(base.add(i), load::<true>(base.add(i + 1))) };
         }
+    }
+}
+
+impl Bitmap256 {
+    /// Raw 32-bit subword for 32-digit subexpanse `sub` (`0..8`).
+    #[cfg(target_pointer_width = "64")]
+    #[inline(always)]
+    #[must_use]
+    pub(crate) const fn subexpanse_word(&self, sub: usize) -> u32 {
+        debug_assert!(sub < 8);
+        // SAFETY: `self.words` contains 4 `u64`s (32 bytes), aligned to 8 bytes.
+        // `sub < 8` accesses a valid `u32` within the 8 contiguous `u32` subwords.
+        unsafe { *self.words.as_ptr().cast::<u32>().add(sub) }
     }
 }
 
