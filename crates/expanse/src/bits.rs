@@ -1425,7 +1425,7 @@ pub(crate) mod shared_word {
 
 impl Bitmap256 {
     /// Raw 32-bit subword for 32-digit subexpanse `sub` (`0..8`).
-    #[cfg(target_pointer_width = "64")]
+    #[cfg(all(target_pointer_width = "64", feature = "std"))]
     #[inline(always)]
     #[must_use]
     pub(crate) const fn subexpanse_word(&self, sub: usize) -> u32 {

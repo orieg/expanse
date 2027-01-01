@@ -844,6 +844,43 @@ fn promote_leaf<const OCC: bool, const NESTED: bool>(
     top
 }
 
+/// Pre-allocates an empty level-8 [`crate::node::BranchB`] root edge when the
+/// 31 sorted root-leaf `keys` plus `key` span more than `BRANCH_L7_CAP` (`7`)
+/// distinct top bytes (`k >> 56`), avoiding transient `BranchL3` (`64 B`) and
+/// `BranchL7` (`128 B`) 4 KiB slab-page carves and `L3 -> L7 -> B` upgrades on
+/// 32-key root promotions. Returns `Edge::NULL` when `<= 7` top bytes appear.
+#[inline(always)]
+fn initial_promoted_root_plain(alloc: &NodeAlloc, keys: &[u64], key: Key) -> Edge {
+    let mut distinct_top = 0usize;
+    let mut prev_top = u16::MAX;
+    let key_top = (key >> 56) as u8;
+    let mut saw_key_top = false;
+    for &k in keys {
+        let t = (k >> 56) as u8;
+        if u16::from(t) != prev_top {
+            distinct_top += 1;
+            prev_top = u16::from(t);
+            if t == key_top {
+                saw_key_top = true;
+            }
+            if distinct_top > crate::types::BRANCH_L7_CAP {
+                break;
+            }
+        }
+    }
+    if !saw_key_top {
+        distinct_top += 1;
+    }
+    if distinct_top > crate::types::BRANCH_L7_CAP {
+        let b = alloc.alloc_node_zeroed_dispatch::<false, crate::node::BranchB>();
+        // SAFETY: fresh zeroed `BranchB` owned by `alloc`; all other fields are 0.
+        unsafe { (*b.as_ptr()).level = 8 };
+        Edge::new_node(b.as_ptr().cast(), crate::types::EdgeType::BranchB.as_u8())
+    } else {
+        Edge::NULL
+    }
+}
+
 /// Cold root-leaf promotion wrapper for plain `ExpanseMap` inserts
 /// (`pop = 31 -> 32`, Refs #1742): retires the idle 512 B nursery page before
 /// constructing the trie, and stays out of line so the once-per-tree promotion
@@ -858,7 +895,35 @@ fn promote_leaf_plain(
     path: &mut crate::mutate_map::InsertPathMap,
 ) -> Edge {
     alloc.retire_nursery_if_sole_live();
-    promote_leaf::<false, false>(alloc, keys, vals, key, val, path)
+    let mut top = initial_promoted_root_plain(alloc, keys, key);
+    for (at, &k) in keys.iter().enumerate() {
+        // SAFETY: trie built and owned by `alloc`; values read in-bounds.
+        let prev = unsafe {
+            mutate_map::map_insert::<false, false, false>(
+                alloc,
+                &mut top,
+                k,
+                *vals.add(at),
+                8,
+                crate::occ::Cover::Tree,
+            )
+        };
+        debug_assert!(prev.0.is_none());
+    }
+    // SAFETY: same trie; populate path for subsequent sequential/clustered inserts.
+    let prev = unsafe {
+        mutate_map::map_insert_with_path::<false, false, false>(
+            alloc,
+            &mut top,
+            key,
+            val,
+            8,
+            path,
+            crate::occ::Cover::Tree,
+        )
+    };
+    debug_assert!(prev.0.is_none());
+    top
 }
 
 impl MapCore {
@@ -2212,8 +2277,46 @@ impl MapCore {
         key: Key,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> core::ptr::NonNull<u64> {
-        self.insert_plain(alloc, key, 0, path);
-        self.get_value_slot(key, path).expect("just-ensured key")
+        let Root::Leaf { ptr, pop } = self.root else {
+            unreachable!("ins_slot_overflow_plain outside Root::Leaf")
+        };
+        let (keys, vals) = Self::leaf_parts(ptr, pop);
+        alloc.retire_nursery_if_sole_live();
+        let mut top = initial_promoted_root_plain(alloc, keys, key);
+        for (at, &k) in keys.iter().enumerate() {
+            // SAFETY: trie built and owned by `alloc`; values read in-bounds.
+            let prev = unsafe {
+                mutate_map::map_insert::<false, false, false>(
+                    alloc,
+                    &mut top,
+                    k,
+                    *vals.add(at),
+                    8,
+                    crate::occ::Cover::Tree,
+                )
+            };
+            debug_assert!(prev.0.is_none());
+        }
+        path.clear();
+        // SAFETY: same trie; returns the newly inserted key's slot directly.
+        let (prev, slot) = unsafe {
+            mutate_map::map_insert_with_path::<true, false, false>(
+                alloc,
+                &mut top,
+                key,
+                0,
+                8,
+                path,
+                crate::occ::Cover::Tree,
+            )
+        };
+        debug_assert!(prev.is_none());
+        // SAFETY: old root leaf no longer referenced.
+        unsafe { alloc.free_bytes_plain(ptr, leaf_size(pop)) };
+        self.tree_pop = pop as u64 + 1;
+        self.root = Root::Tree { top };
+        // SAFETY: `map_insert_with_path::<true, ...>` always returns a valid non-null slot.
+        unsafe { core::ptr::NonNull::new_unchecked(slot) }
     }
 
     #[inline(always)]
@@ -7964,6 +8067,92 @@ mod tests {
                 // A width that does not actually hold its lanes is a width in
                 // name only; this is the property the refill exists for.
                 assert!(s > 0.98 * w as f64, "width {w}: streaming held only {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn condense_drains_all_node_forms_and_promoted_root_validates() {
+        // Exercises both `insert_plain` (`promote_leaf_plain`) and
+        // `ins_slot_plain` (`ins_slot_overflow_plain`) across wide (`>= 8` top
+        // bytes -> direct `BranchB`) and narrow (`<= 7` top bytes) promotions.
+        for use_ins_slot in [false, true] {
+            for variant in 0..4u64 {
+                let mut m = ExpanseMap::new();
+                let mut expected = core_alloc::collections::BTreeMap::new();
+                let keys: core_alloc::vec::Vec<u64> = match variant {
+                    // >= 8 distinct top bytes (12 > BRANCH_L7_CAP), multi-key immediates and linear leaves
+                    0 => (0..48u64)
+                        .map(|i| ((i % 12) << 56) | ((i / 12) << 16) | (i + 1))
+                        .collect(),
+                    // <= 7 distinct top bytes (`initial_promoted_root_plain` returns `Edge::NULL`)
+                    // + dense low byte triggering `LeafB1` (`LeafBitmapL`) before condensing to 30 keys
+                    1 => (0..64u64).map(|i| 0x4200_0000_0000_0000 | i).collect(),
+                    // Skipped common prefix bytes (`decode_value`) above BranchB and linear leaves
+                    2 => (0..40u64)
+                        .map(|i| 0xABCD_EF00_0000_0000 | ((i % 10) << 16) | i)
+                        .collect(),
+                    // Wide fanout (`>= 193` distinct top bytes -> `BranchU`) drained back across 31 -> 30 -> 0
+                    _ => (0..220u64)
+                        .map(|i| (i << 56) ^ (i.wrapping_mul(0x9E37_79B9_7F4A)))
+                        .collect(),
+                };
+                for (idx, &k) in keys.iter().enumerate() {
+                    let v = (idx as u64 + 1) * 17;
+                    if use_ins_slot {
+                        let slot = m.ins_slot_plain(k);
+                        // SAFETY: `ins_slot_plain` returns a valid slot in `m` until the next structural mutation.
+                        unsafe {
+                            assert_eq!(*slot.as_ptr(), 0);
+                            *slot.as_ptr() = v;
+                        }
+                        assert_eq!(expected.insert(k, v), None);
+                    } else {
+                        assert_eq!(m.insert_plain(k, v), expected.insert(k, v));
+                    }
+                    if idx == 31 {
+                        m.validate();
+                        let Root::Tree { top } = m.core.root else {
+                            panic!("expected Root::Tree at pop=32");
+                        };
+                        let branch_b = Some(crate::types::EdgeTag::Structural(
+                            crate::types::EdgeType::BranchB,
+                        ));
+                        if variant == 0 || variant == 3 {
+                            assert_eq!(top.tag(), branch_b);
+                        } else {
+                            assert_ne!(top.tag(), branch_b);
+                        }
+                    } else if idx + 1 == keys.len() {
+                        m.validate();
+                    }
+                }
+                // Remove down across the `31 -> 30` condense threshold and validate exact entries + bytes.
+                for &k in &keys {
+                    let got = m.remove_plain(k);
+                    let exp = expected.remove(&k);
+                    assert_eq!(
+                        got, exp,
+                        "ins_slot={use_ins_slot} variant={variant} remove {k:#x}"
+                    );
+                    if expected.len() == 30 || expected.len() == 15 || expected.is_empty() {
+                        m.validate();
+                        let actual: core_alloc::vec::Vec<(u64, u64)> = m.iter().collect();
+                        let want: core_alloc::vec::Vec<(u64, u64)> =
+                            expected.iter().map(|(&ek, &ev)| (ek, ev)).collect();
+                        assert_eq!(
+                            actual,
+                            want,
+                            "ins_slot={use_ins_slot} variant={variant} len={}",
+                            expected.len()
+                        );
+                    }
+                }
+                assert_eq!(
+                    m.mem_used(),
+                    0,
+                    "ins_slot={use_ins_slot} variant={variant} leaked bytes_in_use"
+                );
             }
         }
     }
