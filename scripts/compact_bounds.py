@@ -188,8 +188,8 @@ def _fn_body(text: str, name: str, kind: str = "fn") -> str | None:
 
 ENGINE_BODIES = (
     ("slab_blocks", "let(bytes,align)=CLASS_SPECS[class];(SLAB_PAGE_SIZE-SLAB_HEADER)/accounted_size(bytes,align)"),
-    ("held", "self.slab.iter().map(|c|c.pages*SLAB_PAGE_SIZE).sum::<usize>()+self.system_live_bytes"
-             "+self.system_free_bytes()"),
+    ("held", "self.slab.iter().map(|c|c.pages*SLAB_PAGE_SIZE).sum::<usize>()+self.nursery_bytes"
+             "+self.system_live_bytes+self.system_free_bytes()"),
 )
 
 

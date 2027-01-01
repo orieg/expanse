@@ -246,10 +246,21 @@ pub(crate) struct FreeBlock {
 #[repr(C)]
 pub(crate) struct SlabPage {
     pub(crate) next: *mut SlabPage,
-    /// The size class this page was carved into. It fixes the page's layout
+    /// The size class this page was carved into (`0..NUM_CLASSES` for a 4 KiB
+    /// dedicated class page, or [`NURSERY_CLASS`] for a 512 B shared
+    /// multi-class root-leaf nursery page). Fixes the page's layout
     /// ([`slab_page_layout`]) and lets [`NodeAlloc::bytes_held`] count the
     /// blocks the page holds.
     pub(crate) class: usize,
+    /// Next uncarved byte offset (`SLAB_HEADER..=NURSERY_PAGE_SIZE`) when
+    /// `class == NURSERY_CLASS`; unused (`0`) on 4 KiB class pages.
+    pub(crate) nursery_bump: u16,
+    /// Number of blocks currently carved on this page when
+    /// `class == NURSERY_CLASS` (`0..=NURSERY_CLASS_SLOTS`).
+    pub(crate) nursery_count: u16,
+    /// Size-class index (`0..NUM_CLASSES`) of each carved block on a
+    /// `NURSERY_CLASS` page (`0..nursery_count`).
+    pub(crate) nursery_classes: [u8; NURSERY_CLASS_SLOTS],
 }
 
 /// Buckets of [`SlabClassCensus::live_hist`]: bucket 0 is a page with no live
@@ -299,8 +310,12 @@ pub struct SlabClassCensus {
 #[doc(hidden)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AllocCensus {
-    /// Slab classes holding at least one page, in class-table order.
+    /// Slab classes holding at least one page or nursery block, in class-table order.
     pub slab: core_alloc::vec::Vec<SlabClassCensus>,
+    /// Bytes held in shared multi-class nursery pages (multiples of `NURSERY_PAGE_SIZE`; `0` or `NURSERY_PAGE_SIZE` under monotonic growth).
+    pub nursery_bytes: usize,
+    /// Bytes of shared nursery pages holding no live block (multiples of `NURSERY_PAGE_SIZE`).
+    pub nursery_free_bytes: usize,
     /// Live bytes not on a slab page: blocks of the classes above the slab
     /// ceiling, and requests no class serves.
     pub system_live_bytes: usize,
@@ -331,10 +346,17 @@ impl AllocCensus {
     /// tail too short for another block.
     #[must_use]
     pub fn slab_overhead_bytes(&self) -> usize {
+        let nursery_carved_bytes: usize = self
+            .slab
+            .iter()
+            .map(|c| (c.live_blocks + c.free_blocks - c.pages * c.blocks_per_page) * c.block)
+            .sum();
         self.slab
             .iter()
             .map(|c| c.pages * (SLAB_PAGE_SIZE - c.blocks_per_page * c.block))
-            .sum()
+            .sum::<usize>()
+            + self.nursery_bytes
+            - nursery_carved_bytes
     }
 
     /// Bytes of free blocks of the system-served classes.
@@ -356,6 +378,7 @@ impl AllocCensus {
             .iter()
             .map(|c| c.pages * SLAB_PAGE_SIZE)
             .sum::<usize>()
+            + self.nursery_bytes
             + self.system_live_bytes
             + self.system_free_bytes()
     }
@@ -365,11 +388,40 @@ impl AllocCensus {
 const SLAB_HEADER: usize = CACHE_LINE;
 /// Bytes of one slab page.
 const SLAB_PAGE_SIZE: usize = 4096;
+/// Bytes of a per-tree shared multi-class root-leaf nursery page (Refs #1742).
+pub(crate) const NURSERY_PAGE_SIZE: usize = 512;
+/// `SlabPage::class` discriminant for a shared multi-class nursery page.
+pub(crate) const NURSERY_CLASS: usize = usize::MAX;
+/// Maximum carved block descriptors stored in `SlabPage::nursery_classes`
+/// within the 64-byte `SLAB_HEADER` (`8 + 8 + 2 + 2 + 44 = 64` on 64-bit).
+const NURSERY_CLASS_SLOTS: usize = 44;
+
+const _: () = {
+    assert!(core::mem::size_of::<SlabPage>() <= SLAB_HEADER);
+    assert!(NUM_CLASSES <= u8::MAX as usize);
+    assert!(NURSERY_PAGE_SIZE <= u16::MAX as usize);
+};
+
+/// Bytes of a slab page given its `SlabPage::class` tag.
+#[inline]
+const fn slab_page_size(class: usize) -> usize {
+    if class == NURSERY_CLASS {
+        NURSERY_PAGE_SIZE
+    } else {
+        SLAB_PAGE_SIZE
+    }
+}
 
 /// The layout a slab page of `class` is allocated and freed with.
+#[inline(always)]
 fn slab_page_layout(class: usize) -> Layout {
-    Layout::from_size_align(SLAB_PAGE_SIZE, CLASS_SPECS[class].1.max(CACHE_LINE))
-        .expect("valid slab page layout")
+    if class == NURSERY_CLASS {
+        Layout::from_size_align(NURSERY_PAGE_SIZE, CACHE_LINE)
+            .expect("valid nursery slab page layout")
+    } else {
+        Layout::from_size_align(SLAB_PAGE_SIZE, CLASS_SPECS[class].1.max(CACHE_LINE))
+            .expect("valid slab page layout")
+    }
 }
 
 /// Blocks a slab page of `class` is carved into.
@@ -1059,6 +1111,8 @@ impl NodeAlloc {
     #[must_use]
     pub fn bytes_held(&self) -> usize {
         let mut pages = [0usize; NUM_CLASSES];
+        let mut nursery_carved = [0usize; NUM_CLASSES];
+        let mut nursery_total = 0usize;
         let mut page = self.slab_pages.load(Ordering::Relaxed);
         while !page.is_null() {
             // SAFETY: every entry of the slab list is a live page this handle
@@ -1069,11 +1123,22 @@ impl NodeAlloc {
             // (`defer_to` asserts it), so its wrapper's threads never reach
             // this list.
             unsafe {
-                pages[(*page).class] += 1;
+                let cls = (*page).class;
+                if cls == NURSERY_CLASS {
+                    nursery_total += NURSERY_PAGE_SIZE;
+                    let n = (*page).nursery_count as usize;
+                    let mut i = 0;
+                    while i < n {
+                        nursery_carved[(*page).nursery_classes[i] as usize] += 1;
+                        i += 1;
+                    }
+                } else {
+                    pages[cls] += 1;
+                }
                 page = (*page).next;
             }
         }
-        let mut slab_total = 0;
+        let mut slab_total = nursery_total;
         let mut slab_carved_live = 0;
         let mut free_system = 0;
         for (class, &(bytes, align)) in CLASS_SPECS.iter().enumerate() {
@@ -1088,7 +1153,8 @@ impl NodeAlloc {
             }
             if is_slab_class(class) {
                 slab_total += pages[class] * SLAB_PAGE_SIZE;
-                slab_carved_live += (pages[class] * slab_blocks(class)).saturating_sub(free) * step;
+                let total_carved = pages[class] * slab_blocks(class) + nursery_carved[class];
+                slab_carved_live += total_carved.saturating_sub(free) * step;
             } else {
                 free_system += free * step;
             }
@@ -1150,14 +1216,20 @@ impl NodeAlloc {
         }
 
         // Slab pages, sorted by base address so a block finds its page by
-        // binary search: (base, page, free blocks counted, blocks carved).
-        let mut pages: core_alloc::vec::Vec<(usize, *mut SlabPage, usize, usize)> =
+        // binary search: (base, page, free blocks counted, blocks carved, page bytes).
+        let mut pages: core_alloc::vec::Vec<(usize, *mut SlabPage, usize, usize, usize)> =
             core_alloc::vec::Vec::new();
         let mut page = *self.slab_pages.get_mut();
         while !page.is_null() {
             // SAFETY: slab list entries are live pages with written headers.
             unsafe {
-                pages.push((page as usize, page, 0, slab_blocks((*page).class)));
+                let cls = (*page).class;
+                let (carved, pbytes) = if cls == NURSERY_CLASS {
+                    ((*page).nursery_count as usize, NURSERY_PAGE_SIZE)
+                } else {
+                    (slab_blocks(cls), SLAB_PAGE_SIZE)
+                };
+                pages.push((page as usize, page, 0, carved, pbytes));
                 page = (*page).next;
             }
         }
@@ -1165,14 +1237,15 @@ impl NodeAlloc {
             return released;
         }
         pages.sort_unstable_by_key(|p| p.0);
-        let page_of = |pages: &[(usize, *mut SlabPage, usize, usize)], addr: usize| -> usize {
-            let i = pages.partition_point(|p| p.0 <= addr) - 1;
-            debug_assert!(
-                addr < pages[i].0 + SLAB_PAGE_SIZE,
-                "free block outside every slab page"
-            );
-            i
-        };
+        let page_of =
+            |pages: &[(usize, *mut SlabPage, usize, usize, usize)], addr: usize| -> usize {
+                let i = pages.partition_point(|p| p.0 <= addr) - 1;
+                debug_assert!(
+                    addr < pages[i].0 + pages[i].4,
+                    "free block outside every slab page"
+                );
+                i
+            };
         // Count each page's free blocks.
         // Index form kept: `class` is the argument of the `is_slab_class` predicate and indexes
         // `self.freelists`.
@@ -1190,7 +1263,7 @@ impl NodeAlloc {
             }
         }
         // A page is free when every block carved from it is on a freelist.
-        let is_free = |p: &(usize, *mut SlabPage, usize, usize)| p.2 == p.3;
+        let is_free = |p: &(usize, *mut SlabPage, usize, usize, usize)| p.2 == p.3;
         if !pages.iter().any(is_free) {
             return released;
         }
@@ -1235,7 +1308,7 @@ impl NodeAlloc {
                     let layout = slab_page_layout((*p.1).class);
                     dealloc(p.1.cast::<u8>(), layout);
                 }
-                released += SLAB_PAGE_SIZE;
+                released += p.4;
             } else {
                 // SAFETY: a kept page's header is live and single-writer here.
                 unsafe { (*p.1).next = head };
@@ -1259,10 +1332,11 @@ impl NodeAlloc {
             // header's class fixes the layout it was allocated with.
             unsafe {
                 let next = (*page).next;
-                dealloc(page.cast::<u8>(), slab_page_layout((*page).class));
+                let cls = (*page).class;
+                dealloc(page.cast::<u8>(), slab_page_layout(cls));
+                released += slab_page_size(cls);
                 page = next;
             }
-            released += SLAB_PAGE_SIZE;
         }
         for (class, &(bytes, align)) in CLASS_SPECS.iter().enumerate() {
             // Slab-class blocks lived on the pages just freed.
@@ -1298,16 +1372,33 @@ impl NodeAlloc {
     #[inline(never)]
     #[must_use]
     pub fn census(&self) -> AllocCensus {
-        // (base, class, free blocks on the page), sorted by base address so a
-        // free block finds its page by binary search, as in `release_free`.
-        let mut pages: core_alloc::vec::Vec<(usize, usize, usize)> = core_alloc::vec::Vec::new();
+        // (base, class, free blocks on the page, page bytes, blocks carved),
+        // sorted by base address so a free block finds its page by binary
+        // search, as in `release_free`.
+        let mut pages: core_alloc::vec::Vec<(usize, usize, usize, usize, usize)> =
+            core_alloc::vec::Vec::new();
+        let mut nursery_carved_by_class = [0usize; NUM_CLASSES];
+        let mut nursery_free_by_class = [0usize; NUM_CLASSES];
+        let mut nursery_bytes = 0usize;
         let mut page = self.slab_pages.load(Ordering::Relaxed);
         while !page.is_null() {
             // SAFETY: every entry of the slab list is a live page this handle
             // carved, with its header written before it was linked. The list
             // is single-writer and `&self` excludes a plain tree's writer.
             unsafe {
-                pages.push((page as usize, (*page).class, 0));
+                let cls = (*page).class;
+                if cls == NURSERY_CLASS {
+                    nursery_bytes += NURSERY_PAGE_SIZE;
+                    let n = (*page).nursery_count as usize;
+                    let mut i = 0;
+                    while i < n {
+                        nursery_carved_by_class[(*page).nursery_classes[i] as usize] += 1;
+                        i += 1;
+                    }
+                    pages.push((page as usize, NURSERY_CLASS, 0, NURSERY_PAGE_SIZE, n));
+                } else {
+                    pages.push((page as usize, cls, 0, SLAB_PAGE_SIZE, slab_blocks(cls)));
+                }
                 page = (*page).next;
             }
         }
@@ -1323,10 +1414,14 @@ impl NodeAlloc {
                 if is_slab_class(class) {
                     let i = pages.partition_point(|p| p.0 <= cur as usize) - 1;
                     debug_assert!(
-                        (cur as usize) < pages[i].0 + SLAB_PAGE_SIZE && pages[i].1 == class,
+                        (cur as usize) < pages[i].0 + pages[i].3
+                            && (pages[i].1 == class || pages[i].1 == NURSERY_CLASS),
                         "free block outside every slab page of its class"
                     );
                     pages[i].2 += 1;
+                    if pages[i].1 == NURSERY_CLASS {
+                        nursery_free_by_class[class] += 1;
+                    }
                 }
                 // SAFETY: freelist entries are free blocks of this class owned
                 // by this handle; `next` was written when each was pushed.
@@ -1364,11 +1459,21 @@ impl NodeAlloc {
                 };
                 c.live_hist[bucket] += 1;
             }
-            if c.pages > 0 {
+            let n_carved = nursery_carved_by_class[class];
+            let n_free = nursery_free_by_class[class];
+            c.live_blocks += n_carved - n_free;
+            c.free_blocks += n_free;
+            if c.pages > 0 || n_carved > 0 {
                 slab_carved_live += c.live_blocks * step;
                 out.slab.push(c);
             }
         }
+        out.nursery_bytes = nursery_bytes;
+        out.nursery_free_bytes = pages
+            .iter()
+            .filter(|p| p.1 == NURSERY_CLASS && p.2 == p.4)
+            .count()
+            * NURSERY_PAGE_SIZE;
         out.system_live_bytes = self.bytes_in_use().saturating_sub(slab_carved_live);
         out.live_allocs = self.live_allocs();
         out.total_allocs = self.total_allocs();
@@ -1649,6 +1754,313 @@ impl NodeAlloc {
     #[inline(always)]
     pub(crate) fn alloc_bytes_dispatch<const OCC: bool>(&self, bytes: usize) -> NonNull<u8> {
         self.alloc_raw::<OCC>(bytes, RAW_ALIGN)
+    }
+
+    /// Root-leaf byte allocation with the collector branch chosen at compile
+    /// time (Refs #1742): `OCC = true` defers to the collector when attached,
+    /// while an undeferred plain tree bump-carves its root-leaf slab classes
+    /// from one shared 512 B nursery [`SlabPage`] before falling back to 4 KiB
+    /// pages. Kept inline with no out-of-line `&self` helper call so caller
+    /// loops (`ExpanseMap::insert`) keep identical callee-saved register
+    /// assignment to [`Self::alloc_raw`], while leaving `alloc_raw_body!`
+    /// untouched (#1675). Freed with [`Self::free_bytes`] /
+    /// [`Self::free_bytes_dispatch`].
+    #[must_use]
+    #[inline(always)]
+    fn alloc_root_leaf_raw<const OCC: bool, const PREFIX_RECLAIM: bool>(
+        &self,
+        bytes: usize,
+    ) -> NonNull<u8> {
+        #[cfg(feature = "ablation-no-slab-nursery")]
+        {
+            self.alloc_raw::<OCC>(bytes, RAW_ALIGN)
+        }
+        #[cfg(not(feature = "ablation-no-slab-nursery"))]
+        {
+            #[cfg(feature = "std")]
+            debug_assert!(
+                OCC || self.deferred.get().is_none(),
+                "plain root-leaf allocator path (OCC=false) invoked on an allocator with deferred reclamation enabled"
+            );
+            let step = accounted_size(bytes, RAW_ALIGN);
+
+            #[cfg(feature = "std")]
+            if let Some(d) = self.deferred_if::<OCC>() {
+                d.charge(self, step);
+                if let Some(class) = class_for_raw(bytes) {
+                    let raw = d.collector.pop_freelist(class);
+                    if !raw.is_null() {
+                        zero_fill!(raw, bytes);
+                        return NonNull::new(raw).expect("non-null free block");
+                    }
+                }
+                return Self::alloc_system(bytes, RAW_ALIGN);
+            }
+
+            #[cfg(feature = "ablation-locked-plain-acct")]
+            self.bytes_in_use.fetch_add(step, Ordering::Relaxed);
+            #[cfg(feature = "ablation-locked-plain-acct")]
+            self.live_allocs.fetch_add(1, Ordering::Relaxed);
+            #[cfg(feature = "ablation-locked-plain-acct")]
+            self.total_allocs.fetch_add(1, Ordering::Relaxed);
+            #[cfg(not(feature = "ablation-locked-plain-acct"))]
+            {
+                let b = self.bytes_in_use.load(Ordering::Relaxed);
+                self.bytes_in_use
+                    .store(b.wrapping_add(step), Ordering::Relaxed);
+                let l = self.live_allocs.load(Ordering::Relaxed);
+                self.live_allocs.store(l.wrapping_add(1), Ordering::Relaxed);
+                let t = self.total_allocs.load(Ordering::Relaxed);
+                self.total_allocs
+                    .store(t.wrapping_add(1), Ordering::Relaxed);
+            }
+
+            #[cfg(miri)]
+            if self.exact_size {
+                return Self::alloc_system(bytes, RAW_ALIGN);
+            }
+
+            if let Some(class) = class_for_raw(bytes) {
+                let head = self.freelists[class].load(Ordering::Relaxed);
+                if !head.is_null() {
+                    #[cfg(debug_assertions)]
+                    let _bookkeeping = self.enter_bookkeeping();
+                    debug_assert_eq!(
+                        self.freelists[class].load(Ordering::Relaxed),
+                        head,
+                        "this class's freelist head moved between the load and the pop"
+                    );
+                    debug_assert!(
+                        !self.occ_enabled(),
+                        "alloc_root_leaf_raw popped per-tree freelist under OCC"
+                    );
+                    // SAFETY: `head` points to a valid `FreeBlock` of `class`.
+                    let next = unsafe { (*head).next };
+                    self.freelists[class].store(next, Ordering::Relaxed);
+                    let raw = head.cast::<u8>();
+                    zero_fill!(raw, bytes);
+                    return NonNull::new(raw).expect("non-null free block");
+                }
+
+                if bytes <= 256 {
+                    #[cfg(debug_assertions)]
+                    let _bookkeeping = self.enter_bookkeeping();
+
+                    let top = self.slab_pages.load(Ordering::Relaxed);
+                    // SAFETY: non-null `top` is a live `SlabPage` owned by this single-writer handle.
+                    if !top.is_null() && unsafe { (*top).class == NURSERY_CLASS } {
+                        // SAFETY: single-writer access under `_bookkeeping`.
+                        let bump = unsafe { (*top).nursery_bump as usize };
+                        // SAFETY: single-writer access under `_bookkeeping`.
+                        let count = unsafe { (*top).nursery_count as usize };
+                        if count < NURSERY_CLASS_SLOTS && bump + step <= NURSERY_PAGE_SIZE {
+                            // SAFETY: `bump + step <= NURSERY_PAGE_SIZE` and `count < NURSERY_CLASS_SLOTS`;
+                            // bytes `[bump .. bump + step)` are untouched since `alloc_zeroed`.
+                            unsafe {
+                                (*top).nursery_bump = (bump + step) as u16;
+                                (*top).nursery_count = (count + 1) as u16;
+                                (*top).nursery_classes[count] = class as u8;
+                                let raw = top.cast::<u8>().add(bump);
+                                return NonNull::new(raw).expect("non-null nursery block");
+                            }
+                        }
+
+                        // Prefix reclamation for `ExpanseSet` root-leaf growth (`pop = 16 -> 17`,
+                        // `step = 192`) and `ExpanseMap` under `ablation-leaf-class-10`: reuse
+                        // `[SLAB_HEADER .. last_off)` when all earlier carved blocks on `top` sit
+                        // alone on their freelists (`(*h).next.is_null()`) and the sole other live
+                        // allocation (`live_allocs == 2`, `freelists[last_cls]` empty) is the
+                        // trailing block at `[last_off .. bump)` on `top`. Compiled out on default
+                        // `ExpanseMap` (`PREFIX_RECLAIM = false`), whose five slab classes fit in 496 B.
+                        if PREFIX_RECLAIM
+                            && count >= 2
+                            && self.live_allocs.load(Ordering::Relaxed) == 2
+                        {
+                            // SAFETY: `count >= 2` and `count <= NURSERY_CLASS_SLOTS`.
+                            let last_cls = unsafe { (*top).nursery_classes[count - 1] as usize };
+                            let (last_b, last_a) = CLASS_SPECS[last_cls];
+                            let last_step = accounted_size(last_b, last_a);
+                            let last_off = bump.saturating_sub(last_step);
+                            if SLAB_HEADER + step <= last_off
+                                && self.bytes_in_use.load(Ordering::Relaxed) == last_step + step
+                                && self.freelists[last_cls].load(Ordering::Relaxed).is_null()
+                            {
+                                let base = top as usize;
+                                let mut all_prefix_free = true;
+                                let mut i = 0;
+                                while i < count - 1 {
+                                    // SAFETY: `i < count - 1 < NURSERY_CLASS_SLOTS`.
+                                    let c = unsafe { (*top).nursery_classes[i] as usize };
+                                    let h = self.freelists[c].load(Ordering::Relaxed);
+                                    if c == last_cls
+                                        || h.is_null()
+                                        || (h as usize) < base + SLAB_HEADER
+                                        || (h as usize) >= base + last_off
+                                    {
+                                        all_prefix_free = false;
+                                        break;
+                                    }
+                                    // SAFETY: non-null `h` is a live `FreeBlock` on `self.freelists[c]`.
+                                    if !unsafe { (*h).next.is_null() } {
+                                        all_prefix_free = false;
+                                        break;
+                                    }
+                                    i += 1;
+                                }
+                                if all_prefix_free {
+                                    let mut j = 0;
+                                    while j < count - 1 {
+                                        // SAFETY: `j < count - 1 < NURSERY_CLASS_SLOTS`.
+                                        let class = unsafe { (*top).nursery_classes[j] as usize };
+                                        let null_blk = core::ptr::null_mut();
+                                        self.freelists[class].store(null_blk, Ordering::Relaxed);
+                                        j += 1;
+                                    }
+                                    // SAFETY: `[SLAB_HEADER .. SLAB_HEADER + step)` lies inside
+                                    // `[SLAB_HEADER .. last_off)`, disjoint from `[last_off .. bump)`.
+                                    unsafe {
+                                        (*top).nursery_classes[0] = class as u8;
+                                        (*top).nursery_classes[1] = last_cls as u8;
+                                        (*top).nursery_count = 2;
+                                        let raw = top.cast::<u8>().add(SLAB_HEADER);
+                                        core::ptr::write_bytes(raw, 0, step);
+                                        return NonNull::new(raw)
+                                            .expect("non-null reclaimed nursery block");
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    let layout = slab_page_layout(NURSERY_CLASS);
+                    // SAFETY: `NURSERY_PAGE_SIZE` is non-zero and `CACHE_LINE`-aligned.
+                    let page_raw = unsafe { alloc_zeroed(layout) };
+                    let Some(page_ptr) = NonNull::new(page_raw) else {
+                        handle_alloc_error(layout)
+                    };
+                    let slab_page = page_ptr.as_ptr().cast::<SlabPage>();
+                    // SAFETY: fresh `NURSERY_PAGE_SIZE` zeroed buffer aligned to `CACHE_LINE`,
+                    // `size_of::<SlabPage>() <= SLAB_HEADER`, and `SLAB_HEADER + step <= 512`.
+                    unsafe {
+                        (*slab_page).next = top;
+                        (*slab_page).class = NURSERY_CLASS;
+                        (*slab_page).nursery_bump = (SLAB_HEADER + step) as u16;
+                        (*slab_page).nursery_count = 1;
+                        (*slab_page).nursery_classes[0] = class as u8;
+                    }
+                    self.slab_pages.store(slab_page, Ordering::Relaxed);
+                    // SAFETY: `SLAB_HEADER` is inside the fresh zeroed `NURSERY_PAGE_SIZE` page.
+                    let raw = unsafe { page_raw.add(SLAB_HEADER) };
+                    return NonNull::new(raw).expect("non-null nursery block");
+                }
+            }
+
+            Self::alloc_system(bytes, RAW_ALIGN)
+        }
+    }
+
+    /// Root-leaf byte allocation on a handle that may or may not be deferred
+    /// (Refs #1742). Freed with [`Self::free_bytes`].
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn alloc_root_leaf_checked<const PREFIX_RECLAIM: bool>(
+        &self,
+        bytes: usize,
+    ) -> NonNull<u8> {
+        self.alloc_root_leaf_raw::<true, PREFIX_RECLAIM>(bytes)
+    }
+
+    /// [`Self::alloc_root_leaf_checked`] for a tree with no collector attached
+    /// (`OCC = false`). Freed with [`Self::free_bytes_plain`] or
+    /// [`Self::free_bytes_dispatch`].
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn alloc_root_leaf_plain<const PREFIX_RECLAIM: bool>(
+        &self,
+        bytes: usize,
+    ) -> NonNull<u8> {
+        self.alloc_root_leaf_raw::<false, PREFIX_RECLAIM>(bytes)
+    }
+
+    /// [`Self::alloc_root_leaf_checked`] with the collector branch chosen at
+    /// compile time (`OCC = false` is [`Self::alloc_root_leaf_plain`]).
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn alloc_root_leaf_dispatch<const OCC: bool, const PREFIX_RECLAIM: bool>(
+        &self,
+        bytes: usize,
+    ) -> NonNull<u8> {
+        self.alloc_root_leaf_raw::<OCC, PREFIX_RECLAIM>(bytes)
+    }
+
+    /// Retires the single shared 512 B root-leaf nursery page when a standalone
+    /// plain root leaf promotes to a level-8 trie at `ROOT_LEAF_CAP + 1 = 32`
+    /// keys (Refs #1742): at that boundary the 31-key system-allocated root
+    /// leaf (`512 B` on `ExpanseMap`, `256 B` on `ExpanseSet`) is the handle's
+    /// sole live allocation (`live_allocs == 1`) and every carved nursery block
+    /// sits idle as the sole entry on its class freelist. Unlinking those
+    /// blocks and freeing the `512 B` nursery page before trie construction
+    /// leaves every standalone `N >= 32` tree with `nursery_bytes == 0` and
+    /// `mem_held()` identical to `main`.
+    #[inline(never)]
+    pub(crate) fn retire_nursery_if_sole_live(&self) {
+        #[cfg(not(feature = "ablation-no-slab-nursery"))]
+        {
+            const _: () = assert!(NUM_CLASSES <= u64::BITS as usize);
+            #[cfg(feature = "std")]
+            if self.deferred.get().is_some() {
+                return;
+            }
+            if self.live_allocs.load(Ordering::Relaxed) != 1 {
+                return;
+            }
+            let top = self.slab_pages.load(Ordering::Relaxed);
+            // SAFETY: non-null `top` is a live `SlabPage` owned by this single-writer handle.
+            if top.is_null() || unsafe { (*top).class != NURSERY_CLASS || !(*top).next.is_null() } {
+                return;
+            }
+            #[cfg(debug_assertions)]
+            let _bookkeeping = self.enter_bookkeeping();
+            // SAFETY: `top` is live and single-writer under `_bookkeeping`.
+            let count = unsafe { (*top).nursery_count as usize };
+            let base = top as usize;
+            let mut seen_classes = 0u64;
+            let mut i = 0;
+            while i < count {
+                // SAFETY: `i < count <= NURSERY_CLASS_SLOTS`.
+                let c = unsafe { (*top).nursery_classes[i] as usize };
+                let bit = 1u64 << c;
+                if (seen_classes & bit) != 0 {
+                    return;
+                }
+                seen_classes |= bit;
+                let h = self.freelists[c].load(Ordering::Relaxed);
+                if h.is_null()
+                    || (h as usize) < base + SLAB_HEADER
+                    || (h as usize) >= base + NURSERY_PAGE_SIZE
+                {
+                    return;
+                }
+                // SAFETY: non-null `h` is a live `FreeBlock` on `self.freelists[c]`.
+                if !unsafe { (*h).next.is_null() } {
+                    return;
+                }
+                i += 1;
+            }
+            let mut j = 0;
+            while j < count {
+                // SAFETY: `j < count <= NURSERY_CLASS_SLOTS`.
+                let class = unsafe { (*top).nursery_classes[j] as usize };
+                let null_blk = core::ptr::null_mut();
+                self.freelists[class].store(null_blk, Ordering::Relaxed);
+                j += 1;
+            }
+            let null_page = core::ptr::null_mut();
+            self.slab_pages.store(null_page, Ordering::Relaxed);
+            // SAFETY: all blocks carved on `top` were unlinked above and no byte on `top`
+            // is live (`live_allocs == 1` is the system-allocated 31-key root leaf).
+            unsafe { dealloc(top.cast::<u8>(), slab_page_layout(NURSERY_CLASS)) };
+        }
     }
 
     /// [`Self::alloc_bytes_dispatch`] without zeroing the block.
@@ -3042,6 +3454,7 @@ mod tests {
         let body: Vec<&str> = include_str!("alloc.rs")
             .lines()
             .take_while(|line| *line != "mod tests {")
+            .map(|line| line.split_once("//").map_or(line, |(code, _)| code))
             .collect();
         let claims = body.iter().filter(|line| line.contains(claim)).count();
         let stores = body
@@ -3049,15 +3462,120 @@ mod tests {
             .filter(|line| line.contains(freelist_store) || line.contains(slab_store))
             .count();
         assert_eq!(
-            claims, 3,
-            "expected the freelist pop, the slab-page carve and the freelist push to claim \
-             the guard; found {claims} claims in alloc.rs above its test module"
+            claims, 6,
+            "expected the freelist pop, the slab-page carve, the freelist push, and the three \
+             root-leaf nursery regions (pop, carve, and sole-live retirement) to claim the guard; \
+             found {claims} claims in alloc.rs above its test module"
         );
         assert_eq!(
-            stores, 4,
-            "expected 4 stores to the single-writer freelists and slab-page list (the pop, \
-             the slab-page push, the carve's per-block push, and the free push); found \
-             {stores}. A new one must sit inside a region that claims the bookkeeping guard"
+            stores, 9,
+            "expected 9 stores to the single-writer freelists and slab-page list (4 in \
+             alloc_raw_body!/free_raw plus 5 in the root-leaf nursery pop, carve, and retirement \
+             paths); found {stores}. A new one must sit inside a region that claims the \
+             bookkeeping guard"
         );
+    }
+
+    #[test]
+    #[cfg(not(feature = "ablation-no-slab-nursery"))]
+    fn root_leaf_nursery_shares_one_512b_page_and_retires_on_promote() {
+        let mut a = pooled_alloc();
+        // Simulate `ExpanseMap` root-leaf growth across 1..=31 keys:
+        // 16 -> 32 -> 64 -> 128 -> 192 (all 5 slab classes in one 512 B page),
+        // then 256 -> 384 -> 512 (system-allocated).
+        let steps = [16usize, 32, 64, 128, 192, 256, 384, 512];
+        let mut cur = a.alloc_root_leaf_plain::<false>(steps[0]);
+        assert_eq!(a.bytes_held(), NURSERY_PAGE_SIZE);
+        for w in steps.windows(2) {
+            let (prev_sz, next_sz) = (w[0], w[1]);
+            let next = a.alloc_root_leaf_plain::<false>(next_sz);
+            // SAFETY: `cur` was allocated at `prev_sz` on `a` and is freed once.
+            unsafe { a.free_bytes_plain(cur, prev_sz) };
+            cur = next;
+            if next_sz <= 192 {
+                assert_eq!(a.bytes_held(), NURSERY_PAGE_SIZE, "step {next_sz}");
+            } else if next_sz != 256 {
+                assert_eq!(
+                    a.bytes_held(),
+                    NURSERY_PAGE_SIZE + next_sz,
+                    "step {next_sz}"
+                );
+            }
+            let c = a.census();
+            assert_eq!(c.used(), a.bytes_in_use());
+            assert_eq!(c.held(), a.bytes_held());
+        }
+        assert_eq!(a.census().nursery_free_bytes, NURSERY_PAGE_SIZE);
+
+        // `retire_nursery_if_sole_live` returns the empty 512 B nursery page
+        // while the 512 B system-allocated root leaf remains the sole live block.
+        a.retire_nursery_if_sole_live();
+        assert_eq!(a.bytes_held(), 512);
+        assert_eq!(a.census().nursery_bytes, 0);
+
+        // SAFETY: `cur` is the remaining 512-byte root leaf.
+        unsafe { a.free_bytes_plain(cur, 512) };
+        assert_eq!(a.release_free(), 0);
+        assert_eq!(a.bytes_held(), 0);
+        assert_eq!(a.bytes_in_use(), 0);
+    }
+
+    #[test]
+    #[cfg(not(feature = "ablation-no-slab-nursery"))]
+    fn root_leaf_nursery_prefix_reclaims_for_set_growth() {
+        let mut a = pooled_alloc();
+        // Simulate `ExpanseSet` root-leaf growth across 1..=31 keys:
+        // 8 -> 16 -> 32 -> 64 -> 96 -> 128 -> 192 (prefix-reclaimed inside the
+        // same 512 B nursery page!) -> 256 (system-allocated).
+        let steps = [8usize, 16, 32, 64, 96, 128, 192, 256];
+        let mut cur = a.alloc_root_leaf_plain::<true>(steps[0]);
+        for w in steps.windows(2) {
+            let (prev_sz, next_sz) = (w[0], w[1]);
+            // Fill `cur` with sentinel bytes to ensure prefix reclaim never
+            // corrupts the live `128 B` block before `free_bytes_plain`.
+            // SAFETY: `cur` is a live `prev_sz` block.
+            unsafe { core::ptr::write_bytes(cur.as_ptr(), 0x5A, prev_sz) };
+            let next = a.alloc_root_leaf_plain::<true>(next_sz);
+            for i in 0..next_sz {
+                // SAFETY: `next` is a freshly zeroed `next_sz` block.
+                let nb = unsafe { *next.as_ptr().add(i) };
+                assert_eq!(nb, 0, "step {next_sz} byte {i}");
+            }
+            for i in 0..prev_sz {
+                // SAFETY: `cur` must remain untouched while `next` is live.
+                let cb = unsafe { *cur.as_ptr().add(i) };
+                assert_eq!(cb, 0x5A, "live block clobbered at step {next_sz} byte {i}");
+            }
+            // SAFETY: `cur` was allocated at `prev_sz` on `a` and is freed once.
+            unsafe { a.free_bytes_plain(cur, prev_sz) };
+            cur = next;
+            if next_sz <= 192 {
+                assert_eq!(a.bytes_held(), NURSERY_PAGE_SIZE, "set step {next_sz}");
+            } else {
+                assert_eq!(a.bytes_held(), NURSERY_PAGE_SIZE + 256);
+            }
+            let c = a.census();
+            assert_eq!(c.used(), a.bytes_in_use());
+            assert_eq!(c.held(), a.bytes_held());
+        }
+
+        assert_eq!(a.release_free(), NURSERY_PAGE_SIZE);
+        assert_eq!(a.bytes_held(), 256);
+        assert_eq!(a.census().nursery_bytes, 0);
+
+        // SAFETY: `cur` is the remaining 256-byte root leaf.
+        unsafe { a.free_bytes_plain(cur, 256) };
+        assert_eq!(a.bytes_held(), 0);
+    }
+
+    #[test]
+    #[cfg(feature = "ablation-no-slab-nursery")]
+    fn ablation_no_slab_nursery_restores_per_class_4k_pages() {
+        let a = pooled_alloc();
+        let p = a.alloc_root_leaf_plain::<false>(16);
+        assert_eq!(a.bytes_held(), SLAB_PAGE_SIZE);
+        assert_eq!(a.census().nursery_bytes, 0);
+        // SAFETY: `p` came from `alloc_root_leaf_plain(16)`.
+        unsafe { a.free_bytes_plain(p, 16) };
     }
 }

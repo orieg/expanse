@@ -164,6 +164,21 @@ fn promote_leaf<const OCC: bool, const NESTED: bool>(
     top
 }
 
+/// Cold root-leaf promotion wrapper for plain `ExpanseSet` inserts
+/// (`pop = 31 -> 32`, Refs #1742): retires the idle 512 B nursery page before
+/// constructing the trie, and stays out of line so the once-per-tree promotion
+/// loop does not bloat `insert_checked` / `insert_inner_plain`.
+#[inline(never)]
+fn promote_leaf_plain(
+    alloc: &NodeAlloc,
+    slice: &[u64],
+    key: Key,
+    path: &mut crate::mutate::InsertPath,
+) -> Edge {
+    alloc.retire_nursery_if_sole_live();
+    promote_leaf::<false, false>(alloc, slice, key, path)
+}
+
 impl ExpanseSet {
     /// Creates an empty set.
     #[must_use]
@@ -1060,7 +1075,7 @@ impl ExpanseSet {
     unsafe fn insert_root_leaf(&mut self, key: Key) -> bool {
         match &mut self.root {
             Root::Empty => {
-                let keys = self.alloc.alloc_bytes_plain(root_leaf_size(1));
+                let keys = self.alloc.alloc_root_leaf_plain::<true>(root_leaf_size(1));
                 // SAFETY: fresh 8-byte allocation, cache-line aligned.
                 unsafe { keys.as_ptr().cast::<u64>().write(key) };
                 self.root = Root::Leaf { keys, pop: 1 };
@@ -1104,7 +1119,9 @@ impl ExpanseSet {
                         self.root = Root::Leaf { keys, pop: pop + 1 };
                         return true;
                     }
-                    let new = self.alloc.alloc_bytes_plain(root_leaf_size(pop + 1));
+                    let new = self
+                        .alloc
+                        .alloc_root_leaf_plain::<true>(root_leaf_size(pop + 1));
                     // SAFETY: copy `pop` keys around the insertion point
                     // into the fresh (pop + 1)-slot allocation.
                     unsafe {
@@ -1120,8 +1137,7 @@ impl ExpanseSet {
                         pop: pop + 1,
                     };
                 } else {
-                    let top =
-                        promote_leaf::<false, false>(&self.alloc, slice, key, self.path.get_mut());
+                    let top = promote_leaf_plain(&self.alloc, slice, key, self.path.get_mut());
                     // SAFETY: old root leaf no longer referenced.
                     unsafe { self.alloc.free_bytes_plain(keys, root_leaf_size(pop)) };
                     self.tree_pop = pop as u64 + 1;
@@ -1329,12 +1345,19 @@ impl ExpanseSet {
     /// drain.
     #[inline(always)]
     pub fn remove(&mut self, key: Key) -> bool {
-        // As `insert`: the plain body alone on an unshared set.
-        #[cfg(feature = "std")]
-        if self.alloc.occ_enabled() {
-            return self.remove_deferred(key);
+        #[cfg(target_family = "wasm")]
+        {
+            noting_root_rewrite!(self, t => t.remove_inner(key))
         }
-        noting_root_rewrite!(self, t => t.remove_inner_plain(key))
+        #[cfg(not(target_family = "wasm"))]
+        {
+            // As `insert`: the plain body alone on an unshared set.
+            #[cfg(feature = "std")]
+            if self.alloc.occ_enabled() {
+                return self.remove_deferred(key);
+            }
+            noting_root_rewrite!(self, t => t.remove_inner_plain(key))
+        }
     }
 
     /// [`Self::remove`] on a set whose allocator defers to a collector.
@@ -1385,7 +1408,9 @@ impl ExpanseSet {
                     }
                     self.root = Root::Leaf { keys, pop: pop - 1 };
                 } else {
-                    let new = self.alloc.alloc_bytes(root_leaf_size(pop - 1));
+                    let new = self
+                        .alloc
+                        .alloc_root_leaf_checked::<true>(root_leaf_size(pop - 1));
                     // SAFETY: copy the surviving keys into the smaller
                     // allocation.
                     unsafe {
@@ -1518,6 +1543,32 @@ impl ExpanseSet {
     #[inline(always)]
     fn remove_inner_dispatch<const OCC: bool, const NESTED: bool>(&mut self, key: Key) -> bool {
         self.path.get_mut().clear();
+        if let Root::Tree { top } = &mut self.root {
+            // One OCC check per operation, where the runtime dispatch
+            // always sat (see `insert_inner`).
+            let (removed, now) =
+                tree_remove::<OCC, NESTED>(&self.alloc, &mut self.tree_pop, top, key);
+            if removed {
+                if now == 0 {
+                    debug_assert!(top.is_null());
+                    // A root-state change: on a shared tree whose engine
+                    // covers the root, the tree word brackets it (a no-op
+                    // elsewhere; one load on this rare path).
+                    crate::occ::tree_begin_if::<OCC>(&self.alloc);
+                    self.root = Root::Empty;
+                    crate::occ::tree_end_if::<OCC>(&self.alloc);
+                } else if now < ROOT_LEAF_CAP as u64 {
+                    // Hysteresis: condense back to a root leaf one
+                    // index below the promotion boundary (promote at
+                    // CAP + 1, condense at CAP - 1; CAP is stable in
+                    // both forms). A root-state change, as above.
+                    crate::occ::tree_begin_if::<OCC>(&self.alloc);
+                    self.condense_to_root_leaf::<OCC>();
+                    crate::occ::tree_end_if::<OCC>(&self.alloc);
+                }
+            }
+            return removed;
+        }
         match &mut self.root {
             Root::Empty => false,
             Root::Leaf { keys, pop } => {
@@ -1546,7 +1597,7 @@ impl ExpanseSet {
                 } else {
                     let new = self
                         .alloc
-                        .alloc_bytes_dispatch::<OCC>(root_leaf_size(pop - 1));
+                        .alloc_root_leaf_dispatch::<OCC, true>(root_leaf_size(pop - 1));
                     // SAFETY: copy the surviving keys into the smaller
                     // allocation.
                     unsafe {
@@ -1564,32 +1615,8 @@ impl ExpanseSet {
                 }
                 true
             }
-            Root::Tree { top } => {
-                // One OCC check per operation, where the runtime dispatch
-                // always sat (see `insert_inner`).
-                let (removed, now) =
-                    tree_remove::<OCC, NESTED>(&self.alloc, &mut self.tree_pop, top, key);
-                if removed {
-                    if now == 0 {
-                        debug_assert!(top.is_null());
-                        // A root-state change: on a shared tree whose engine
-                        // covers the root, the tree word brackets it (a no-op
-                        // elsewhere; one load on this rare path).
-                        crate::occ::tree_begin_if::<OCC>(&self.alloc);
-                        self.root = Root::Empty;
-                        crate::occ::tree_end_if::<OCC>(&self.alloc);
-                    } else if now < ROOT_LEAF_CAP as u64 {
-                        // Hysteresis: condense back to a root leaf one
-                        // index below the promotion boundary (promote at
-                        // CAP + 1, condense at CAP - 1; CAP is stable in
-                        // both forms). A root-state change, as above.
-                        crate::occ::tree_begin_if::<OCC>(&self.alloc);
-                        self.condense_to_root_leaf::<OCC>();
-                        crate::occ::tree_end_if::<OCC>(&self.alloc);
-                    }
-                }
-                removed
-            }
+            // SAFETY: `self.root` was just tested not to be `Root::Tree`.
+            Root::Tree { .. } => unsafe { core::hint::unreachable_unchecked() },
         }
     }
 
@@ -2376,7 +2403,9 @@ impl ExpanseSet {
             return out;
         }
         if n <= ROOT_LEAF_CAP {
-            let leaf = out.alloc.alloc_bytes_dispatch::<OCC>(root_leaf_size(n));
+            let leaf = out
+                .alloc
+                .alloc_root_leaf_dispatch::<OCC, true>(root_leaf_size(n));
             // SAFETY: `leaf` holds `n` u64 slots (class-sized); write each key.
             unsafe {
                 let dst = leaf.as_ptr().cast::<u64>();
@@ -2424,7 +2453,9 @@ impl ExpanseSet {
         };
         let n = self.tree_pop as usize;
         debug_assert!((1..ROOT_LEAF_CAP).contains(&n));
-        let leaf = self.alloc.alloc_bytes_dispatch::<OCC>(root_leaf_size(n));
+        let leaf = self
+            .alloc
+            .alloc_root_leaf_dispatch::<OCC, true>(root_leaf_size(n));
         let mut written = 0usize;
         let mut from = Some(0u64);
         // SAFETY: engine-maintained trie per this type's invariants.
@@ -2870,7 +2901,7 @@ impl ExpanseSet {
             self.root = Root::Empty;
             return;
         }
-        let leaf = self.alloc.alloc_bytes_plain(root_leaf_size(n));
+        let leaf = self.alloc.alloc_root_leaf_plain::<true>(root_leaf_size(n));
         let mut written = 0usize;
         let mut from = Some(0u64);
         // SAFETY: `top` is a live, engine-maintained level-8 trie.

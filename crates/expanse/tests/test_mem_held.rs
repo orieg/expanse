@@ -330,3 +330,98 @@ fn shrink_to_fit_returns_retained_memory() {
     s.validate();
     assert!(keys.iter().all(|&k| s.contains(k)));
 }
+
+#[test]
+fn small_root_leaf_nursery_tracks_global_alloc_and_retires_on_promotion() {
+    let nursery_enabled = !cfg!(feature = "ablation-no-slab-nursery");
+
+    // ExpanseMap (`MAP_ROOT_STEPS` in `scripts/root_leaf_nursery_bounds.py`):
+    // 1..=12 keys fit inside the single 512 B nursery page; 13..=16 (+256 B),
+    // 17..=24 (+384 B), and 25..=31 (+512 B) hold one live system block beside
+    // the 512 B nursery page; key 32 promotes to `Root::Tree` and retires the
+    // empty 512 B nursery page via `retire_nursery_if_sole_live` (`nursery_bytes == 0`).
+    for k in 1..=32u64 {
+        let (mut map, bytes, rounded) = tracked(|| {
+            let mut m = ExpanseMap::new();
+            for i in 0..k {
+                m.insert(i.wrapping_mul(0x9E37_79B9_7F4A_7C15), i);
+            }
+            m
+        });
+        check_exact(
+            &format!("small map k={k}"),
+            map.mem_held(),
+            map.mem_used(),
+            bytes,
+            rounded,
+        );
+        let census = map.alloc_census();
+        assert_eq!(census.held(), map.mem_held());
+        assert_eq!(census.used(), map.mem_used());
+        if nursery_enabled {
+            if k <= 12 {
+                assert_eq!(map.mem_held(), 512, "map k={k} fits in 512 B nursery");
+                assert_eq!(census.nursery_bytes, 512);
+            } else if k <= 16 {
+                assert_eq!(map.mem_held(), 512 + 256, "map k={k} nursery + 256 B");
+                assert_eq!(census.nursery_bytes, 512);
+            } else if k <= 24 {
+                assert_eq!(map.mem_held(), 512 + 384, "map k={k} nursery + 384 B");
+                assert_eq!(census.nursery_bytes, 512);
+            } else if k <= 31 {
+                assert_eq!(map.mem_held(), 512 + 512, "map k={k} nursery + 512 B");
+                assert_eq!(census.nursery_bytes, 512);
+                // Shrinking at k=25..=31 releases the empty 512 B nursery page
+                // while keeping the 512 B system-allocated root leaf live.
+                assert_eq!(map.shrink_to_fit(), 512);
+                assert_eq!(map.alloc_census().nursery_bytes, 0);
+            } else {
+                assert_eq!(census.nursery_bytes, 0);
+            }
+        }
+        map.clear();
+        assert_eq!(map.mem_held(), 0);
+        drop(map);
+    }
+
+    // ExpanseSet (`SET_ROOT_STEPS` in `scripts/root_leaf_nursery_bounds.py`):
+    // 1..=24 keys fit inside the single 512 B nursery page via prefix
+    // reclamation at pop = 16 -> 17 (192 B covers 17..=24); 25..=31 hold one
+    // 256 B system block beside the 512 B nursery page; key 32 promotes to
+    // `Root::Tree`.
+    for k in 1..=32u64 {
+        let (mut set, bytes, rounded) = tracked(|| {
+            let mut s = ExpanseSet::new();
+            for i in 0..k {
+                s.insert(i.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            }
+            s
+        });
+        check_exact(
+            &format!("small set k={k}"),
+            set.mem_held(),
+            set.mem_used(),
+            bytes,
+            rounded,
+        );
+        let census = set.alloc_census();
+        assert_eq!(census.held(), set.mem_held());
+        assert_eq!(census.used(), set.mem_used());
+        if nursery_enabled {
+            if k <= 24 {
+                assert_eq!(set.mem_held(), 512, "set k={k} fits in 512 B nursery");
+                assert_eq!(census.nursery_bytes, 512);
+            } else if k <= 31 {
+                assert_eq!(set.mem_held(), 512 + 256, "set k={k} nursery + 256 B");
+                assert_eq!(census.nursery_bytes, 512);
+                assert_eq!(set.shrink_to_fit(), 512);
+                assert_eq!(set.alloc_census().nursery_bytes, 0);
+            } else {
+                assert_eq!(census.nursery_bytes, 0);
+            }
+        }
+        set.clear();
+        assert_eq!(set.mem_held(), 0);
+        drop(set);
+    }
+}

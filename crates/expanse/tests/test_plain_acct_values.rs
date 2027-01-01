@@ -187,12 +187,17 @@ fn strmap_accounting_matches_pinned_values() {
     );
 }
 
+// `initial_promoted_root_plain` (Refs #1742) pre-sizes level-8 `BranchB` and
+// its non-empty subarrays on wide 32-key root promotions (9 allocations vs 23
+// via `BranchL3 -> BranchL7 -> BranchB` + incremental subarray doublings),
+// eliminating 14 transient allocations while keeping `mem_used` and
+// `live_allocs` identical at every checkpoint.
 const MAP: &[Acct] = &[
-    (450_208, 4_808, 13_619),
-    (332_288, 4_544, 16_523),
-    (414_208, 4_571, 17_657),
-    (414_208, 4_571, 17_657),
-    (0, 0, 25_601),
+    (450_208, 4_808, 13_605),
+    (332_288, 4_544, 16_509),
+    (414_208, 4_571, 17_643),
+    (414_208, 4_571, 17_643),
+    (0, 0, 25_587),
 ];
 const SET: &[Acct] = &[
     (369_552, 2_547, 10_838),

@@ -140,7 +140,8 @@ if [ "$QUICK" -eq 0 ]; then
   for PAIR32 in \
     "ablation-no-full-expanse32:trie32::tests::ablation_" \
     "ablation-root-seek-cursor32:cursor32::tests::ablation_" \
-    "ablation-no-full-expanse32,ablation-root-seek-cursor32:ablation_"; do
+    "ablation-no-full-expanse32,ablation-root-seek-cursor32:ablation_" \
+    "ablation-no-slab-nursery:alloc::tests::ablation_"; do
     FEAT32="${PAIR32%%:*}"
     FILT32="${PAIR32#*:}"
     cargo test -p expanse-trie --lib --features "$FEAT32" -- "$FILT32" 2>&1 \
@@ -257,6 +258,7 @@ python3 scripts/olc_bounds.py --self-test
 python3 scripts/reader_scaling_bounds.py --self-test
 python3 scripts/trim_remedy_bounds.py --self-test
 python3 scripts/slab_pooling_bounds.py --self-test
+python3 scripts/root_leaf_nursery_bounds.py --self-test
 python3 scripts/root_skip_bounds.py --self-test
 python3 scripts/iter_batched_composed_bounds.py --self-test
 python3 scripts/iter_batched_bitmap_union_bounds.py --self-test

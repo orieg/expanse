@@ -205,6 +205,11 @@ pub struct ExpanseMap {
 // allocations; not `Sync`, shared access goes through `SyncExpanseMap`.
 unsafe impl Send for ExpanseMap {}
 
+/// Whether `ExpanseMap` root-leaf nursery allocations need prefix reclamation:
+/// `false` on the default class ladder (`64 + 16 + 32 + 64 + 128 + 192 = 496 <= 512 B`),
+/// and `true` under `ablation-leaf-class-10` (which adds a 10-slot `160 B` class).
+const MAP_NURSERY_RECLAIM: bool = cfg!(feature = "ablation-leaf-class-10");
+
 /// Allocation size of a root leaf holding `pop` entries: a class-sized
 /// key area followed by a class-sized value area. Class-sizing (as the
 /// trie's linear leaves already do) means consecutive inserts and
@@ -833,6 +838,92 @@ fn promote_leaf<const OCC: bool, const NESTED: bool>(
     let prev = unsafe {
         mutate_map::map_insert_with_path::<false, OCC, NESTED>(
             alloc, &mut top, key, val, 8, path, cover,
+        )
+    };
+    debug_assert!(prev.0.is_none());
+    top
+}
+
+/// Pre-allocates a level-8 [`crate::node::BranchB`] root edge with pre-sized
+/// child subarrays when the 31 sorted root-leaf `keys` plus `key` span more
+/// than `BRANCH_L7_CAP` (`7`) distinct top bytes (`k >> 56`). Pre-sizing both
+/// `BranchB` and its non-empty subexpanse arrays avoids transient `BranchL3`
+/// (`64 B`), `BranchL7` (`128 B`), and incremental subarray-growth allocations
+/// (`L3 -> L7 -> B` upgrades and `1 -> 2 -> 4 -> ...` subarray resizes) on wide
+/// 32-key root promotions. Returns `Edge::NULL` when `<= 7` top bytes appear.
+#[inline(always)]
+fn initial_promoted_root_plain(alloc: &NodeAlloc, keys: &[u64], key: Key) -> Edge {
+    let mut bitmap = crate::bits::Bitmap256::new();
+    for &k in keys {
+        bitmap.set((k >> 56) as u8);
+    }
+    bitmap.set((key >> 56) as u8);
+    if (bitmap.count() as usize) > crate::types::BRANCH_L7_CAP {
+        let b = alloc.alloc_node_zeroed_dispatch::<false, crate::node::BranchB>();
+        // SAFETY: `b` is a fresh zeroed `BranchB` owned by `alloc`. Every bit set in
+        // `bitmap` is the top byte of at least one distinct key in `keys` or `key`
+        // inserted immediately by the caller before `top` is exposed, so every zeroed
+        // `Edge::NULL` slot pre-allocated in `subarrays` is populated before return.
+        unsafe {
+            let b_ptr = b.as_ptr();
+            (*b_ptr).bitmap = bitmap;
+            (*b_ptr).level = 8;
+            for sub in 0..8 {
+                let n = bitmap.subexpanse_count(sub) as usize;
+                if n > 0 {
+                    (*b_ptr).pop_counts[sub] = n as u16;
+                    let bytes = crate::mutate::sub_edges_size(n);
+                    let arr = alloc.alloc_bytes_plain(bytes);
+                    core::ptr::write_bytes(arr.as_ptr(), 0, bytes);
+                    (*b_ptr).subarrays[sub] = arr.as_ptr().cast::<Edge>();
+                }
+            }
+        }
+        Edge::new_node(b.as_ptr().cast(), crate::types::EdgeType::BranchB.as_u8())
+    } else {
+        Edge::NULL
+    }
+}
+
+/// Cold root-leaf promotion wrapper for plain `ExpanseMap` inserts
+/// (`pop = 31 -> 32`, Refs #1742): retires the idle 512 B nursery page before
+/// constructing the trie, and stays out of line so the once-per-tree promotion
+/// loop does not bloat `insert_checked` / `insert_inner_plain`.
+#[inline(never)]
+fn promote_leaf_plain(
+    alloc: &NodeAlloc,
+    keys: &[u64],
+    vals: *const u64,
+    key: Key,
+    val: u64,
+    path: &mut crate::mutate_map::InsertPathMap,
+) -> Edge {
+    alloc.retire_nursery_if_sole_live();
+    let mut top = initial_promoted_root_plain(alloc, keys, key);
+    for (at, &k) in keys.iter().enumerate() {
+        // SAFETY: trie built and owned by `alloc`; values read in-bounds.
+        let prev = unsafe {
+            mutate_map::map_insert::<false, false, false>(
+                alloc,
+                &mut top,
+                k,
+                *vals.add(at),
+                8,
+                crate::occ::Cover::Tree,
+            )
+        };
+        debug_assert!(prev.0.is_none());
+    }
+    // SAFETY: same trie; populate path for subsequent sequential/clustered inserts.
+    let prev = unsafe {
+        mutate_map::map_insert_with_path::<false, false, false>(
+            alloc,
+            &mut top,
+            key,
+            val,
+            8,
+            path,
+            crate::occ::Cover::Tree,
         )
     };
     debug_assert!(prev.0.is_none());
@@ -1564,7 +1655,7 @@ impl MapCore {
                 unsafe { core::ptr::NonNull::new_unchecked(slot) }
             }
             Root::Empty => {
-                let ptr = alloc.alloc_bytes(leaf_size(1));
+                let ptr = alloc.alloc_root_leaf_checked::<MAP_NURSERY_RECLAIM>(leaf_size(1));
                 // SAFETY: fresh allocation: key slot then value slot.
                 unsafe {
                     ptr.as_ptr().cast::<u64>().write(key);
@@ -1646,7 +1737,8 @@ impl MapCore {
                             core::ptr::NonNull::new(slot).expect("slot")
                         }
                     } else {
-                        let new = alloc.alloc_bytes(leaf_size(pop_val + 1));
+                        let new = alloc
+                            .alloc_root_leaf_checked::<MAP_NURSERY_RECLAIM>(leaf_size(pop_val + 1));
                         // SAFETY: copy keys and values around insertion point into new leaf.
                         unsafe {
                             let nk = new.as_ptr().cast::<u64>();
@@ -1672,11 +1764,21 @@ impl MapCore {
                         }
                     }
                 } else {
-                    self.insert(alloc, key, 0, path);
-                    self.get_value_slot(key, path).expect("just-ensured key")
+                    self.ins_slot_overflow(alloc, key, path)
                 }
             }
         }
+    }
+
+    #[inline(never)]
+    fn ins_slot_overflow(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> core::ptr::NonNull<u64> {
+        self.insert(alloc, key, 0, path);
+        self.get_value_slot(key, path).expect("just-ensured key")
     }
 
     /// [`Self::ins_slot`] on a tree whose readers run concurrently (#1086):
@@ -1932,121 +2034,131 @@ impl MapCore {
         key: Key,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> core::ptr::NonNull<u64> {
-        match &mut self.root {
-            Root::Tree { top } => {
-                let prefix = key >> 8;
-                if path.prefix == prefix {
-                    alloc.assert_bracketed();
-                    if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
-                        let d = (key & 0xFF) as u8;
-                        // SAFETY: path holds valid live LeafBitmapL pointer.
-                        let node = unsafe { leaf.as_mut() };
-                        let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
-                            // SAFETY: value subarray holds subexpanse_count values.
-                            let slot = unsafe { node.values[sub].add(rank) };
-                            return core::ptr::NonNull::new(slot).expect("slot");
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
-                        if old_n > 0
-                            && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
-                        {
-                            // Fast path: spare class capacity — shift in place.
-                            // SAFETY: the subarray holds cap_class(old_n) slots.
-                            unsafe {
-                                let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
-                                arr.add(rank).write(0);
-                            }
-                        } else {
-                            let new = alloc
-                                .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
-                                .cast::<u64>();
-                            // SAFETY: copy old_n values around the inserted rank.
-                            unsafe {
-                                if old_n > 0 {
-                                    let old = node.values[sub];
-                                    new.as_ptr().copy_from_nonoverlapping(old, rank);
-                                    new.as_ptr()
-                                        .add(rank + 1)
-                                        .copy_from_nonoverlapping(old.add(rank), old_n - rank);
-                                    alloc.free_bytes_plain(
-                                        core::ptr::NonNull::new(old.cast()).expect("values"),
-                                        crate::mutate::sub_vals_size(old_n),
-                                    );
-                                }
-                                new.as_ptr().add(rank).write(0);
-                            }
-                            node.values[sub] = new.as_ptr();
-                        }
-                        node.bitmap.set(d);
-                        path.pending_pop += 1;
-                        path.terminal_pop += 1;
-                        self.tree_pop += 1;
-                        debug_assert!(!path.edges[0].is_null());
-                        // SAFETY: keep terminal edge pop0 up to date. The warm path is
-                        // armed only where `edges[0]` is set beside `prefix`,
-                        // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
-                        // `clear()` resets `prefix` to `u64::MAX`, which matches no
-                        // `key >> 8`, so a cleared path never reaches here.
-                        unsafe {
-                            core::ptr::NonNull::new_unchecked(path.edges[0])
-                                .as_mut()
-                                .set_pop0(1, (path.terminal_pop - 1) as u64);
-                        }
-                        // SAFETY: freshly inserted slot.
+        if let Root::Tree { top } = &mut self.root {
+            let prefix = key >> 8;
+            if path.prefix == prefix {
+                alloc.assert_bracketed();
+                if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
+                    let d = (key & 0xFF) as u8;
+                    // SAFETY: path holds valid live LeafBitmapL pointer.
+                    let node = unsafe { leaf.as_mut() };
+                    let sub = (d >> 5) as usize;
+                    if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                        // SAFETY: value subarray holds subexpanse_count values.
                         let slot = unsafe { node.values[sub].add(rank) };
                         return core::ptr::NonNull::new(slot).expect("slot");
-                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
-                        let d = (key & 0xFF) as u8;
-                        let cur_pop = path.terminal_pop as usize;
-                        let base = leaf1.as_ptr();
-                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
-                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
-                        // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
-                        let last = unsafe { *keys_ptr.add(cur_pop - 1) };
-                        if d > last {
-                            if cur_pop < crate::mutate::LEAF1_CAP
-                                && crate::leaf::cap_class(cur_pop + 1)
-                                    == crate::leaf::cap_class(cur_pop)
-                            {
-                                // SAFETY: spare class capacity in the live Leaf1 allocation.
-                                unsafe {
-                                    *keys_ptr.add(cur_pop) = d;
-                                    let vals = base.cast::<u64>();
-                                    vals.add(cur_pop).write(0);
-                                    debug_assert!(!path.edges[0].is_null());
-                                    // SAFETY: the warm path is armed only where `edges[0]` is set beside
-                                    // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
-                                    // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
-                                    // `key >> 8`, so a cleared path never reaches here.
-                                    core::ptr::NonNull::new_unchecked(path.edges[0])
-                                        .as_mut()
-                                        .set_pop0(1, cur_pop as u64);
-                                }
-                                path.terminal_pop += 1;
-                                path.pending_pop += 1;
-                                self.tree_pop += 1;
-                                // SAFETY: freshly written slot in live value area.
-                                let slot = unsafe { base.cast::<u64>().add(cur_pop) };
-                                return core::ptr::NonNull::new(slot).expect("slot");
+                    }
+                    let rank = node.bitmap.subexpanse_rank(d) as usize;
+                    let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                    if old_n > 0
+                        && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
+                    {
+                        // Fast path: spare class capacity — shift in place.
+                        // SAFETY: the subarray holds cap_class(old_n) slots.
+                        unsafe {
+                            let arr = node.values[sub];
+                            core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                            arr.add(rank).write(0);
+                        }
+                    } else {
+                        let new = alloc
+                            .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
+                            .cast::<u64>();
+                        // SAFETY: copy old_n values around the inserted rank.
+                        unsafe {
+                            if old_n > 0 {
+                                let old = node.values[sub];
+                                new.as_ptr().copy_from_nonoverlapping(old, rank);
+                                new.as_ptr()
+                                    .add(rank + 1)
+                                    .copy_from_nonoverlapping(old.add(rank), old_n - rank);
+                                alloc.free_bytes_plain(
+                                    core::ptr::NonNull::new(old.cast()).expect("values"),
+                                    crate::mutate::sub_vals_size(old_n),
+                                );
                             }
-                        } else if d == last {
-                            // SAFETY: cur_pop - 1 is the existing slot for `last`.
-                            let slot = unsafe { base.cast::<u64>().add(cur_pop - 1) };
+                            new.as_ptr().add(rank).write(0);
+                        }
+                        node.values[sub] = new.as_ptr();
+                    }
+                    node.bitmap.set(d);
+                    path.pending_pop += 1;
+                    path.terminal_pop += 1;
+                    self.tree_pop += 1;
+                    debug_assert!(!path.edges[0].is_null());
+                    // SAFETY: keep terminal edge pop0 up to date. The warm path is
+                    // armed only where `edges[0]` is set beside `prefix`,
+                    // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
+                    // `clear()` resets `prefix` to `u64::MAX`, which matches no
+                    // `key >> 8`, so a cleared path never reaches here.
+                    unsafe {
+                        core::ptr::NonNull::new_unchecked(path.edges[0])
+                            .as_mut()
+                            .set_pop0(1, (path.terminal_pop - 1) as u64);
+                    }
+                    // SAFETY: freshly inserted slot.
+                    let slot = unsafe { node.values[sub].add(rank) };
+                    return core::ptr::NonNull::new(slot).expect("slot");
+                } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                    let d = (key & 0xFF) as u8;
+                    let cur_pop = path.terminal_pop as usize;
+                    let base = leaf1.as_ptr();
+                    // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                    let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                    // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
+                    let last = unsafe { *keys_ptr.add(cur_pop - 1) };
+                    if d > last {
+                        if cur_pop < crate::mutate::LEAF1_CAP
+                            && crate::leaf::cap_class(cur_pop + 1)
+                                == crate::leaf::cap_class(cur_pop)
+                        {
+                            // SAFETY: spare class capacity in the live Leaf1 allocation.
+                            unsafe {
+                                *keys_ptr.add(cur_pop) = d;
+                                let vals = base.cast::<u64>();
+                                vals.add(cur_pop).write(0);
+                                debug_assert!(!path.edges[0].is_null());
+                                // SAFETY: the warm path is armed only where `edges[0]` is set beside
+                                // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
+                                // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
+                                // `key >> 8`, so a cleared path never reaches here.
+                                core::ptr::NonNull::new_unchecked(path.edges[0])
+                                    .as_mut()
+                                    .set_pop0(1, cur_pop as u64);
+                            }
+                            path.terminal_pop += 1;
+                            path.pending_pop += 1;
+                            self.tree_pop += 1;
+                            // SAFETY: freshly written slot in live value area.
+                            let slot = unsafe { base.cast::<u64>().add(cur_pop) };
                             return core::ptr::NonNull::new(slot).expect("slot");
                         }
+                    } else if d == last {
+                        // SAFETY: cur_pop - 1 is the existing slot for `last`.
+                        let slot = unsafe { base.cast::<u64>().add(cur_pop - 1) };
+                        return core::ptr::NonNull::new(slot).expect("slot");
                     }
                 }
-                path.clear();
-                let (_prev, slot) =
-                    tree_insert::<true, false, false>(alloc, &mut self.tree_pop, path, top, key, 0);
-                // SAFETY: map_insert always returns a valid, non-null slot pointer.
-                unsafe { core::ptr::NonNull::new_unchecked(slot) }
             }
+            path.clear();
+            let (_prev, slot) =
+                tree_insert::<true, false, false>(alloc, &mut self.tree_pop, path, top, key, 0);
+            // SAFETY: map_insert always returns a valid, non-null slot pointer.
+            return unsafe { core::ptr::NonNull::new_unchecked(slot) };
+        }
+        self.ins_slot_leaf_state_plain(alloc, key, path)
+    }
+
+    #[inline(never)]
+    fn ins_slot_leaf_state_plain(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> core::ptr::NonNull<u64> {
+        match &mut self.root {
             Root::Empty => {
-                let ptr = alloc.alloc_bytes_plain(leaf_size(1));
+                let ptr = alloc.alloc_root_leaf_plain::<MAP_NURSERY_RECLAIM>(leaf_size(1));
                 // SAFETY: fresh allocation: key slot then value slot.
                 unsafe {
                     ptr.as_ptr().cast::<u64>().write(key);
@@ -2128,7 +2240,8 @@ impl MapCore {
                             core::ptr::NonNull::new(slot).expect("slot")
                         }
                     } else {
-                        let new = alloc.alloc_bytes_plain(leaf_size(pop_val + 1));
+                        let new = alloc
+                            .alloc_root_leaf_plain::<MAP_NURSERY_RECLAIM>(leaf_size(pop_val + 1));
                         // SAFETY: copy keys and values around insertion point into new leaf.
                         unsafe {
                             let nk = new.as_ptr().cast::<u64>();
@@ -2154,11 +2267,62 @@ impl MapCore {
                         }
                     }
                 } else {
-                    self.insert_plain(alloc, key, 0, path);
-                    self.get_value_slot(key, path).expect("just-ensured key")
+                    self.ins_slot_overflow_plain(alloc, key, path)
                 }
             }
+            Root::Tree { .. } => unreachable!("handled above"),
         }
+    }
+
+    #[inline(never)]
+    fn ins_slot_overflow_plain(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> core::ptr::NonNull<u64> {
+        let Root::Leaf { ptr, pop } = self.root else {
+            unreachable!("ins_slot_overflow_plain outside Root::Leaf")
+        };
+        let (keys, vals) = Self::leaf_parts(ptr, pop);
+        alloc.retire_nursery_if_sole_live();
+        let mut top = initial_promoted_root_plain(alloc, keys, key);
+        for (at, &k) in keys.iter().enumerate() {
+            // SAFETY: trie built and owned by `alloc`; values read in-bounds.
+            let prev = unsafe {
+                mutate_map::map_insert::<false, false, false>(
+                    alloc,
+                    &mut top,
+                    k,
+                    *vals.add(at),
+                    8,
+                    crate::occ::Cover::Tree,
+                )
+            };
+            debug_assert!(prev.0.is_none());
+        }
+        path.clear();
+        // SAFETY: same trie; returns the newly inserted key's slot directly.
+        let (prev, slot) = unsafe {
+            mutate_map::map_insert_with_path::<true, false, false>(
+                alloc,
+                &mut top,
+                key,
+                0,
+                8,
+                path,
+                crate::occ::Cover::Tree,
+            )
+        };
+        debug_assert!(prev.is_none());
+        // SAFETY: old root leaf no longer referenced.
+        unsafe { alloc.free_bytes_plain(ptr, leaf_size(pop)) };
+        self.tree_pop = pop as u64 + 1;
+        self.root = Root::Tree { top };
+        #[cfg(feature = "occ-stats")]
+        crate::occ_stats::note_root_rewrite();
+        // SAFETY: `map_insert_with_path::<true, ...>` always returns a valid non-null slot.
+        unsafe { core::ptr::NonNull::new_unchecked(slot) }
     }
 
     #[inline(always)]
@@ -2734,6 +2898,7 @@ impl MapCore {
 
     /// Inserts `key → val`; returns the replaced value if the key was
     /// already present.
+    #[cfg(feature = "std")]
     #[inline(always)]
     pub(crate) fn insert(
         &mut self,
@@ -2743,6 +2908,19 @@ impl MapCore {
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> Option<u64> {
         noting_root_rewrite!(self, m => m.insert_inner(alloc, key, val, path))
+    }
+
+    /// `no_std` twin of [`Self::insert`]: no collector exists, so every tree is plain.
+    #[cfg(not(feature = "std"))]
+    #[inline(always)]
+    pub(crate) fn insert(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        val: u64,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> Option<u64> {
+        noting_root_rewrite!(self, m => m.insert_inner_plain(alloc, key, val, path))
     }
 
     /// [`Self::insert`] on a tree whose readers run concurrently (#1086):
@@ -2782,6 +2960,23 @@ impl MapCore {
         noting_root_rewrite!(self, m => m.insert_inner_dispatch::<OCC, NESTED>(alloc, key, val, path))
     }
 
+    #[cfg(feature = "std")]
+    #[inline(never)]
+    fn promote_leaf_checked(
+        alloc: &NodeAlloc,
+        keys: &[u64],
+        vals: *const u64,
+        key: Key,
+        val: u64,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> Edge {
+        if !alloc.occ_enabled() {
+            alloc.retire_nursery_if_sole_live();
+        }
+        by_mode!(alloc, promote_leaf(alloc, keys, vals, key, val, path))
+    }
+
+    #[cfg(feature = "std")]
     #[inline(always)]
     fn insert_inner(
         &mut self,
@@ -2792,7 +2987,7 @@ impl MapCore {
     ) -> Option<u64> {
         match &mut self.root {
             Root::Empty => {
-                let ptr = alloc.alloc_bytes(leaf_size(1));
+                let ptr = alloc.alloc_root_leaf_checked::<MAP_NURSERY_RECLAIM>(leaf_size(1));
                 // SAFETY: fresh allocation: key slot then value slot.
                 unsafe {
                     ptr.as_ptr().cast::<u64>().write(key);
@@ -2814,10 +3009,24 @@ impl MapCore {
                     } else if key == last {
                         (true, pop - 1)
                     } else {
-                        match keys.binary_search(&key) {
-                            Ok(pos) => (true, pos),
-                            Err(pos) => (false, pos),
+                        let mut lo = 0usize;
+                        let mut hi = pop - 1;
+                        let mut found = false;
+                        while lo < hi {
+                            let mid = (lo + hi) >> 1;
+                            // SAFETY: `mid < hi <= pop - 1 < keys.len()`.
+                            let k = unsafe { *keys.get_unchecked(mid) };
+                            if k < key {
+                                lo = mid + 1;
+                            } else if k > key {
+                                hi = mid;
+                            } else {
+                                lo = mid;
+                                found = true;
+                                break;
+                            }
                         }
+                        (found, lo)
                     }
                 } else {
                     (false, 0)
@@ -2849,7 +3058,8 @@ impl MapCore {
                         self.root = Root::Leaf { ptr, pop: pop + 1 };
                         return None;
                     }
-                    let new = alloc.alloc_bytes(leaf_size(pop + 1));
+                    let new =
+                        alloc.alloc_root_leaf_checked::<MAP_NURSERY_RECLAIM>(leaf_size(pop + 1));
                     // SAFETY: copy keys and values around the insertion
                     // point into the fresh (pop + 1)-entry leaf.
                     unsafe {
@@ -2879,7 +3089,7 @@ impl MapCore {
                     // tree word (a nested `begin` would make it even
                     // mid-write), never a node's own (an upgrade inside the
                     // build marks that node obsolete, which needs it even).
-                    let top = by_mode!(alloc, promote_leaf(alloc, keys, vals, key, val, path));
+                    let top = Self::promote_leaf_checked(alloc, keys, vals, key, val, path);
                     // SAFETY: old root leaf no longer referenced.
                     unsafe { alloc.free_bytes(ptr, leaf_size(pop)) };
                     self.tree_pop = pop as u64 + 1;
@@ -2900,7 +3110,13 @@ impl MapCore {
                         // SAFETY: path holds valid live LeafBitmapL pointer.
                         let node = unsafe { leaf.as_mut() };
                         let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                        let sub_word = node.bitmap.subexpanse_word(sub);
+                        let bit_mask = 1u32 << (d & 31);
+                        let (rank, old_n) = if sub_word < bit_mask {
+                            let n = sub_word.count_ones() as usize;
+                            (n, n)
+                        } else if (sub_word & bit_mask) != 0 {
+                            let rank = (sub_word & (bit_mask - 1)).count_ones() as usize;
                             // SAFETY: value subarray holds subexpanse_count values; in-place swap.
                             unsafe {
                                 let slot = node.values[sub].add(rank);
@@ -2908,17 +3124,22 @@ impl MapCore {
                                 slot.write(val);
                                 return Some(old);
                             }
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                        } else {
+                            (
+                                (sub_word & (bit_mask - 1)).count_ones() as usize,
+                                sub_word.count_ones() as usize,
+                            )
+                        };
                         if old_n > 0
                             && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
                         {
-                            // Fast path: spare class capacity — shift in place.
+                            // Fast path: spare class capacity — shift in place (no-op on append).
                             // SAFETY: the subarray holds cap_class(old_n) slots.
                             unsafe {
                                 let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                if rank < old_n {
+                                    core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                }
                                 arr.add(rank).write(val);
                             }
                         } else {
@@ -3138,7 +3359,13 @@ impl MapCore {
                         // SAFETY: path holds valid live LeafBitmapL pointer.
                         let node = unsafe { leaf.as_mut() };
                         let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                        let sub_word = node.bitmap.subexpanse_word(sub);
+                        let bit_mask = 1u32 << (d & 31);
+                        let (rank, old_n) = if sub_word < bit_mask {
+                            let n = sub_word.count_ones() as usize;
+                            (n, n)
+                        } else if (sub_word & bit_mask) != 0 {
+                            let rank = (sub_word & (bit_mask - 1)).count_ones() as usize;
                             // SAFETY: value subarray holds subexpanse_count values; in-place swap.
                             unsafe {
                                 let slot = node.values[sub].add(rank);
@@ -3146,17 +3373,22 @@ impl MapCore {
                                 slot.write(val);
                                 return Some(old);
                             }
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                        } else {
+                            (
+                                (sub_word & (bit_mask - 1)).count_ones() as usize,
+                                sub_word.count_ones() as usize,
+                            )
+                        };
                         if old_n > 0
                             && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
                         {
-                            // Fast path: spare class capacity — shift in place.
+                            // Fast path: spare class capacity — shift in place (no-op on append).
                             // SAFETY: the subarray holds cap_class(old_n) slots.
                             unsafe {
                                 let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                if rank < old_n {
+                                    core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                                }
                                 arr.add(rank).write(val);
                             }
                         } else {
@@ -3261,9 +3493,13 @@ impl MapCore {
         val: u64,
         path: &mut crate::mutate_map::InsertPathMap,
     ) -> Option<u64> {
-        match &mut self.root {
+        if let Root::Tree { .. } = self.root {
+            // SAFETY: `self.root` was just tested to be `Root::Tree`.
+            return unsafe { self.insert_tree_plain(alloc, key, val, path) };
+        }
+        match self.root {
             Root::Empty => {
-                let ptr = alloc.alloc_bytes_plain(leaf_size(1));
+                let ptr = alloc.alloc_root_leaf_plain::<MAP_NURSERY_RECLAIM>(leaf_size(1));
                 // SAFETY: fresh allocation: key slot then value slot.
                 unsafe {
                     ptr.as_ptr().cast::<u64>().write(key);
@@ -3275,195 +3511,231 @@ impl MapCore {
                 self.root = Root::Leaf { ptr, pop: 1 };
                 None
             }
-            Root::Leaf { ptr, pop } => {
-                let (ptr, pop) = (*ptr, *pop);
-                let (keys, vals) = Self::leaf_parts(ptr, pop);
-                let (hit, at) = if pop > 0 {
-                    let last = keys[pop - 1];
-                    if key > last {
-                        (false, pop)
-                    } else if key == last {
-                        (true, pop - 1)
-                    } else {
-                        match keys.binary_search(&key) {
-                            Ok(pos) => (true, pos),
-                            Err(pos) => (false, pos),
-                        }
-                    }
-                } else {
-                    (false, 0)
-                };
-                if hit {
-                    // SAFETY: in-place value swap.
+            Root::Leaf { ptr, pop } => self.insert_into_root_leaf(ptr, pop, alloc, key, val, path),
+            // SAFETY: `self.root` was just tested not to be `Root::Tree`.
+            Root::Tree { .. } => unsafe { core::hint::unreachable_unchecked() },
+        }
+    }
+
+    /// The tree arm of [`Self::insert_inner_plain`].
+    ///
+    /// # Safety
+    ///
+    /// `self.root` must be `Root::Tree`.
+    #[inline(always)]
+    unsafe fn insert_tree_plain(
+        &mut self,
+        alloc: &NodeAlloc,
+        key: Key,
+        val: u64,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> Option<u64> {
+        let Root::Tree { top } = &mut self.root else {
+            // SAFETY: caller contract.
+            unsafe { core::hint::unreachable_unchecked() }
+        };
+        let prefix = key >> 8;
+        if path.prefix == prefix {
+            alloc.assert_bracketed();
+            if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
+                let d = (key & 0xFF) as u8;
+                // SAFETY: path holds valid live LeafBitmapL pointer.
+                let node = unsafe { leaf.as_mut() };
+                let sub = (d >> 5) as usize;
+                if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                    // SAFETY: value subarray holds subexpanse_count values; in-place swap.
                     unsafe {
-                        let slot = vals.add(at);
+                        let slot = node.values[sub].add(rank);
                         let old = *slot;
                         slot.write(val);
                         return Some(old);
                     }
                 }
-                if pop < ROOT_LEAF_CAP {
-                    if leaf_size(pop + 1) == leaf_size(pop) {
-                        // Spare class capacity: shift both areas in
-                        // place, no allocation and no copy of the
-                        // whole leaf.
-                        // SAFETY: same class, so the areas keep their
-                        // offsets and the extra slot is in bounds.
-                        unsafe {
-                            let base = ptr.as_ptr().cast::<u64>();
-                            core::ptr::copy(base.add(at), base.add(at + 1), pop - at);
-                            base.add(at).write(key);
-                            let v = ptr.as_ptr().add(leaf_values_offset(pop)).cast::<u64>();
-                            core::ptr::copy(v.add(at), v.add(at + 1), pop - at);
-                            v.add(at).write(val);
-                        }
-                        self.root = Root::Leaf { ptr, pop: pop + 1 };
-                        return None;
-                    }
-                    let new = alloc.alloc_bytes_plain(leaf_size(pop + 1));
-                    // SAFETY: copy keys and values around the insertion
-                    // point into the fresh (pop + 1)-entry leaf.
+                let rank = node.bitmap.subexpanse_rank(d) as usize;
+                let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                if old_n > 0 && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n) {
+                    // Fast path: spare class capacity — shift in place.
+                    // SAFETY: the subarray holds cap_class(old_n) slots.
                     unsafe {
-                        let nk = new.as_ptr().cast::<u64>();
-                        nk.copy_from_nonoverlapping(keys.as_ptr(), at);
-                        nk.add(at).write(key);
-                        nk.add(at + 1)
-                            .copy_from_nonoverlapping(keys.as_ptr().add(at), pop - at);
-                        let nv = new.as_ptr().add(leaf_values_offset(pop + 1)).cast::<u64>();
-                        nv.copy_from_nonoverlapping(vals, at);
-                        nv.add(at).write(val);
-                        nv.add(at + 1)
-                            .copy_from_nonoverlapping(vals.add(at), pop - at);
-                        alloc.free_bytes_plain(ptr, leaf_size(pop));
+                        let arr = node.values[sub];
+                        core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                        arr.add(rank).write(val);
                     }
-                    self.root = Root::Leaf {
-                        ptr: new,
-                        pop: pop + 1,
-                    };
-                    None
                 } else {
-                    let top = promote_leaf::<false, false>(alloc, keys, vals, key, val, path);
-                    // SAFETY: old root leaf no longer referenced.
-                    unsafe { alloc.free_bytes_plain(ptr, leaf_size(pop)) };
-                    self.tree_pop = pop as u64 + 1;
-                    self.root = Root::Tree { top };
-                    None
+                    let new = alloc
+                        .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
+                        .cast::<u64>();
+                    // SAFETY: copy old_n values around the inserted rank.
+                    unsafe {
+                        if old_n > 0 {
+                            let old = node.values[sub];
+                            new.as_ptr().copy_from_nonoverlapping(old, rank);
+                            new.as_ptr()
+                                .add(rank + 1)
+                                .copy_from_nonoverlapping(old.add(rank), old_n - rank);
+                            alloc.free_bytes_plain(
+                                core::ptr::NonNull::new(old.cast()).expect("values"),
+                                crate::mutate::sub_vals_size(old_n),
+                            );
+                        }
+                        new.as_ptr().add(rank).write(val);
+                    }
+                    node.values[sub] = new.as_ptr();
                 }
-            }
-            Root::Tree { top } => {
-                let prefix = key >> 8;
-                if path.prefix == prefix {
-                    alloc.assert_bracketed();
-                    if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
-                        let d = (key & 0xFF) as u8;
-                        // SAFETY: path holds valid live LeafBitmapL pointer.
-                        let node = unsafe { leaf.as_mut() };
-                        let sub = (d >> 5) as usize;
-                        if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
-                            // SAFETY: value subarray holds subexpanse_count values; in-place swap.
-                            unsafe {
-                                let slot = node.values[sub].add(rank);
-                                let old = *slot;
-                                slot.write(val);
-                                return Some(old);
-                            }
-                        }
-                        let rank = node.bitmap.subexpanse_rank(d) as usize;
-                        let old_n = node.bitmap.subexpanse_count(sub) as usize;
-                        if old_n > 0
-                            && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n)
-                        {
-                            // Fast path: spare class capacity — shift in place.
-                            // SAFETY: the subarray holds cap_class(old_n) slots.
-                            unsafe {
-                                let arr = node.values[sub];
-                                core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
-                                arr.add(rank).write(val);
-                            }
-                        } else {
-                            let new = alloc
-                                .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
-                                .cast::<u64>();
-                            // SAFETY: copy old_n values around the inserted rank.
-                            unsafe {
-                                if old_n > 0 {
-                                    let old = node.values[sub];
-                                    new.as_ptr().copy_from_nonoverlapping(old, rank);
-                                    new.as_ptr()
-                                        .add(rank + 1)
-                                        .copy_from_nonoverlapping(old.add(rank), old_n - rank);
-                                    alloc.free_bytes_plain(
-                                        core::ptr::NonNull::new(old.cast()).expect("values"),
-                                        crate::mutate::sub_vals_size(old_n),
-                                    );
-                                }
-                                new.as_ptr().add(rank).write(val);
-                            }
-                            node.values[sub] = new.as_ptr();
-                        }
-                        node.bitmap.set(d);
-                        path.pending_pop += 1;
-                        path.terminal_pop += 1;
-                        self.tree_pop += 1;
-                        debug_assert!(!path.edges[0].is_null());
-                        // SAFETY: keep terminal edge pop0 up to date. The warm path is
-                        // armed only where `edges[0]` is set beside `prefix`,
-                        // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
-                        // `clear()` resets `prefix` to `u64::MAX`, which matches no
-                        // `key >> 8`, so a cleared path never reaches here.
+                node.bitmap.set(d);
+                path.pending_pop += 1;
+                path.terminal_pop += 1;
+                self.tree_pop += 1;
+                debug_assert!(!path.edges[0].is_null());
+                // SAFETY: keep terminal edge pop0 up to date. The warm path is
+                // armed only where `edges[0]` is set beside `prefix`,
+                // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
+                // `clear()` resets `prefix` to `u64::MAX`, which matches no
+                // `key >> 8`, so a cleared path never reaches here.
+                unsafe {
+                    core::ptr::NonNull::new_unchecked(path.edges[0])
+                        .as_mut()
+                        .set_pop0(1, (path.terminal_pop - 1) as u64);
+                }
+                return None;
+            } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                let d = (key & 0xFF) as u8;
+                let cur_pop = path.terminal_pop as usize;
+                let base = leaf1.as_ptr();
+                // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
+                let last = unsafe { *keys_ptr.add(cur_pop - 1) };
+                if d > last {
+                    if cur_pop < crate::mutate::LEAF1_CAP
+                        && crate::leaf::cap_class(cur_pop + 1) == crate::leaf::cap_class(cur_pop)
+                    {
+                        // SAFETY: spare class capacity in the live Leaf1 allocation.
                         unsafe {
+                            *keys_ptr.add(cur_pop) = d;
+                            let vals = base.cast::<u64>();
+                            vals.add(cur_pop).write(val);
+                            debug_assert!(!path.edges[0].is_null());
+                            // SAFETY: the warm path is armed only where `edges[0]` is set beside
+                            // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
+                            // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
+                            // `key >> 8`, so a cleared path never reaches here.
                             core::ptr::NonNull::new_unchecked(path.edges[0])
                                 .as_mut()
-                                .set_pop0(1, (path.terminal_pop - 1) as u64);
+                                .set_pop0(1, cur_pop as u64);
                         }
+                        path.terminal_pop += 1;
+                        path.pending_pop += 1;
+                        self.tree_pop += 1;
                         return None;
-                    } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
-                        let d = (key & 0xFF) as u8;
-                        let cur_pop = path.terminal_pop as usize;
-                        let base = leaf1.as_ptr();
-                        // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
-                        let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
-                        // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
-                        let last = unsafe { *keys_ptr.add(cur_pop - 1) };
-                        if d > last {
-                            if cur_pop < crate::mutate::LEAF1_CAP
-                                && crate::leaf::cap_class(cur_pop + 1)
-                                    == crate::leaf::cap_class(cur_pop)
-                            {
-                                // SAFETY: spare class capacity in the live Leaf1 allocation.
-                                unsafe {
-                                    *keys_ptr.add(cur_pop) = d;
-                                    let vals = base.cast::<u64>();
-                                    vals.add(cur_pop).write(val);
-                                    debug_assert!(!path.edges[0].is_null());
-                                    // SAFETY: the warm path is armed only where `edges[0]` is set beside
-                                    // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
-                                    // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
-                                    // `key >> 8`, so a cleared path never reaches here.
-                                    core::ptr::NonNull::new_unchecked(path.edges[0])
-                                        .as_mut()
-                                        .set_pop0(1, cur_pop as u64);
-                                }
-                                path.terminal_pop += 1;
-                                path.pending_pop += 1;
-                                self.tree_pop += 1;
-                                return None;
-                            }
-                        } else if d == last {
-                            // SAFETY: cur_pop - 1 is the existing slot for `last`.
-                            unsafe {
-                                let vals = base.cast::<u64>();
-                                let slot = vals.add(cur_pop - 1);
-                                let old = *slot;
-                                slot.write(val);
-                                return Some(old);
-                            }
-                        }
+                    }
+                } else if d == last {
+                    // SAFETY: cur_pop - 1 is the existing slot for `last`.
+                    unsafe {
+                        let vals = base.cast::<u64>();
+                        let slot = vals.add(cur_pop - 1);
+                        let old = *slot;
+                        slot.write(val);
+                        return Some(old);
                     }
                 }
-                path.clear();
-                tree_insert::<false, false, false>(alloc, &mut self.tree_pop, path, top, key, val).0
             }
+        }
+        path.clear();
+        tree_insert::<false, false, false>(alloc, &mut self.tree_pop, path, top, key, val).0
+    }
+
+    #[inline(always)]
+    fn insert_into_root_leaf(
+        &mut self,
+        ptr: NonNull<u8>,
+        pop: usize,
+        alloc: &NodeAlloc,
+        key: Key,
+        val: u64,
+        path: &mut crate::mutate_map::InsertPathMap,
+    ) -> Option<u64> {
+        let (keys, vals) = Self::leaf_parts(ptr, pop);
+        let (hit, at) = if pop > 0 {
+            let last = keys[pop - 1];
+            if key > last {
+                (false, pop)
+            } else if key == last {
+                (true, pop - 1)
+            } else {
+                let mut lo = 0usize;
+                let mut hi = pop - 1;
+                let mut found = false;
+                while lo < hi {
+                    let mid = (lo + hi) >> 1;
+                    // SAFETY: `mid < hi <= pop - 1 < keys.len()`.
+                    let k = unsafe { *keys.get_unchecked(mid) };
+                    if k < key {
+                        lo = mid + 1;
+                    } else if k > key {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                        found = true;
+                        break;
+                    }
+                }
+                (found, lo)
+            }
+        } else {
+            (false, 0)
+        };
+        if hit {
+            // SAFETY: in-place value swap.
+            unsafe {
+                let slot = vals.add(at);
+                let old = *slot;
+                slot.write(val);
+                return Some(old);
+            }
+        }
+        if pop < ROOT_LEAF_CAP {
+            if leaf_size(pop + 1) == leaf_size(pop) {
+                // Spare class capacity: shift both areas in place, no allocation.
+                // SAFETY: same class, so areas keep their offsets and extra slot is in bounds.
+                unsafe {
+                    let base = ptr.as_ptr().cast::<u64>();
+                    core::ptr::copy(base.add(at), base.add(at + 1), pop - at);
+                    base.add(at).write(key);
+                    let v = ptr.as_ptr().add(leaf_values_offset(pop)).cast::<u64>();
+                    core::ptr::copy(v.add(at), v.add(at + 1), pop - at);
+                    v.add(at).write(val);
+                }
+                self.root = Root::Leaf { ptr, pop: pop + 1 };
+                return None;
+            }
+            let new = alloc.alloc_root_leaf_plain::<MAP_NURSERY_RECLAIM>(leaf_size(pop + 1));
+            // SAFETY: copy keys and values around insertion point into fresh (pop + 1)-entry leaf.
+            unsafe {
+                let nk = new.as_ptr().cast::<u64>();
+                nk.copy_from_nonoverlapping(keys.as_ptr(), at);
+                nk.add(at).write(key);
+                nk.add(at + 1)
+                    .copy_from_nonoverlapping(keys.as_ptr().add(at), pop - at);
+                let nv = new.as_ptr().add(leaf_values_offset(pop + 1)).cast::<u64>();
+                nv.copy_from_nonoverlapping(vals, at);
+                nv.add(at).write(val);
+                nv.add(at + 1)
+                    .copy_from_nonoverlapping(vals.add(at), pop - at);
+                alloc.free_bytes_plain(ptr, leaf_size(pop));
+            }
+            self.root = Root::Leaf {
+                ptr: new,
+                pop: pop + 1,
+            };
+            None
+        } else {
+            let top = promote_leaf_plain(alloc, keys, vals, key, val, path);
+            // SAFETY: old root leaf no longer referenced.
+            unsafe { alloc.free_bytes_plain(ptr, leaf_size(pop)) };
+            self.tree_pop = pop as u64 + 1;
+            self.root = Root::Tree { top };
+            None
         }
     }
 
@@ -4530,7 +4802,19 @@ impl Clone for ExpanseMap {
 impl FromIterator<(Key, u64)> for ExpanseMap {
     fn from_iter<I: IntoIterator<Item = (Key, u64)>>(iter: I) -> Self {
         let mut map = Self::new();
-        map.extend(iter);
+        let mut it = iter.into_iter();
+        if map.collect_pre_tree_unshared(&mut it) {
+            for (k, v) in it {
+                // SAFETY: `map` was constructed via `Self::new()` above
+                // (no collector attached), and `collect_pre_tree_unshared`
+                // returned `true` only after `map.core.root` promoted to
+                // `Root::Tree`; `insert_tree_checked` never demotes
+                // `Root::Tree` back to `Root::Leaf` or `Root::Empty`.
+                unsafe {
+                    map.insert_tree_checked::<false>(k, v);
+                }
+            }
+        }
         map
     }
 }
@@ -4865,7 +5149,9 @@ impl ExpanseMap {
             return out;
         }
         if n <= ROOT_LEAF_CAP {
-            let ptr = out.alloc.alloc_bytes_dispatch::<OCC>(leaf_size(n));
+            let ptr = out
+                .alloc
+                .alloc_root_leaf_dispatch::<OCC, MAP_NURSERY_RECLAIM>(leaf_size(n));
             // SAFETY: a fresh root leaf of `leaf_size(n)` bytes holds `n` keys
             // from offset 0 and `n` values from `leaf_values_offset(n)`.
             unsafe {
@@ -5127,7 +5413,265 @@ impl ExpanseMap {
     /// already present.
     #[inline(always)]
     pub fn insert(&mut self, key: Key, val: u64) -> Option<u64> {
-        self.core.insert(&self.alloc, key, val, self.path.get_mut())
+        #[cfg(feature = "occ-stats")]
+        let before = self.core.root_fingerprint();
+        // On WebAssembly targets (infinite SSA locals, no callee-saved register
+        // pressure), delegating directly to `MapCore::insert` avoids passing
+        // `&mut self` / `Root` (>16 B) to an `#[inline(never)]` fallback and
+        // keeps `ExpanseMap` fields scalarized in WASM locals (`wasm64` `map_insert/*`).
+        #[cfg(target_family = "wasm")]
+        let r = self.core.insert(&self.alloc, key, val, self.path.get_mut());
+        #[cfg(not(target_family = "wasm"))]
+        let r = self.insert_checked::<true>(key, val);
+        #[cfg(feature = "occ-stats")]
+        if self.core.root_fingerprint() != before {
+            crate::occ_stats::note_root_rewrite();
+        }
+        r
+    }
+
+    /// Drains up to `ROOT_LEAF_CAP + 1` entries from `it` into a freshly
+    /// constructed unshared [`ExpanseMap`], returning `true` once `self.core.root`
+    /// has promoted to `Root::Tree`. Out-of-line so `FromIterator::from_iter`
+    /// instantiates `I::next` only once (in its steady-state `Root::Tree` loop)
+    /// and carries zero root-leaf register pressure (`Clone::clone`, `collect`).
+    #[inline(never)]
+    fn collect_pre_tree_unshared<I: Iterator<Item = (Key, u64)>>(&mut self, it: &mut I) -> bool {
+        debug_assert!(!self.alloc.occ_enabled());
+        for (key, val) in it {
+            match self.core.root {
+                Root::Empty => {
+                    let ptr = self
+                        .alloc
+                        .alloc_root_leaf_plain::<MAP_NURSERY_RECLAIM>(leaf_size(1));
+                    // SAFETY: fresh allocation: key slot then value slot.
+                    unsafe {
+                        ptr.as_ptr().cast::<u64>().write(key);
+                        ptr.as_ptr()
+                            .add(leaf_values_offset(1))
+                            .cast::<u64>()
+                            .write(val);
+                    }
+                    self.core.root = Root::Leaf { ptr, pop: 1 };
+                }
+                Root::Leaf { ptr, pop } => {
+                    self.core.insert_into_root_leaf(
+                        ptr,
+                        pop,
+                        &self.alloc,
+                        key,
+                        val,
+                        self.path.get_mut(),
+                    );
+                    if matches!(self.core.root, Root::Tree { .. }) {
+                        return true;
+                    }
+                }
+                Root::Tree { .. } => {
+                    // SAFETY: `self.core.root` matched `Root::Tree` and no collector is attached.
+                    unsafe {
+                        self.insert_tree_checked::<false>(key, val);
+                    }
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// [`Self::insert`]'s body: mirrors `ExpanseSet::insert_checked` (#1086,
+    /// #1191, AGENTS.md §2.1 invariant 5), taking `&mut self` directly on
+    /// [`Self::insert_deferred`] so callers do not hoist separate field-address
+    /// `lea`s (`&mut self.core`, `&self.alloc`, `&mut self.path`) across their
+    /// hot loops.
+    #[cfg(not(target_family = "wasm"))]
+    #[inline(always)]
+    fn insert_checked<const CHECK: bool>(&mut self, key: Key, val: u64) -> Option<u64> {
+        if let Root::Tree { .. } = self.core.root {
+            // SAFETY: `self.core.root` was just tested to be `Root::Tree`.
+            return unsafe { self.insert_tree_checked::<CHECK>(key, val) };
+        }
+        #[cfg(feature = "std")]
+        if CHECK && self.alloc.occ_enabled() {
+            return self.insert_deferred(key, val);
+        }
+        #[cfg(not(feature = "std"))]
+        let _ = CHECK;
+        match self.core.root {
+            Root::Empty => {
+                let ptr = self
+                    .alloc
+                    .alloc_root_leaf_plain::<MAP_NURSERY_RECLAIM>(leaf_size(1));
+                // SAFETY: fresh allocation: key slot then value slot.
+                unsafe {
+                    ptr.as_ptr().cast::<u64>().write(key);
+                    ptr.as_ptr()
+                        .add(leaf_values_offset(1))
+                        .cast::<u64>()
+                        .write(val);
+                }
+                self.core.root = Root::Leaf { ptr, pop: 1 };
+                None
+            }
+            Root::Leaf { ptr, pop } => self.core.insert_into_root_leaf(
+                ptr,
+                pop,
+                &self.alloc,
+                key,
+                val,
+                self.path.get_mut(),
+            ),
+            // SAFETY: `self.core.root` was just tested not to be `Root::Tree`.
+            Root::Tree { .. } => unsafe { core::hint::unreachable_unchecked() },
+        }
+    }
+
+    /// [`Self::insert`] on a map whose allocator defers to a collector.
+    #[cfg(all(feature = "std", not(target_family = "wasm")))]
+    #[inline(never)]
+    fn insert_deferred(&mut self, key: Key, val: u64) -> Option<u64> {
+        self.core
+            .insert_inner(&self.alloc, key, val, self.path.get_mut())
+    }
+
+    /// The tree arm of [`Self::insert_checked`]: tests `occ_enabled()` only on
+    /// a warm-path miss, diverting to [`Self::insert_deferred`] via the single
+    /// `&mut self` pointer.
+    ///
+    /// # Safety
+    ///
+    /// `self.core.root` must be `Root::Tree`.
+    #[inline(always)]
+    unsafe fn insert_tree_checked<const CHECK: bool>(&mut self, key: Key, val: u64) -> Option<u64> {
+        let prefix = key >> 8;
+        let path = self.path.get_mut();
+        if path.prefix == prefix {
+            self.alloc.assert_bracketed();
+            if let Some(mut leaf) = core::ptr::NonNull::new(path.leaf) {
+                let d = (key & 0xFF) as u8;
+                // SAFETY: path holds valid live LeafBitmapL pointer.
+                let node = unsafe { leaf.as_mut() };
+                let sub = (d >> 5) as usize;
+                if let Some(rank) = node.bitmap.test_and_subexpanse_rank(d) {
+                    // SAFETY: value subarray holds subexpanse_count values; in-place swap.
+                    unsafe {
+                        let slot = node.values[sub].add(rank);
+                        let old = *slot;
+                        slot.write(val);
+                        return Some(old);
+                    }
+                }
+                let rank = node.bitmap.subexpanse_rank(d) as usize;
+                let old_n = node.bitmap.subexpanse_count(sub) as usize;
+                if old_n > 0 && crate::leaf::cap_class(old_n + 1) == crate::leaf::cap_class(old_n) {
+                    // Fast path: spare class capacity — shift in place.
+                    // SAFETY: the subarray holds cap_class(old_n) slots.
+                    unsafe {
+                        let arr = node.values[sub];
+                        core::ptr::copy(arr.add(rank), arr.add(rank + 1), old_n - rank);
+                        arr.add(rank).write(val);
+                    }
+                } else {
+                    let new = self
+                        .alloc
+                        .alloc_bytes_plain(crate::mutate::sub_vals_size(old_n + 1))
+                        .cast::<u64>();
+                    // SAFETY: copy old_n values around the inserted rank.
+                    unsafe {
+                        if old_n > 0 {
+                            let old = node.values[sub];
+                            new.as_ptr().copy_from_nonoverlapping(old, rank);
+                            new.as_ptr()
+                                .add(rank + 1)
+                                .copy_from_nonoverlapping(old.add(rank), old_n - rank);
+                            self.alloc.free_bytes_plain(
+                                core::ptr::NonNull::new(old.cast()).expect("values"),
+                                crate::mutate::sub_vals_size(old_n),
+                            );
+                        }
+                        new.as_ptr().add(rank).write(val);
+                    }
+                    node.values[sub] = new.as_ptr();
+                }
+                node.bitmap.set(d);
+                path.pending_pop += 1;
+                path.terminal_pop += 1;
+                self.core.tree_pop += 1;
+                debug_assert!(!path.edges[0].is_null());
+                // SAFETY: keep terminal edge pop0 up to date. The warm path is
+                // armed only where `edges[0]` is set beside `prefix`,
+                // `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860, 922);
+                // `clear()` resets `prefix` to `u64::MAX`, which matches no
+                // `key >> 8`, so a cleared path never reaches here.
+                unsafe {
+                    core::ptr::NonNull::new_unchecked(path.edges[0])
+                        .as_mut()
+                        .set_pop0(1, (path.terminal_pop - 1) as u64);
+                }
+                return None;
+            } else if let Some(leaf1) = core::ptr::NonNull::new(path.leaf1) {
+                let d = (key & 0xFF) as u8;
+                let cur_pop = path.terminal_pop as usize;
+                let base = leaf1.as_ptr();
+                // SAFETY: base points to a live Leaf1 allocation; map_keys_offset is in-bounds.
+                let keys_ptr = unsafe { base.add(crate::leaf::map_keys_offset(cur_pop)) };
+                // SAFETY: cur_pop >= 1 when leaf1 is active, so cur_pop - 1 is in bounds.
+                let last = unsafe { *keys_ptr.add(cur_pop - 1) };
+                if d > last {
+                    if cur_pop < crate::mutate::LEAF1_CAP
+                        && crate::leaf::cap_class(cur_pop + 1) == crate::leaf::cap_class(cur_pop)
+                    {
+                        // SAFETY: spare class capacity in the live Leaf1 allocation.
+                        unsafe {
+                            *keys_ptr.add(cur_pop) = d;
+                            let vals = base.cast::<u64>();
+                            vals.add(cur_pop).write(val);
+                            debug_assert!(!path.edges[0].is_null());
+                            // SAFETY: the warm path is armed only where `edges[0]` is set beside
+                            // `prefix`, `leaf`/`leaf1` and `depth` (mutate_map.rs:742, 821, 860,
+                            // 922); `clear()` resets `prefix` to `u64::MAX`, which matches no
+                            // `key >> 8`, so a cleared path never reaches here.
+                            core::ptr::NonNull::new_unchecked(path.edges[0])
+                                .as_mut()
+                                .set_pop0(1, cur_pop as u64);
+                        }
+                        path.terminal_pop += 1;
+                        path.pending_pop += 1;
+                        self.core.tree_pop += 1;
+                        return None;
+                    }
+                } else if d == last {
+                    // SAFETY: cur_pop - 1 is the existing slot for `last`.
+                    unsafe {
+                        let vals = base.cast::<u64>();
+                        let slot = vals.add(cur_pop - 1);
+                        let old = *slot;
+                        slot.write(val);
+                        return Some(old);
+                    }
+                }
+            }
+        }
+        path.clear();
+        #[cfg(all(feature = "std", not(target_family = "wasm")))]
+        if CHECK && self.alloc.occ_enabled() {
+            return self.insert_deferred(key, val);
+        }
+        #[cfg(any(not(feature = "std"), target_family = "wasm"))]
+        let _ = CHECK;
+        let Root::Tree { top } = &mut self.core.root else {
+            // SAFETY: caller contract.
+            unsafe { core::hint::unreachable_unchecked() }
+        };
+        tree_insert::<false, false, false>(
+            &self.alloc,
+            &mut self.core.tree_pop,
+            self.path.get_mut(),
+            top,
+            key,
+            val,
+        )
+        .0
     }
 
     /// [`Self::insert`] for the concurrent wrapper, whose readers load the
@@ -7529,6 +8073,104 @@ mod tests {
                 // A width that does not actually hold its lanes is a width in
                 // name only; this is the property the refill exists for.
                 assert!(s > 0.98 * w as f64, "width {w}: streaming held only {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn condense_drains_all_node_forms_and_promoted_root_validates() {
+        // Exercises both `insert_plain` (`promote_leaf_plain`) and
+        // `ins_slot_plain` (`ins_slot_overflow_plain`) across wide (`>= 8` top
+        // bytes -> direct `BranchB`) and narrow (`<= 7` top bytes) promotions.
+        for use_ins_slot in [false, true] {
+            for variant in 0..4u64 {
+                let mut m = ExpanseMap::new();
+                let mut expected = core_alloc::collections::BTreeMap::new();
+                let keys: core_alloc::vec::Vec<u64> = match variant {
+                    // >= 8 distinct top bytes (12 > BRANCH_L7_CAP), multi-key immediates and linear leaves
+                    0 => (0..48u64)
+                        .map(|i| ((i % 12) << 56) | ((i / 12) << 16) | (i + 1))
+                        .collect(),
+                    // <= 7 distinct top bytes (`initial_promoted_root_plain` returns `Edge::NULL`)
+                    // + dense low byte triggering `LeafB1` (`LeafBitmapL`) before condensing to 30 keys
+                    1 => (0..64u64).map(|i| 0x4200_0000_0000_0000 | i).collect(),
+                    // Skipped common prefix bytes (`decode_value`) above BranchB and linear leaves
+                    2 => (0..40u64)
+                        .map(|i| 0xABCD_EF00_0000_0000 | ((i % 10) << 16) | i)
+                        .collect(),
+                    // Wide fanout (`>= 193` distinct top bytes -> `BranchU`) drained back across 31 -> 30 -> 0
+                    _ => (0..220u64)
+                        .map(|i| (i << 56) ^ (i.wrapping_mul(0x9E37_79B9_7F4A)))
+                        .collect(),
+                };
+                for (idx, &k) in keys.iter().enumerate() {
+                    let v = (idx as u64 + 1) * 17;
+                    #[cfg(feature = "occ-stats")]
+                    let rw_before =
+                        crate::occ_stats::snapshot()[crate::occ_stats::Stat::RootRewrites as usize];
+                    if use_ins_slot {
+                        let slot = m.ins_slot_plain(k);
+                        // SAFETY: `ins_slot_plain` returns a valid slot in `m` until the next structural mutation.
+                        unsafe {
+                            assert_eq!(*slot.as_ptr(), 0);
+                            *slot.as_ptr() = v;
+                        }
+                        assert_eq!(expected.insert(k, v), None);
+                    } else {
+                        assert_eq!(m.insert_plain(k, v), expected.insert(k, v));
+                    }
+                    if idx == 31 {
+                        #[cfg(feature = "occ-stats")]
+                        {
+                            let rw_after = crate::occ_stats::snapshot()
+                                [crate::occ_stats::Stat::RootRewrites as usize];
+                            assert!(
+                                rw_after > rw_before,
+                                "ins_slot={use_ins_slot} variant={variant} missed root_rewrite at 31->32"
+                            );
+                        }
+                        m.validate();
+                        let Root::Tree { top } = m.core.root else {
+                            panic!("expected Root::Tree at pop=32");
+                        };
+                        let branch_b = Some(crate::types::EdgeTag::Structural(
+                            crate::types::EdgeType::BranchB,
+                        ));
+                        if variant == 0 || variant == 3 {
+                            assert_eq!(top.tag(), branch_b);
+                        } else {
+                            assert_ne!(top.tag(), branch_b);
+                        }
+                    } else if idx + 1 == keys.len() {
+                        m.validate();
+                    }
+                }
+                // Remove down across the `31 -> 30` condense threshold and validate exact entries + bytes.
+                for &k in &keys {
+                    let got = m.remove_plain(k);
+                    let exp = expected.remove(&k);
+                    assert_eq!(
+                        got, exp,
+                        "ins_slot={use_ins_slot} variant={variant} remove {k:#x}"
+                    );
+                    if expected.len() == 30 || expected.len() == 15 || expected.is_empty() {
+                        m.validate();
+                        let actual: core_alloc::vec::Vec<(u64, u64)> = m.iter().collect();
+                        let want: core_alloc::vec::Vec<(u64, u64)> =
+                            expected.iter().map(|(&ek, &ev)| (ek, ev)).collect();
+                        assert_eq!(
+                            actual,
+                            want,
+                            "ins_slot={use_ins_slot} variant={variant} len={}",
+                            expected.len()
+                        );
+                    }
+                }
+                assert_eq!(
+                    m.mem_used(),
+                    0,
+                    "ins_slot={use_ins_slot} variant={variant} leaked bytes_in_use"
+                );
             }
         }
     }

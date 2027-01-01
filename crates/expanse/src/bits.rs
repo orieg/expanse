@@ -1423,6 +1423,19 @@ pub(crate) mod shared_word {
     }
 }
 
+impl Bitmap256 {
+    /// Raw 32-bit subword for 32-digit subexpanse `sub` (`0..8`).
+    #[cfg(all(target_pointer_width = "64", feature = "std"))]
+    #[inline(always)]
+    #[must_use]
+    pub(crate) const fn subexpanse_word(&self, sub: usize) -> u32 {
+        debug_assert!(sub < 8);
+        // SAFETY: `self.words` contains 4 `u64`s (32 bytes), aligned to 8 bytes.
+        // `sub < 8` accesses a valid `u32` within the 8 contiguous `u32` subwords.
+        unsafe { *self.words.as_ptr().cast::<u32>().add(sub) }
+    }
+}
+
 #[cfg(test)]
 mod tests {
 

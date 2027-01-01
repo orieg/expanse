@@ -270,7 +270,7 @@ fn small_array_row(nkeys: usize) -> (usize, usize, usize) {
         .iter()
         .map(|m| {
             let c = m.alloc_census();
-            c.slab.iter().map(|s| s.pages_free).sum::<usize>() * 4096
+            c.slab.iter().map(|s| s.pages_free).sum::<usize>() * 4096 + c.nursery_free_bytes
         })
         .sum();
     (
@@ -280,17 +280,20 @@ fn small_array_row(nkeys: usize) -> (usize, usize, usize) {
     )
 }
 
-/// Small-array footprint rows (#1666): what one JudyL array of 1 or 20 keys
-/// holds. A tree carves one 4 KiB slab page per size class on that class's
-/// first allocation (`alloc.rs`, "Slab Allocation & Freelist Pooling"). A root
-/// leaf growing to 20 keys passes through five classes, and each class keeps
-/// its page after the leaf moves on, so `mem_held` is that floor rather than
-/// `mem_used`. The ceilings are the measured values: the floor is structural,
-/// so any change to it is deliberate and lowers or raises the ceiling with the
-/// docs/COMPAT.md and docs/ARCHITECTURE.md rows in the same commit.
+/// Small-array footprint rows (#1666, #1742): what one JudyL array of 1 or 20
+/// keys holds. A plain root leaf carves its slab classes (<= 256 B) from one
+/// shared 512 B multi-class nursery `SlabPage` (`alloc.rs`,
+/// `NURSERY_PAGE_SIZE`). Growing to 20 keys steps through five slab classes
+/// inside that single 512 B nursery page before moving to the 384 B system
+/// allocation (`512 + 384 = 896 B` held, `512 B` empty nursery page). The
+/// ceilings are the measured values (`ablation-no-slab-nursery` restores the
+/// per-class 4 KiB pages: `4,096 B` and `20,864 B`).
 fn small_array_rows(over: &mut Vec<String>) {
     const BOX: usize = core::mem::size_of::<ExpanseMap>();
     // keys, mem_used ceiling, mem_held ceiling (B per array, box excluded)
+    #[cfg(not(feature = "ablation-no-slab-nursery"))]
+    let budget: &[(usize, usize, usize)] = &[(1, 16, 512), (20, 384, 896)];
+    #[cfg(feature = "ablation-no-slab-nursery")]
     let budget: &[(usize, usize, usize)] = &[(1, 16, 4_096), (20, 384, 20_864)];
     println!(
         "\nsmall JudyL arrays ({SMALL_ARRAYS} maps per row, keys uniform on [0, 500), \
